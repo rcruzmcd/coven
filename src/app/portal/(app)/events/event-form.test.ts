@@ -193,6 +193,9 @@ describe("parseEventRegistrationForm", () => {
         // Not sent, so left as it was (#1417, #1782).
         minimumAge: undefined,
         carpoolsEnabled: null,
+        asksProfileQuestions: null,
+        requiresWaiver: null,
+        showsPhotoNotice: null,
       },
     });
   });
@@ -214,6 +217,24 @@ describe("parseEventRegistrationForm", () => {
     });
     expect(parse({ carpoolsEnabled: "off" })).toMatchObject({
       data: { carpoolsEnabled: false },
+    });
+  });
+
+  test("reads what registration asks (#1946)", () => {
+    const parse = (fields: Record<string, string>) =>
+      parseEventRegistrationForm(formData(fields), eventDates);
+    expect(
+      parse({
+        asksProfileQuestions: "off",
+        requiresWaiver: "on",
+        showsPhotoNotice: "off",
+      }),
+    ).toMatchObject({
+      data: {
+        asksProfileQuestions: false,
+        requiresWaiver: true,
+        showsPhotoNotice: false,
+      },
     });
   });
 

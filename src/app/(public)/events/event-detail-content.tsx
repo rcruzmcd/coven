@@ -352,7 +352,9 @@ export async function EventDetailContent({
   // document and the markup parser stay out of the client bundle -- and, for
   // the tenants that have adopted none, so does everything: `loadEventWaiver`
   // returns null off a read the footer already made.
-  const waiver = await loadEventWaiver(supabase);
+  // An event can leave the waiver out (#1946): then nothing is shown and the
+  // registration RPCs record none.
+  const waiver = event.requires_waiver ? await loadEventWaiver(supabase) : null;
   // This organization's rule for a party that includes anyone under 18
   // (#685). Off the same `cache()`d `getPublicSite()` read the layout and the
   // footer already made, so it costs no query; empty on a tenant that has
@@ -365,7 +367,10 @@ export async function EventDetailContent({
   // not an empty box, not a heading. Read here rather than in the client
   // component for the reason the waiver is: a block of tenant prose has no
   // business in the browser bundle of the tenants that have none.
-  const photoConsent = content.paragraphs("events.photo_consent");
+  // An event can leave the notice out (#1946).
+  const photoConsent = event.shows_photo_notice
+    ? content.paragraphs("events.photo_consent")
+    : [];
   // #1650. The cost-split notice, off the same read, and only on an event
   // that organizes carpools: everywhere else the form says nothing about them.
   // The event's own words, or none, when it has set them.
@@ -388,9 +393,11 @@ export async function EventDetailContent({
     : [];
   // The profile questions step 2 asks for this event (#1744), under the same
   // condition; a linked reader's own answers pre-fill them, nobody else's do.
-  const profileQuestions = event.registration_enabled
-    ? await loadEventPersonQuestions(supabase, event.id)
-    : [];
+  // An event can leave them out (#1946); the RPC returns none for it too.
+  const profileQuestions =
+    event.registration_enabled && event.asks_profile_questions
+      ? await loadEventPersonQuestions(supabase, event.id)
+      : [];
   const myProfileAnswers =
     profileQuestions.length > 0 && viewer?.kind === "linked"
       ? (await loadMyPersonQuestions(supabase)).answers

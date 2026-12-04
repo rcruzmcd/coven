@@ -4725,6 +4725,7 @@ export type Database = {
       };
       events: {
         Row: {
+          asks_profile_questions: boolean;
           attendance_count: number | null;
           attendance_notes: string | null;
           auto_assign_discount_codes: boolean;
@@ -4764,6 +4765,8 @@ export type Database = {
           report_submitted_at: string | null;
           report_submitted_by: string | null;
           report_summary: string | null;
+          requires_waiver: boolean;
+          shows_photo_notice: boolean;
           starts_at: string;
           status: string;
           tenant_id: string;
@@ -4773,6 +4776,7 @@ export type Database = {
           visibility: string;
         };
         Insert: {
+          asks_profile_questions?: boolean;
           attendance_count?: number | null;
           attendance_notes?: string | null;
           auto_assign_discount_codes?: boolean;
@@ -4812,6 +4816,8 @@ export type Database = {
           report_submitted_at?: string | null;
           report_submitted_by?: string | null;
           report_summary?: string | null;
+          requires_waiver?: boolean;
+          shows_photo_notice?: boolean;
           starts_at: string;
           status?: string;
           tenant_id?: string;
@@ -4821,6 +4827,7 @@ export type Database = {
           visibility?: string;
         };
         Update: {
+          asks_profile_questions?: boolean;
           attendance_count?: number | null;
           attendance_notes?: string | null;
           auto_assign_discount_codes?: boolean;
@@ -4860,6 +4867,8 @@ export type Database = {
           report_submitted_at?: string | null;
           report_submitted_by?: string | null;
           report_summary?: string | null;
+          requires_waiver?: boolean;
+          shows_photo_notice?: boolean;
           starts_at?: string;
           status?: string;
           tenant_id?: string;
@@ -11546,6 +11555,7 @@ export type Database = {
       };
       public_events: {
         Row: {
+          asks_profile_questions: boolean | null;
           capacity: number | null;
           carpool_cost_notice: Json | null;
           carpools_enabled: boolean | null;
@@ -11558,10 +11568,13 @@ export type Database = {
           name: string | null;
           registration_deadline: string | null;
           registration_enabled: boolean | null;
+          requires_waiver: boolean | null;
+          shows_photo_notice: boolean | null;
           starts_at: string | null;
           timezone: string | null;
         };
         Insert: {
+          asks_profile_questions?: boolean | null;
           capacity?: number | null;
           carpool_cost_notice?: Json | null;
           carpools_enabled?: boolean | null;
@@ -11574,10 +11587,13 @@ export type Database = {
           name?: string | null;
           registration_deadline?: string | null;
           registration_enabled?: boolean | null;
+          requires_waiver?: boolean | null;
+          shows_photo_notice?: boolean | null;
           starts_at?: string | null;
           timezone?: string | null;
         };
         Update: {
+          asks_profile_questions?: boolean | null;
           capacity?: number | null;
           carpool_cost_notice?: Json | null;
           carpools_enabled?: boolean | null;
@@ -11590,6 +11606,8 @@ export type Database = {
           name?: string | null;
           registration_deadline?: string | null;
           registration_enabled?: boolean | null;
+          requires_waiver?: boolean | null;
+          shows_photo_notice?: boolean | null;
           starts_at?: string | null;
           timezone?: string | null;
         };
@@ -14121,6 +14139,7 @@ export type Database = {
       reopen_event_report: {
         Args: { p_id: string; p_reason: string };
         Returns: {
+          asks_profile_questions: boolean;
           attendance_count: number | null;
           attendance_notes: string | null;
           auto_assign_discount_codes: boolean;
@@ -14160,6 +14179,8 @@ export type Database = {
           report_submitted_at: string | null;
           report_submitted_by: string | null;
           report_summary: string | null;
+          requires_waiver: boolean;
+          shows_photo_notice: boolean;
           starts_at: string;
           status: string;
           tenant_id: string;
@@ -14927,6 +14948,7 @@ export type Database = {
       submit_event_report: {
         Args: { p_id: string };
         Returns: {
+          asks_profile_questions: boolean;
           attendance_count: number | null;
           attendance_notes: string | null;
           auto_assign_discount_codes: boolean;
@@ -14966,6 +14988,8 @@ export type Database = {
           report_submitted_at: string | null;
           report_submitted_by: string | null;
           report_summary: string | null;
+          requires_waiver: boolean;
+          shows_photo_notice: boolean;
           starts_at: string;
           status: string;
           tenant_id: string;

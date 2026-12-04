@@ -129,11 +129,21 @@ export type EventRegistrationFormData = {
   minimumAge: MinimumAge | null | undefined;
   /** #1649. The carpools switch, null when the form did not send it. */
   carpoolsEnabled: boolean | null;
+  /** #1946. What registration asks; each null when the form did not send it. */
+  asksProfileQuestions: boolean | null;
+  requiresWaiver: boolean | null;
+  showsPhotoNotice: boolean | null;
 };
 
 /** A switch as a form posts it: "on" or "true" is on. */
 function isChecked(value: FormDataEntryValue | null): boolean {
   return value === "on" || value === "true";
+}
+
+/** A switch the form may leave out: null when it was not sent. */
+function optionalSwitch(formData: FormData, name: string): boolean | null {
+  const raw = formData.get(name);
+  return raw === null ? null : isChecked(raw);
 }
 
 export function parseEventRegistrationForm(
@@ -193,6 +203,9 @@ export function parseEventRegistrationForm(
       registrationDeadline: registrationDeadlineIso,
       minimumAge,
       carpoolsEnabled,
+      asksProfileQuestions: optionalSwitch(formData, "asksProfileQuestions"),
+      requiresWaiver: optionalSwitch(formData, "requiresWaiver"),
+      showsPhotoNotice: optionalSwitch(formData, "showsPhotoNotice"),
     },
   };
 }
