@@ -173,6 +173,18 @@ const eventSchema = z
       description:
         "The age requirement: 18 or 21, or null for none. Registering for one requires adults_only_confirmed.",
     }),
+    requires_waiver: z.boolean().meta({
+      description:
+        "Whether registering asks for the participant waiver, where the organization has published one. False: waiver_accepted is ignored and nothing is recorded.",
+    }),
+    shows_photo_notice: z.boolean().meta({
+      description:
+        "Whether registering shows the events.photo_consent paragraphs. False: show none, and photo_consent is ignored.",
+    }),
+    asks_profile_questions: z.boolean().meta({
+      description:
+        "Whether registering for this event asks the organization's profile questions afterwards.",
+    }),
     sponsors: z.array(sponsorSchema),
     programs: z.array(programSchema),
   })

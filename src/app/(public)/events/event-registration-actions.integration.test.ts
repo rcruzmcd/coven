@@ -339,6 +339,46 @@ describe("registerForEventAction (integration)", () => {
     expect(registration.waiver_accepted_at).not.toBeNull();
   });
 
+  // #1946. An event that takes no waiver asks nothing, even with one in force,
+  // and an acceptance a client sends anyway is ignored, not recorded.
+  test("records no waiver for an event that does not require one", async () => {
+    currentIp = uniqueIp();
+    await adoptWaiver(3);
+    const { id } = await event();
+    const { error } = await adminClient
+      .from("events")
+      .update({ requires_waiver: false })
+      .eq("id", id);
+    if (error) throw error;
+    const unticked = uniqueEmail("waiver-off");
+    const ticked = uniqueEmail("waiver-off-ticked");
+
+    expect(
+      await registerForEventAction(
+        id,
+        formData({ name: "Jamie", email: unticked }),
+      ),
+    ).toMatchObject({ success: true });
+    currentIp = uniqueIp();
+    expect(
+      await registerForEventAction(
+        id,
+        formData({
+          name: "Jamie",
+          email: ticked,
+          waiverAccepted: "on",
+          waiverVersion: "3",
+        }),
+      ),
+    ).toMatchObject({ success: true });
+
+    for (const email of [unticked, ticked]) {
+      const registration = await registrationFor(id, email);
+      expect(registration.waiver_accepted_at).toBeNull();
+      expect(registration.waiver_version).toBeNull();
+    }
+  });
+
   // The version the reader was shown is compared, never stored. A republish
   // between render and submit is a different document, and recording
   // acceptance of text nobody read is the failure the pointer exists to

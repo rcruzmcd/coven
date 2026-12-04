@@ -9,7 +9,7 @@ const route = publicRead<{ tenant: string; event: string }>(
       await supabase
         .from("public_events")
         .select(
-          "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age",
+          "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age, requires_waiver, shows_photo_notice, asks_profile_questions",
         )
         .eq("id", params.event)
         .maybeSingle(),
