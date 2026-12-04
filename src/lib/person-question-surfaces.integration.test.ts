@@ -179,6 +179,18 @@ describe("public_event_person_questions (registration step 2)", () => {
     expect(await asked(uuid())).toEqual([]);
     await clearQuestions();
   });
+
+  test("asks nothing for an event that leaves profile questions out (#1946)", async () => {
+    await saved([registrationOnly()]);
+    const id = await event();
+    const { error } = await adminClient
+      .from("events")
+      .update({ asks_profile_questions: false })
+      .eq("id", id);
+    if (error) throw error;
+    expect(await asked(id)).toEqual([]);
+    await clearQuestions();
+  });
 });
 
 describe("my_person_questions (/my/details and pre-fill)", () => {

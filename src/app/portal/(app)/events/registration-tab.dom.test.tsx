@@ -323,3 +323,54 @@ describe("RegistrationTab age requirement (#1417, #1782)", () => {
     expect(screen.getByText("21+")).toBeTruthy();
   });
 });
+
+describe("RegistrationTab what registration asks (#1946)", () => {
+  beforeEach(() => updateEventRegistrationActionMock.mockClear());
+
+  test("each is on by default and saves when switched off", async () => {
+    const user = userEvent.setup();
+    renderTab(makeEvent());
+
+    const waiver = screen.getByRole("switch", {
+      name: "Require participant waiver",
+    });
+    const photo = screen.getByRole("switch", {
+      name: "Show photo and video notice",
+    });
+    const profile = screen.getByRole("switch", {
+      name: "Ask profile questions",
+    });
+    for (const toggle of [waiver, photo, profile]) {
+      expect(toggle).toBeChecked();
+    }
+
+    await user.click(waiver);
+    await user.click(photo);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updateEventRegistrationActionMock).toHaveBeenCalledTimes(1),
+    );
+    const submitted = updateEventRegistrationActionMock.mock.calls[0][1];
+    expect(submitted.get("requiresWaiver")).toBe("off");
+    expect(submitted.get("showsPhotoNotice")).toBe("off");
+    expect(submitted.get("asksProfileQuestions")).toBe("on");
+  });
+
+  test("the read-only view says which are off", () => {
+    renderTab(
+      makeEvent({
+        requires_waiver: false,
+        shows_photo_notice: true,
+        asks_profile_questions: false,
+      }),
+      "view",
+    );
+
+    expect(
+      screen.getByText("Require participant waiver").parentElement,
+    ).toHaveTextContent("Off");
+    expect(
+      screen.getByText("Show photo and video notice").parentElement,
+    ).toHaveTextContent("On");
+  });
+});

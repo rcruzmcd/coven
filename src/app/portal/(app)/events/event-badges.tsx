@@ -74,6 +74,10 @@ export type EventRow = {
    * the event detail page, where the Planning tab edits them.
    */
   carpools_enabled?: boolean;
+  /** #1946. What registering for this event asks; all on by default. */
+  asks_profile_questions?: boolean;
+  requires_waiver?: boolean;
+  shows_photo_notice?: boolean;
   carpool_seats_question_id?: string | null;
   /** This event's carpool cost notice: null for the organization's. */
   carpool_cost_notice?: unknown;

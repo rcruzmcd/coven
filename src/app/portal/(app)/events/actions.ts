@@ -329,6 +329,9 @@ export async function updateEventRegistrationAction(
     registrationDeadline,
     minimumAge,
     carpoolsEnabled,
+    asksProfileQuestions,
+    requiresWaiver,
+    showsPhotoNotice,
   } = parsed.data;
 
   const { error } = await supabase
@@ -341,6 +344,13 @@ export async function updateEventRegistrationAction(
       ...(carpoolsEnabled === null
         ? {}
         : { carpools_enabled: carpoolsEnabled }),
+      ...(asksProfileQuestions === null
+        ? {}
+        : { asks_profile_questions: asksProfileQuestions }),
+      ...(requiresWaiver === null ? {} : { requires_waiver: requiresWaiver }),
+      ...(showsPhotoNotice === null
+        ? {}
+        : { shows_photo_notice: showsPhotoNotice }),
     })
     .eq("id", id);
 

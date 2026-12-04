@@ -84,6 +84,32 @@ function minimumAgeItemLabel(value: string): string {
   );
 }
 
+/**
+ * #1946. The organization-wide parts of registration this event can leave
+ * out. Each only applies where the organization has the thing at all, which
+ * the descriptions say rather than hiding the switch.
+ */
+const REGISTRATION_ASKS = [
+  {
+    key: "requiresWaiver",
+    label: "Require participant waiver",
+    description:
+      "Registrants accept your organization's participant waiver, if it has published one. Off, the waiver isn't shown or recorded.",
+  },
+  {
+    key: "showsPhotoNotice",
+    label: "Show photo and video notice",
+    description:
+      "Shows your organization's photo and video paragraphs on the form, if it has written any. Off, they aren't shown.",
+  },
+  {
+    key: "asksProfileQuestions",
+    label: "Ask profile questions",
+    description:
+      "After registering, asks the profile questions set to be asked at registration. Off, none are asked for this event.",
+  },
+] as const;
+
 function formStateFor(event: EventRow) {
   return {
     capacity: event.capacity === null ? "" : String(event.capacity),
@@ -91,6 +117,9 @@ function formStateFor(event: EventRow) {
     registrationDeadline: toDatetimeLocalValue(event.registration_deadline),
     minimumAge: minimumAgeChoice(event.minimum_age),
     carpoolsEnabled: event.carpools_enabled ?? false,
+    asksProfileQuestions: event.asks_profile_questions ?? true,
+    requiresWaiver: event.requires_waiver ?? true,
+    showsPhotoNotice: event.shows_photo_notice ?? true,
     registrationOptions: registrationOptionsDraft(
       event.registration_options_prompt,
       event.registration_options,
@@ -198,6 +227,9 @@ export function RegistrationTab({
       form.minimumAge === NO_MINIMUM_AGE ? "" : form.minimumAge,
     );
     formData.set("carpoolsEnabled", form.carpoolsEnabled ? "on" : "off");
+    for (const { key } of REGISTRATION_ASKS) {
+      formData.set(key, form[key] ? "on" : "off");
+    }
     // Only when changed, so saving a deadline does not rewrite every option
     // (and the audit log with it).
     const baselineOptions = formStateFor(event).registrationOptions;
@@ -309,6 +341,15 @@ export function RegistrationTab({
         >
           {form.carpoolsEnabled ? "On" : "Off"}
         </ReadOnlyField>
+        {REGISTRATION_ASKS.map(({ key, label }) => (
+          <ReadOnlyField
+            key={key}
+            label={label}
+            htmlFor={`registration-${key}`}
+          >
+            {form[key] ? "On" : "Off"}
+          </ReadOnlyField>
+        ))}
         <ReadOnlyField
           label="Additional questions"
           htmlFor="planning-registration-questions"
@@ -414,6 +455,20 @@ export function RegistrationTab({
             onCheckedChange={(checked) => update("carpoolsEnabled", checked)}
           />
         </Field>
+
+        {REGISTRATION_ASKS.map(({ key, label, description }) => (
+          <Field key={key} orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor={`registration-${key}`}>{label}</FieldLabel>
+              <FieldDescription>{description}</FieldDescription>
+            </FieldContent>
+            <Switch
+              id={`registration-${key}`}
+              checked={form[key]}
+              onCheckedChange={(checked) => update(key, checked)}
+            />
+          </Field>
+        ))}
 
         <RegistrationQuestionsEditor
           eventId={event.id}
