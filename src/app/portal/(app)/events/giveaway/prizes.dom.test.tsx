@@ -162,6 +162,39 @@ describe("PrizeForm", () => {
     expect(screen.getByRole("button", { name: "Add prize" })).toBeVisible();
   });
 
+  test("searching the source picker links an inventory item and fills the prize", async () => {
+    const user = userEvent.setup();
+    render(
+      <PrizeForm
+        giveawayId="giveaway-1"
+        eventId="event-1"
+        people={people}
+        onPersonCreated={noop}
+        onSaved={noop}
+        onCancel={noop}
+      />,
+    );
+
+    const picker = await screen.findByLabelText(
+      "Link to a donation or inventory item",
+    );
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.type(picker, "snowb");
+    await user.click(
+      await screen.findByRole("option", { name: /Donated snowboard/ }),
+    );
+
+    expect(screen.getByLabelText(labelText("Prize name"))).toHaveValue(
+      "Donated snowboard",
+    );
+    expect(screen.getByLabelText("Estimated value ($)")).toHaveValue(300);
+    submitForm();
+    await waitFor(() =>
+      expect(createGiveawayPrizeActionMock).toHaveBeenCalled(),
+    );
+    expect(createGiveawayPrizeActionMock.mock.calls[0][3]).toBe("item-1");
+  });
+
   test("editing a prize prefills its fields and saves an update", async () => {
     const onSaved = mock(() => {});
     render(
