@@ -19,13 +19,19 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { PrizeWinnerSection } from "./winners";
 import {
   setGiveawayPrizeBucketAction,
@@ -41,6 +47,28 @@ const NO_SOURCE = "none";
 
 function sourceKeyFor(kind: "item" | "donation", id: string) {
   return `${kind}:${id}`;
+}
+
+type SourceOption = { key: string; label: string; detail: string };
+
+/** One searchable list: the event's own donations first, then inventory. */
+function sourceOptions(sources: {
+  inventoryItems: AvailableInventoryItemSource[];
+  monetaryDonations: AvailableMonetaryDonationSource[];
+}): SourceOption[] {
+  const donorSuffix = (name?: string | null) => (name ? ` — ${name}` : "");
+  return [
+    ...sources.inventoryItems.map((item) => ({
+      key: sourceKeyFor("item", item.id),
+      label: `${item.description}${donorSuffix(item.donor?.name)}`,
+      detail: item.fromEvent ? "This event's donations" : "Inventory",
+    })),
+    ...sources.monetaryDonations.map((donation) => ({
+      key: sourceKeyFor("donation", donation.id),
+      label: `${formatCurrency(donation.amount)}${donorSuffix(donation.donor?.name)}`,
+      detail: "Cash donation",
+    })),
+  ];
 }
 
 function initialSourceKey(prize?: GiveawayPrize) {
@@ -92,6 +120,7 @@ export function PrizeForm({
     inventoryItems: AvailableInventoryItemSource[];
     monetaryDonations: AvailableMonetaryDonationSource[];
   } | null>(null);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [selectedSourceKey, setSelectedSourceKey] = useState(() =>
     initialSourceKey(prize),
   );
@@ -105,6 +134,7 @@ export function PrizeForm({
     listAvailableGiveawaySourcesAction(eventId, prizeId).then((result) => {
       if (cancelled) return;
       if ("data" in result) setSources(result.data);
+      else setSourcesError(result.error);
     });
     return () => {
       cancelled = true;
@@ -112,8 +142,8 @@ export function PrizeForm({
   }, [eventId, prizeId]);
 
   function handleSourceChange(key: string | null) {
+    setSelectedSourceKey(key ?? NO_SOURCE);
     if (!key) return;
-    setSelectedSourceKey(key);
     if (key === NO_SOURCE) return;
 
     const [kind, id] = key.split(":");
@@ -177,12 +207,9 @@ export function PrizeForm({
     });
   }
 
-  // In edit mode the picker stays visible even with nothing else to pick, so
-  // an existing link can always be seen and cleared.
-  const hasSources =
-    (sources?.inventoryItems.length ?? 0) > 0 ||
-    (sources?.monetaryDonations.length ?? 0) > 0 ||
-    selectedSourceKey !== NO_SOURCE;
+  const options = sources ? sourceOptions(sources) : [];
+  const selectedOption =
+    options.find((option) => option.key === selectedSourceKey) ?? null;
 
   return (
     <form
@@ -191,54 +218,52 @@ export function PrizeForm({
     >
       <FieldGroup>
         <RequiredFieldsNote />
-        {hasSources && (
-          <Field>
-            <FieldLabel>Link to an existing donation</FieldLabel>
-            <Select
-              value={selectedSourceKey}
-              onValueChange={handleSourceChange}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Enter prize details manually" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_SOURCE}>
-                  Enter prize details manually
-                </SelectItem>
-                {(sources?.inventoryItems.length ?? 0) > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>In-kind donations</SelectLabel>
-                    {sources!.inventoryItems.map((item) => (
-                      <SelectItem
-                        key={item.id}
-                        value={sourceKeyFor("item", item.id)}
-                      >
-                        {item.description}
-                        {item.donor?.name ? ` — ${item.donor.name}` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-source`}>
+            Link to a donation or inventory item
+          </FieldLabel>
+          <Combobox<SourceOption>
+            items={options}
+            value={selectedOption}
+            onValueChange={(next) => handleSourceChange(next?.key ?? null)}
+            itemToStringLabel={(option) => option.label}
+            itemToStringValue={(option) => option.key}
+            isItemEqualToValue={(option, current) => option.key === current.key}
+            disabled={sources === null}
+          >
+            <ComboboxInput
+              id={`${idPrefix}-source`}
+              className="w-full"
+              placeholder={
+                sources === null && !sourcesError
+                  ? "Loading..."
+                  : "Search, or leave blank to enter details manually"
+              }
+              disabled={sources === null}
+              showClear={selectedOption !== null}
+            />
+            <ComboboxContent>
+              <ComboboxEmpty>
+                {options.length === 0
+                  ? "No available donations or inventory items."
+                  : "No matches."}
+              </ComboboxEmpty>
+              <ComboboxList>
+                {(option: SourceOption) => (
+                  <ComboboxItem key={option.key} value={option}>
+                    <span className="flex flex-col">
+                      <span>{option.label}</span>
+                      <span className="app-muted text-xs">{option.detail}</span>
+                    </span>
+                  </ComboboxItem>
                 )}
-                {(sources?.monetaryDonations.length ?? 0) > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>Cash donations</SelectLabel>
-                    {sources!.monetaryDonations.map((donation) => (
-                      <SelectItem
-                        key={donation.id}
-                        value={sourceKeyFor("donation", donation.id)}
-                      >
-                        {formatCurrency(donation.amount)}
-                        {donation.donor?.name
-                          ? ` — ${donation.donor.name}`
-                          : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                )}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+          {sourcesError && (
+            <p className="text-destructive text-xs">{sourcesError}</p>
+          )}
+        </Field>
 
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-name`} required>

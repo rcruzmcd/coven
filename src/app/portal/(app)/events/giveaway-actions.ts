@@ -57,6 +57,8 @@ export type AvailableInventoryItemSource = {
   id: string;
   description: string;
   face_value: number | string | null;
+  /** Donated to this event, rather than general inventory. */
+  fromEvent?: boolean;
   donor: AvailableGiveawaySourceDonor | null;
 };
 
