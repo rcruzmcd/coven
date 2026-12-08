@@ -462,6 +462,50 @@ describe("giveaway actions (integration)", () => {
     await event.cleanup();
   });
 
+  test("the source list offers general inventory to staff who can view inventory", async () => {
+    const event = await createPublishedEvent();
+    const general = await createDonation(); // not attributed to any event
+    const { data: item, error } = await adminClient
+      .from("inventory_items")
+      .select("id")
+      .eq("donation_id", general.id)
+      .single();
+    if (error) throw error;
+    await seedGiveaway(event.id);
+
+    currentSupabase = await signInAs(SEEDED_USERS.admin);
+    const forAdmin = await listAvailableGiveawaySourcesAction(event.id);
+    if (!("data" in forAdmin)) throw new Error("expected data");
+    const offered = forAdmin.data.inventoryItems.find((i) => i.id === item.id);
+    expect(offered?.fromEvent).toBe(false);
+
+    // Not 'available': reserve_inventory_item_for_giveaway would refuse it.
+    await adminClient
+      .from("inventory_items")
+      .update({ status: "distributed" })
+      .eq("id", item.id);
+    const afterDistributed = await listAvailableGiveawaySourcesAction(event.id);
+    if (!("data" in afterDistributed)) throw new Error("expected data");
+    expect(afterDistributed.data.inventoryItems.map((i) => i.id)).not.toContain(
+      item.id,
+    );
+    await adminClient
+      .from("inventory_items")
+      .update({ status: "available" })
+      .eq("id", item.id);
+
+    // giveaway_prizes:manage alone says nothing about the rest of the stock.
+    currentSupabase = await signInAs(SEEDED_USERS.coordinator);
+    const forCoordinator = await listAvailableGiveawaySourcesAction(event.id);
+    if (!("data" in forCoordinator)) throw new Error("expected data");
+    expect(forCoordinator.data.inventoryItems.map((i) => i.id)).not.toContain(
+      item.id,
+    );
+
+    await general.cleanup();
+    await event.cleanup();
+  });
+
   test("the source list hides linked donations, except the prize being edited", async () => {
     const event = await createPublishedEvent();
     const donation = await seedEventDonation(event.id);
