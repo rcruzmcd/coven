@@ -19,6 +19,7 @@ const createWalkInCheckInActionMock = mock<
     partySize: number,
     optionCounts?: Record<string, number> | null,
     answers?: Record<string, unknown> | null,
+    contact?: Record<string, unknown> | null,
   ) => Promise<ActionResult>
 >(async () => ({ success: true }));
 
@@ -60,9 +61,20 @@ const listPeopleActionMock = mock(async () => ({
   ],
 }));
 
+const createPersonActionMock = mock(async (formData: FormData) => ({
+  success: true as const,
+  person: {
+    id: "new-1",
+    name: String(formData.get("name")),
+    email: String(formData.get("email")),
+    phone: null,
+  },
+}));
+
 mock.module("../people/actions", () => ({
   ...PeopleActions,
   listPeopleAction: listPeopleActionMock,
+  createPersonAction: createPersonActionMock,
 }));
 
 const { CheckInWalkInDialog } = await import("./check-in-walkin-dialog");
@@ -101,11 +113,12 @@ describe("CheckInWalkInDialog", () => {
       1,
       null,
       null,
+      null,
     );
   });
 
-  test("pre-checks Attendee when creating a new person", async () => {
-    // Issue #569: a bare walk-in defaulted to the Sponsor role.
+  test("creates a walk-in from the short form and saves their contact", async () => {
+    createPersonActionMock.mockClear();
     const user = userEvent.setup();
     render(<CheckInWalkInDialog eventId="event-1" />);
 
@@ -116,8 +129,46 @@ describe("CheckInWalkInDialog", () => {
       screen.getByRole("button", { name: "+ Create new person" }),
     );
 
-    expect(screen.getByRole("checkbox", { name: "Attendee" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Sponsor" })).not.toBeChecked();
+    // What a guest can fill in themselves: no address, roles or notes.
+    expect(screen.queryByLabelText(/^City/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Sponsor" })).toBeNull();
+    expect(screen.queryByLabelText("Notes")).toBeNull();
+
+    await user.type(screen.getByLabelText(/^Name/), "Robin New");
+    await user.click(screen.getByRole("button", { name: "Create & select" }));
+    expect(
+      screen.getByText("Please enter an email address."),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^Email/), "robin@example.test");
+    await user.click(screen.getByRole("button", { name: "Create & select" }));
+    expect(
+      screen.getByText(/Please give your Instagram handle/),
+    ).toBeInTheDocument();
+    expect(createPersonActionMock).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/^Instagram handle/), "robin.new");
+    await user.click(screen.getByRole("button", { name: "Create & select" }));
+    await screen.findByText("Robin New selected.");
+
+    // Issue #569: a bare walk-in defaulted to the Sponsor role.
+    const sent = createPersonActionMock.mock.calls[0][0];
+    expect(sent.get("isAttendee")).toBe("true");
+    expect(sent.get("isSponsor")).toBe("false");
+    expect(sent.get("instagramHandle")).toBe("robin.new");
+
+    await user.click(screen.getByRole("button", { name: "Check in walk-in" }));
+    expect(createWalkInCheckInActionMock).toHaveBeenCalledWith(
+      "event-1",
+      expect.objectContaining({ id: "new-1" }),
+      1,
+      null,
+      null,
+      expect.objectContaining({
+        instagramHandle: "robin.new",
+        hasNoInstagram: false,
+      }),
+    );
   });
 
   test("rejects a walk-in with no person selected", async () => {
@@ -185,6 +236,7 @@ describe("CheckInWalkInDialog", () => {
       1,
       null,
       { "q-leaving": "Stowe", "q-share": false },
+      null,
     );
   });
 
@@ -223,6 +275,7 @@ describe("CheckInWalkInDialog", () => {
       "event-1",
       expect.objectContaining({ id: "person-1" }),
       1,
+      null,
       null,
       null,
     );
