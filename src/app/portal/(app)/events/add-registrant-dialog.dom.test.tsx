@@ -19,6 +19,7 @@ const addRegistrantActionMock = mock<
     partySize: number,
     optionCounts?: Record<string, number> | null,
     answers?: Record<string, unknown> | null,
+    contact?: Record<string, unknown> | null,
   ) => Promise<ActionResult>
 >(async () => ({ success: true }));
 
@@ -60,9 +61,20 @@ const listPeopleActionMock = mock(async () => ({
   ],
 }));
 
+const createPersonActionMock = mock(async (formData: FormData) => ({
+  success: true as const,
+  person: {
+    id: "new-1",
+    name: String(formData.get("name")),
+    email: String(formData.get("email")),
+    phone: null,
+  },
+}));
+
 mock.module("../people/actions", () => ({
   ...PeopleActions,
   listPeopleAction: listPeopleActionMock,
+  createPersonAction: createPersonActionMock,
 }));
 
 const { AddRegistrantDialog } = await import("./add-registrant-dialog");
@@ -104,6 +116,7 @@ describe("AddRegistrantDialog", () => {
       1,
       { ticket: 1 },
       null,
+      null,
     );
   });
 
@@ -132,12 +145,14 @@ describe("AddRegistrantDialog", () => {
       1,
       null,
       null,
+      null,
     );
   });
 
-  test("pre-checks Attendee when creating a new person", async () => {
-    // Issue #569: this defaulted to Sponsor, so walk-up registrants were
-    // miscategorised whenever staff didn't notice and change it.
+  test("creates a new person as an attendee and saves their contact", async () => {
+    // Issue #569: this defaulted to Sponsor. The short form shows no roles,
+    // so Attendee has to be what is sent.
+    createPersonActionMock.mockClear();
     const user = userEvent.setup();
     render(<AddRegistrantDialog eventId="event-1" />);
 
@@ -145,9 +160,35 @@ describe("AddRegistrantDialog", () => {
     await user.click(
       screen.getByRole("button", { name: "+ Create new person" }),
     );
+    expect(screen.queryByRole("checkbox", { name: "Sponsor" })).toBeNull();
 
-    expect(screen.getByRole("checkbox", { name: "Attendee" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Sponsor" })).not.toBeChecked();
+    await user.type(screen.getByLabelText(/^Name/), "Robin New");
+    await user.type(screen.getByLabelText(/^Email/), "robin@example.test");
+    await user.click(
+      screen.getByRole("checkbox", { name: "I don't have Instagram" }),
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: /Preferred contact/ }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Email" }));
+    await user.click(screen.getByRole("button", { name: "Create & select" }));
+    await screen.findByText("Robin New selected.");
+
+    const sent = createPersonActionMock.mock.calls[0][0];
+    expect(sent.get("isAttendee")).toBe("true");
+    expect(sent.get("isSponsor")).toBe("false");
+    expect(sent.get("personType")).toBe("individual");
+    expect(sent.get("instagramHandle")).toBe("");
+
+    await user.click(screen.getByRole("button", { name: "Add registrant" }));
+    expect(addRegistrantActionMock).toHaveBeenCalledWith(
+      "event-1",
+      expect.objectContaining({ id: "new-1" }),
+      1,
+      null,
+      null,
+      expect.objectContaining({ hasNoInstagram: true, method: "email" }),
+    );
   });
 
   test("rejects adding a registrant with no person selected", async () => {
@@ -211,6 +252,7 @@ describe("AddRegistrantDialog", () => {
       1,
       null,
       { "q-leaving": "Stowe", "q-share": false },
+      null,
     );
   });
 
@@ -247,6 +289,7 @@ describe("AddRegistrantDialog", () => {
       "event-1",
       expect.objectContaining({ id: "person-1" }),
       1,
+      null,
       null,
       null,
     );

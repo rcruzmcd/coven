@@ -56,6 +56,23 @@ export type PickedPerson = {
 export type PersonPickerName =
   { id: string; "aria-label"?: never } | { id?: never; "aria-label": string };
 
+/**
+ * The walk-in form shows no roles, so whoever renders it has to say which one
+ * the new person gets; the full form shows them and may leave them unset.
+ */
+/*
+ * `newPersonRole` is the role to pre-check in "+ Create new person". It
+ * intentionally has no default: it used to fall back to is_sponsor, which
+ * pre-checked Sponsor on every picker in the app (issue #569). Pass one only
+ * where the surrounding context implies a role.
+ *
+ * `walk-in` is the short form a guest fills in themselves at the door, with
+ * email and Instagram (or a way to reach them) required.
+ */
+export type PersonPickerCreate =
+  | { createVariant?: "full"; newPersonRole?: RoleKey }
+  | { createVariant: "walk-in"; newPersonRole: RoleKey };
+
 export function PersonPicker({
   people,
   selected,
@@ -70,41 +87,30 @@ export function PersonPicker({
   required = false,
   initialQuery = "",
   createVariant = "full",
-}: PersonPickerName & {
-  people: PersonListItem[];
-  selected: PickedPerson | null;
-  onSelect: (person: PickedPerson | null) => void;
-  /**
-   * `contact` is the Instagram-or-contact answer, given only by the
-   * `walk-in` create form: the no-Instagram half of it belongs on the
-   * registration, not the person, so the caller saves it.
-   */
-  onPersonCreated: (person: PickedPerson, contact?: ContactValues) => void;
-  /**
-   * Role to pre-check in "+ Create new person". Intentionally has no default:
-   * this used to fall back to is_sponsor, which pre-checked Sponsor on every
-   * picker in the app (issue #569). Pass one only where the surrounding
-   * context implies a role; leave it unset elsewhere so nothing is guessed.
-   */
-  newPersonRole?: RoleKey;
-  placeholder?: string;
-  allowCreate?: boolean;
-  /** Restrict search/create to organization people rows. */
-  onlyOrganizations?: boolean;
-  /**
-   * States on the search input that a person has to be picked (#1071). The
-   * asterisk a FieldLabel renders is aria-hidden, so without this a required
-   * picker says nothing to a screen reader.
-   */
-  required?: boolean;
-  /** What the search starts with, for a caller that already has a name. */
-  initialQuery?: string;
-  /**
-   * `walk-in`: the short form a guest fills in themselves at the door, with
-   * email and Instagram (or a way to reach them) required.
-   */
-  createVariant?: "full" | "walk-in";
-}) {
+}: PersonPickerName &
+  PersonPickerCreate & {
+    people: PersonListItem[];
+    selected: PickedPerson | null;
+    onSelect: (person: PickedPerson | null) => void;
+    /**
+     * `contact` is the Instagram-or-contact answer, given only by the
+     * `walk-in` create form: the no-Instagram half of it belongs on the
+     * registration, not the person, so the caller saves it.
+     */
+    onPersonCreated: (person: PickedPerson, contact?: ContactValues) => void;
+    placeholder?: string;
+    allowCreate?: boolean;
+    /** Restrict search/create to organization people rows. */
+    onlyOrganizations?: boolean;
+    /**
+     * States on the search input that a person has to be picked (#1071). The
+     * asterisk a FieldLabel renders is aria-hidden, so without this a required
+     * picker says nothing to a screen reader.
+     */
+    required?: boolean;
+    /** What the search starts with, for a caller that already has a name. */
+    initialQuery?: string;
+  }) {
   const pickerPersonType: PersonType = onlyOrganizations
     ? "organization"
     : "individual";
