@@ -472,6 +472,7 @@ export function RecordDistributionModal({
                   onPersonCreated={(person) =>
                     setPeople((prev) => [...prev, person])
                   }
+                  newPersonRole="is_recipient"
                   placeholder="Search recipient by name or email..."
                 />
               </Field>

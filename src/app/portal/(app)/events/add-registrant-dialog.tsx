@@ -29,6 +29,8 @@ import {
   staffAnswersFromDraft,
   useRegistrationQuestions,
 } from "./use-registration-questions";
+import type { ContactValues } from "@/lib/registration-contact";
+import { useCreatedPersonContact } from "./use-created-person-contact";
 
 export function AddRegistrantDialog({
   eventId,
@@ -48,6 +50,7 @@ export function AddRegistrantDialog({
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
     null,
   );
+  const createdContact = useCreatedPersonContact();
   const [partySize, setPartySize] = useState("1");
   // #1407. Optional for staff: left blank, the registration is "not asked".
   const [optionCounts, setOptionCounts] = useState<OptionCounts>({});
@@ -65,12 +68,14 @@ export function AddRegistrantDialog({
     });
   }, [open]);
 
-  function handlePersonCreated(person: PickedPerson) {
+  function handlePersonCreated(person: PickedPerson, contact?: ContactValues) {
     setPeople((prev) => [...prev, person]);
+    createdContact.remember(person.id, contact);
   }
 
   function reset() {
     setSelectedPerson(null);
+    createdContact.clear();
     setPartySize("1");
     setOptionCounts({});
     setAnswerDraft({});
@@ -119,6 +124,7 @@ export function AddRegistrantDialog({
         size,
         answered ? optionCounts : null,
         answers,
+        createdContact.contactFor(selectedPerson.id),
       );
       if ("error" in result) {
         setError(result.error.message);
@@ -181,6 +187,7 @@ export function AddRegistrantDialog({
             onSelect={setSelectedPerson}
             onPersonCreated={handlePersonCreated}
             newPersonRole="is_attendee"
+            createVariant="walk-in"
             placeholder="Search by name or email..."
           />
         </Field>

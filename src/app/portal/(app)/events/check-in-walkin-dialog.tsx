@@ -27,6 +27,7 @@ import {
 import { RegistrationQuestionsFields } from "@/components/registration-questions-fields";
 import { answersError, type AnswerDraft } from "@/lib/registration-questions";
 import type { ContactValues } from "@/lib/registration-contact";
+import { useCreatedPersonContact } from "./use-created-person-contact";
 import {
   staffAnswersFromDraft,
   useRegistrationQuestions,
@@ -61,12 +62,7 @@ export function CheckInWalkInDialog({
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
     null,
   );
-  // The contact answer from the new-person form, kept with the person it was
-  // given for so picking someone else drops it.
-  const [createdContact, setCreatedContact] = useState<{
-    personId: string;
-    contact: ContactValues;
-  } | null>(null);
+  const createdContact = useCreatedPersonContact();
   const [partySize, setPartySize] = useState("1");
   // #1407. Optional for staff: left blank, the registration is "not asked".
   const [optionCounts, setOptionCounts] = useState<OptionCounts>({});
@@ -86,12 +82,12 @@ export function CheckInWalkInDialog({
 
   function handlePersonCreated(person: PickedPerson, contact?: ContactValues) {
     setPeople((prev) => [...prev, person]);
-    setCreatedContact(contact ? { personId: person.id, contact } : null);
+    createdContact.remember(person.id, contact);
   }
 
   function reset() {
     setSelectedPerson(null);
-    setCreatedContact(null);
+    createdContact.clear();
     setPartySize("1");
     setOptionCounts({});
     setAnswerDraft({});
@@ -140,9 +136,7 @@ export function CheckInWalkInDialog({
         size,
         answered ? optionCounts : null,
         answers,
-        createdContact?.personId === selectedPerson.id
-          ? createdContact.contact
-          : null,
+        createdContact.contactFor(selectedPerson.id),
       );
       if ("error" in result) {
         setError(result.error.message);

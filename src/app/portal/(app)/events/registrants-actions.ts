@@ -858,7 +858,12 @@ export async function addRegistrantAction(
   partySize: number,
   optionCounts: OptionCounts | null = null,
   answers: RegistrationAnswers | null = null,
+  /** The Instagram-or-contact answer from the new-person form. */
+  contact: ContactValues | null = null,
 ): Promise<RegistrantActionResult> {
+  const contactProblem = contact ? contactError(contact, false) : null;
+  if (contactProblem) return actionError("invalid_input", contactProblem);
+
   const supabase = await createSupabaseServerClient();
   const userResult = await checkUser(
     supabase,
@@ -924,6 +929,14 @@ export async function addRegistrantAction(
     answers,
   );
   if (answersSaveError) return answersSaveError;
+  if (contact) {
+    const contactSaveError = await saveRegistrationContact(
+      supabase,
+      created.id,
+      contact,
+    );
+    if (contactSaveError) return contactSaveError;
+  }
 
   revalidatePath("/portal/events");
   return { success: true };
