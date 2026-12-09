@@ -1,4 +1,5 @@
 import { CtaButton } from "@/components/cta-button";
+import { Card, CardContent } from "@/components/ui/card";
 import { reportIfQueryFailed } from "@/lib/observability/query-error";
 import { PageShell } from "@/components/page-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -184,33 +185,38 @@ export default async function Home() {
           alt={content.text("org.image_alt")}
         />
 
-        <div className="mt-5 w-fit">
-          <div className="rainbow-accent w-full" />
-          <h1 className="brand-display mt-4 text-4xl font-semibold tracking-brand sm:text-5xl">
-            {content.text("home.heading")}
-          </h1>
-        </div>
-        <p className="app-muted mt-3 max-w-xl text-sm leading-relaxed sm:text-base">
-          {content.text("home.intro")}
-        </p>
+        {/* The same gradient wash as the contact form's card. */}
+        <Card className="rainbow-surface mt-5 w-full">
+          <CardContent className="flex flex-col items-center py-4 sm:py-6">
+            <div className="w-fit">
+              <div className="rainbow-accent w-full" />
+              <h1 className="brand-display mt-4 text-4xl font-semibold tracking-brand sm:text-5xl">
+                {content.text("home.heading")}
+              </h1>
+            </div>
+            <p className="app-muted mt-3 max-w-xl text-sm leading-relaxed sm:text-base">
+              {content.text("home.intro")}
+            </p>
 
-        {/* The first button that survives the filter is the rainbow one,
-            rather than the first one written: a tenant whose lead ask is
-            hidden this month should not be left with a hero of three
-            identical grey buttons. */}
-        {ctas.length > 0 && (
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {ctas.map((cta, index) => (
-              <CtaButton
-                key={`${cta.href}-${index}`}
-                href={cta.href}
-                variant={index === 0 ? "rainbow" : "secondary"}
-              >
-                {cta.label}
-              </CtaButton>
-            ))}
-          </div>
-        )}
+            {/* The first button that survives the filter is the rainbow one,
+                rather than the first one written: a tenant whose lead ask is
+                hidden this month should not be left with a hero of three
+                identical grey buttons. */}
+            {ctas.length > 0 && (
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                {ctas.map((cta, index) => (
+                  <CtaButton
+                    key={`${cta.href}-${index}`}
+                    href={cta.href}
+                    variant={index === 0 ? "rainbow" : "secondary"}
+                  >
+                    {cta.label}
+                  </CtaButton>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </section>
 
       {upcoming.length > 0 && (

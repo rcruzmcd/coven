@@ -858,7 +858,12 @@ export async function addRegistrantAction(
   partySize: number,
   optionCounts: OptionCounts | null = null,
   answers: RegistrationAnswers | null = null,
+  /** The Instagram-or-contact answer from the new-person form. */
+  contact: ContactValues | null = null,
 ): Promise<RegistrantActionResult> {
+  const contactProblem = contact ? contactError(contact, false) : null;
+  if (contactProblem) return actionError("invalid_input", contactProblem);
+
   const supabase = await createSupabaseServerClient();
   const userResult = await checkUser(
     supabase,
@@ -924,6 +929,14 @@ export async function addRegistrantAction(
     answers,
   );
   if (answersSaveError) return answersSaveError;
+  if (contact) {
+    const contactSaveError = await saveRegistrationContact(
+      supabase,
+      created.id,
+      contact,
+    );
+    if (contactSaveError) return contactSaveError;
+  }
 
   revalidatePath("/portal/events");
   return { success: true };
@@ -940,7 +953,12 @@ export async function createWalkInCheckInAction(
   partySize: number,
   optionCounts: OptionCounts | null = null,
   answers: RegistrationAnswers | null = null,
+  /** The Instagram-or-contact answer from the door's new-person form. */
+  contact: ContactValues | null = null,
 ): Promise<RegistrantActionResult> {
+  const contactProblem = contact ? contactError(contact, false) : null;
+  if (contactProblem) return actionError("invalid_input", contactProblem);
+
   const supabase = await createSupabaseServerClient();
   const userResult = await checkUser(
     supabase,
@@ -1007,6 +1025,14 @@ export async function createWalkInCheckInAction(
     answers,
   );
   if (answersSaveError) return answersSaveError;
+  if (contact) {
+    const contactSaveError = await saveRegistrationContact(
+      supabase,
+      created.id,
+      contact,
+    );
+    if (contactSaveError) return contactSaveError;
+  }
 
   revalidatePath("/portal/events");
   return { success: true };
@@ -1155,6 +1181,23 @@ export async function setRegistrationContactAction(
   });
   if (permissionError) return fromGuard("forbidden", permissionError);
 
+  const saveError = await saveRegistrationContact(
+    supabase,
+    registrationId,
+    values,
+  );
+  if (saveError) return saveError;
+
+  revalidatePath("/portal/events");
+  return { success: true };
+}
+
+/** Staff write of a registration's Instagram-or-contact answer (#1647). */
+async function saveRegistrationContact(
+  supabase: SupabaseClient,
+  registrationId: string,
+  values: ContactValues,
+): Promise<RegistrantActionResult | null> {
   const { error } = await supabase.rpc("set_registration_contact", {
     p_registration_id: registrationId,
     p_instagram_handle: values.hasNoInstagram
@@ -1180,9 +1223,7 @@ export async function setRegistrationContactAction(
       "Could not save this. Please try again.",
     );
   }
-
-  revalidatePath("/portal/events");
-  return { success: true };
+  return null;
 }
 
 // ---------------------------------------------------------------------------

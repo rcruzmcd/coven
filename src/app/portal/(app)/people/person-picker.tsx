@@ -17,6 +17,11 @@ import {
   type RoleKey,
 } from "./people-shared";
 import { filterPeople } from "./person-search";
+import { WalkInPersonFields, walkInPersonError } from "./walk-in-person-fields";
+import {
+  EMPTY_CONTACT_VALUES,
+  type ContactValues,
+} from "@/lib/registration-contact";
 import { personDisplayName } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -51,6 +56,23 @@ export type PickedPerson = {
 export type PersonPickerName =
   { id: string; "aria-label"?: never } | { id?: never; "aria-label": string };
 
+/**
+ * The walk-in form shows no roles, so whoever renders it has to say which one
+ * the new person gets; the full form shows them and may leave them unset.
+ */
+/*
+ * `newPersonRole` is the role to pre-check in "+ Create new person". It
+ * intentionally has no default: it used to fall back to is_sponsor, which
+ * pre-checked Sponsor on every picker in the app (issue #569). Pass one only
+ * where the surrounding context implies a role.
+ *
+ * `walk-in` is the short form a guest fills in themselves at the door, with
+ * email and Instagram (or a way to reach them) required.
+ */
+export type PersonPickerCreate =
+  | { createVariant?: "full"; newPersonRole?: RoleKey }
+  | { createVariant: "walk-in"; newPersonRole: RoleKey };
+
 export function PersonPicker({
   people,
   selected,
@@ -64,31 +86,31 @@ export function PersonPicker({
   "aria-label": ariaLabel,
   required = false,
   initialQuery = "",
-}: PersonPickerName & {
-  people: PersonListItem[];
-  selected: PickedPerson | null;
-  onSelect: (person: PickedPerson | null) => void;
-  onPersonCreated: (person: PickedPerson) => void;
-  /**
-   * Role to pre-check in "+ Create new person". Intentionally has no default:
-   * this used to fall back to is_sponsor, which pre-checked Sponsor on every
-   * picker in the app (issue #569). Pass one only where the surrounding
-   * context implies a role; leave it unset elsewhere so nothing is guessed.
-   */
-  newPersonRole?: RoleKey;
-  placeholder?: string;
-  allowCreate?: boolean;
-  /** Restrict search/create to organization people rows. */
-  onlyOrganizations?: boolean;
-  /**
-   * States on the search input that a person has to be picked (#1071). The
-   * asterisk a FieldLabel renders is aria-hidden, so without this a required
-   * picker says nothing to a screen reader.
-   */
-  required?: boolean;
-  /** What the search starts with, for a caller that already has a name. */
-  initialQuery?: string;
-}) {
+  createVariant = "full",
+}: PersonPickerName &
+  PersonPickerCreate & {
+    people: PersonListItem[];
+    selected: PickedPerson | null;
+    onSelect: (person: PickedPerson | null) => void;
+    /**
+     * `contact` is the Instagram-or-contact answer, given only by the
+     * `walk-in` create form: the no-Instagram half of it belongs on the
+     * registration, not the person, so the caller saves it.
+     */
+    onPersonCreated: (person: PickedPerson, contact?: ContactValues) => void;
+    placeholder?: string;
+    allowCreate?: boolean;
+    /** Restrict search/create to organization people rows. */
+    onlyOrganizations?: boolean;
+    /**
+     * States on the search input that a person has to be picked (#1071). The
+     * asterisk a FieldLabel renders is aria-hidden, so without this a required
+     * picker says nothing to a screen reader.
+     */
+    required?: boolean;
+    /** What the search starts with, for a caller that already has a name. */
+    initialQuery?: string;
+  }) {
   const pickerPersonType: PersonType = onlyOrganizations
     ? "organization"
     : "individual";
@@ -105,7 +127,10 @@ export function PersonPicker({
   const [createForm, setCreateForm] = useState<PersonFormState>(() =>
     emptyPersonForm(newPersonRole, pickerPersonType),
   );
+  const [createContact, setCreateContact] =
+    useState<ContactValues>(EMPTY_CONTACT_VALUES);
   const [createError, setCreateError] = useState<string | null>(null);
+  const isWalkIn = createVariant === "walk-in";
   const [isCreating, startCreateTransition] = useTransition();
 
   const candidatePeople = onlyOrganizations
@@ -124,6 +149,7 @@ export function PersonPicker({
     setDismissed(false);
     setShowCreate(false);
     setCreateForm(emptyPersonForm(newPersonRole, pickerPersonType));
+    setCreateContact(EMPTY_CONTACT_VALUES);
     setCreateError(null);
   }
 
@@ -179,25 +205,41 @@ export function PersonPicker({
 
   function handleCreateSubmit() {
     setCreateError(null);
+    if (isWalkIn) {
+      const problem = walkInPersonError(createForm, createContact);
+      if (problem) {
+        setCreateError(problem);
+        return;
+      }
+    }
+    // The handle is the person's; with "I don't have Instagram" ticked there
+    // is none, whatever was typed before ticking.
+    const form = isWalkIn
+      ? {
+          ...createForm,
+          instagramHandle: createContact.hasNoInstagram
+            ? ""
+            : createContact.instagramHandle,
+        }
+      : createForm;
+    const contact = isWalkIn ? createContact : undefined;
 
     startCreateTransition(async () => {
-      await runAction(
-        () => createPersonAction(packPersonFormData(createForm)),
-        {
-          success: (result) =>
-            `${personDisplayName(result.person)} added to people.`,
-          onError: setCreateError,
-          onSuccess: (result) => {
-            if (!result.person) return;
-            // Same as picking from the list: the create form unmounts, so
-            // focus needs somewhere to land.
-            focusAfterChange.current = "change";
-            onPersonCreated(result.person);
-            onSelect(result.person);
-            reset();
-          },
+      await runAction(() => createPersonAction(packPersonFormData(form)), {
+        success: (result) =>
+          `${personDisplayName(result.person)} added to people.`,
+        onError: setCreateError,
+        onSuccess: (result) => {
+          if (!result.person) return;
+          // Same as picking from the list: the create form unmounts, so
+          // focus needs somewhere to land.
+          focusAfterChange.current = "change";
+          if (contact) onPersonCreated(result.person, contact);
+          else onPersonCreated(result.person);
+          onSelect(result.person);
+          reset();
         },
-      );
+      });
     });
   }
 
@@ -306,11 +348,21 @@ export function PersonPicker({
         <div className="rounded-md border border-[var(--line)] p-3">
           <FieldGroup>
             <RequiredFieldsNote />
-            <PersonFormFields
-              form={createForm}
-              update={updateCreateForm}
-              idPrefix="picker-new-person"
-            />
+            {isWalkIn ? (
+              <WalkInPersonFields
+                form={createForm}
+                update={updateCreateForm}
+                contact={createContact}
+                onContactChange={setCreateContact}
+                idPrefix="picker-new-person"
+              />
+            ) : (
+              <PersonFormFields
+                form={createForm}
+                update={updateCreateForm}
+                idPrefix="picker-new-person"
+              />
+            )}
 
             {createError && (
               <Alert variant="destructive">
