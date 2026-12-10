@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Ban } from "lucide-react";
 import {
   AlertDialog,
@@ -41,10 +41,9 @@ export function RetireTagCodesButton({
   items: InventoryItem[];
   onDone: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const eligible = itemsWithBothCodes(items);
   const skipped = items.length - eligible;
 
@@ -52,18 +51,13 @@ export function RetireTagCodesButton({
 
   function retire() {
     setError(null);
-    startTransition(async () => {
-      const result = await retireItemTagCodesAction(
-        items.map((item) => item.id),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success(itemTagRetireMessage(result));
-      setOpen(false);
-      onDone();
-      router.refresh();
+    run(() => retireItemTagCodesAction(items.map((item) => item.id)), {
+      onError: setError,
+      onSuccess: (result) => {
+        toast.success(itemTagRetireMessage(result));
+        setOpen(false);
+        onDone();
+      },
     });
   }
 
@@ -77,7 +71,12 @@ export function RetireTagCodesButton({
       >
         <Ban /> Retire tag codes
       </Button>
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) setOpen(next);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

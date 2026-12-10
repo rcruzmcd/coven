@@ -170,8 +170,10 @@ describe("EditDonationSheet", () => {
     const formData = updateDonationActionMock.mock.calls[0][1];
     expect(formData.get("notes")).toBe("Updated notes");
     expect(updateInventoryItemActionMock).not.toHaveBeenCalled();
-    // Closed after a successful save.
-    expect(screen.queryByLabelText("Donation notes")).not.toBeInTheDocument();
+    // Closed after a successful save, with the refresh that follows it (#1951).
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Donation notes")).not.toBeInTheDocument(),
+    );
   });
 
   test("saves an edited item field via updateInventoryItemAction", async () => {

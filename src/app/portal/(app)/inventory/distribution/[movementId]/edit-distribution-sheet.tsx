@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { updateDistributionAction } from "../actions";
 import { listPeopleAction, type PersonListItem } from "../../../people/actions";
@@ -83,12 +83,11 @@ export function EditDistributionSheet({
   movement: DistributionDetailRow;
   events: DistributionEventOption[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => formStateFor(movement));
   const [people, setPeople] = useState<PersonListItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const formId = `edit-distribution-form-${movement.id}`;
   const dirty = isDirty(form, movement);
@@ -111,6 +110,7 @@ export function EditDistributionSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && dirty) {
       setConfirmingDiscard(true);
       return;
@@ -144,15 +144,12 @@ export function EditDistributionSheet({
     formData.set("recipientPersonId", form.recipient?.id ?? "");
     formData.set("eventId", form.eventId);
 
-    startTransition(async () => {
-      const result = await updateDistributionAction(movement.id, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Distribution saved.");
-      router.refresh();
-      setOpen(false);
+    run(() => updateDistributionAction(movement.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Distribution saved.");
+        setOpen(false);
+      },
     });
   }
 
@@ -196,7 +193,10 @@ export function EditDistributionSheet({
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            <div
+              className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+              inert={isPending}
+            >
               <FieldGroup>
                 <RequiredFieldsNote />
                 <ReadOnlyField label="Item" htmlFor="edit-dist-item">
