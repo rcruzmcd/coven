@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createAccessGrantAction } from "../../actions";
 import { ACCESS_LEVEL_OPTIONS } from "../../labels";
 import {
@@ -35,7 +35,6 @@ export function NewAccessGrantDialog({
   assetId: string;
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [person, setPerson] = useState<PickedPerson | null>(null);
   const [accessLevel, setAccessLevel] = useState("viewer");
@@ -44,7 +43,7 @@ export function NewAccessGrantDialog({
   const [expiresAt, setExpiresAt] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function reset() {
     setPerson(null);
@@ -77,20 +76,18 @@ export function NewAccessGrantDialog({
     formData.set("expires_at", expiresAt);
     formData.set("notes", notes);
 
-    startTransition(async () => {
-      const result = await createAccessGrantAction(assetId, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Access grant recorded.");
-      router.refresh();
+    run(() => createAccessGrantAction(assetId, formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Access grant recorded.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={<Button type="button">Add access grant</Button>}

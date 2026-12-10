@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { deleteServiceAction, updateServiceAction } from "../actions";
 import type { ServiceManageRow } from "@/lib/portal/access-management/types";
@@ -55,12 +55,11 @@ export function ServiceDetailsSheet({
 }: {
   service: ServiceManageRow;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(service));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const formId = `edit-service-form-${service.id}`;
 
@@ -69,6 +68,7 @@ export function ServiceDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     setOpen(nextOpen);
     if (nextOpen) {
       setForm(formStateFor(service));
@@ -80,36 +80,31 @@ export function ServiceDetailsSheet({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await updateServiceAction(
-        service.id,
-        form.name,
-        form.website,
-        form.notes,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Service deleted.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateServiceAction(service.id, form.name, form.website, form.notes),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Service deleted.");
+        },
+      },
+    );
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteServiceAction(service.id);
-      if ("error" in result) {
+    run(() => deleteServiceAction(service.id), {
+      onError: (message) => {
         setDeleteConfirmOpen(false);
-        setError(result.error);
-        return;
-      }
-      setDeleteConfirmOpen(false);
-      setOpen(false);
-      toast.success("Service deleted.");
-      router.refresh();
+        setError(message);
+      },
+      onSuccess: () => {
+        setDeleteConfirmOpen(false);
+        setOpen(false);
+        toast.success("Service deleted.");
+      },
     });
   }
 
@@ -193,7 +188,7 @@ export function ServiceDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Name" htmlFor="service-view-name">
                   {service.name}
@@ -218,7 +213,10 @@ export function ServiceDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>
