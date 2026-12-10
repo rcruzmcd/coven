@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import {
   deleteCalendarCategoryAction,
@@ -81,12 +81,11 @@ export function CalendarCategoryDetailsSheet({
   itemCount: number;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(category));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -99,6 +98,7 @@ export function CalendarCategoryDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -136,30 +136,24 @@ export function CalendarCategoryDetailsSheet({
     formData.set("sortOrder", form.sortOrder);
     formData.set("isActive", form.isActive ? "on" : "off");
 
-    startTransition(async () => {
-      const result = await updateCalendarCategoryAction(category.id, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Category saved.");
-      router.refresh();
+    run(() => updateCalendarCategoryAction(category.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Category saved.");
+      },
     });
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteCalendarCategoryAction(category.id);
-      setConfirmingDelete(false);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Category deleted.");
-      router.refresh();
+    setConfirmingDelete(false);
+    run(() => deleteCalendarCategoryAction(category.id), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Category deleted.");
+      },
     });
   }
 
@@ -247,7 +241,7 @@ export function CalendarCategoryDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Category" htmlFor="category-label-view">
                   {category.label}
@@ -272,7 +266,10 @@ export function CalendarCategoryDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>

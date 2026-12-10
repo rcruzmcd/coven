@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { deleteRoleAction, updateRoleAction } from "./actions";
 import { isPlatformRole, isProtectedRole } from "./protected-roles";
@@ -73,7 +73,6 @@ function isDirty(form: FormState, role: RoleRow) {
 }
 
 export function RoleDetailsDialog({ role }: { role: RoleRow }) {
-  const router = useRouter();
   // The name is a platform key on the roles the platform seeded; the display
   // name and the role itself are the tenant's, except for `admin` (#910).
   const nameLocked = isPlatformRole(role.name);
@@ -83,7 +82,7 @@ export function RoleDetailsDialog({ role }: { role: RoleRow }) {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(role));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -96,6 +95,7 @@ export function RoleDetailsDialog({ role }: { role: RoleRow }) {
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -129,36 +129,30 @@ export function RoleDetailsDialog({ role }: { role: RoleRow }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await updateRoleAction(
-        role.id,
-        form.name,
-        form.description,
-        form.label,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Role saved.");
-      router.refresh();
-    });
+    run(
+      () => updateRoleAction(role.id, form.name, form.description, form.label),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Role saved.");
+        },
+      },
+    );
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteRoleAction(role.id);
-      if ("error" in result) {
+    run(() => deleteRoleAction(role.id), {
+      onError: (message) => {
         setDeleteConfirmOpen(false);
-        setError(result.error);
-        return;
-      }
-      setDeleteConfirmOpen(false);
-      setOpen(false);
-      toast.success("Role deleted.");
-      router.refresh();
+        setError(message);
+      },
+      onSuccess: () => {
+        setDeleteConfirmOpen(false);
+        setOpen(false);
+        toast.success("Role deleted.");
+      },
     });
   }
 
@@ -243,7 +237,7 @@ export function RoleDetailsDialog({ role }: { role: RoleRow }) {
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Display name" htmlFor="role-label">
                   {title}
@@ -262,7 +256,10 @@ export function RoleDetailsDialog({ role }: { role: RoleRow }) {
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>
