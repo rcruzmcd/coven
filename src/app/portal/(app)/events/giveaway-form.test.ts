@@ -80,10 +80,18 @@ describe("parseGiveawayWinnerForm", () => {
       data: {
         winnerName: "Jane",
         winnerContact: "jane@example.com",
+        winnerPersonId: null,
         distributionStatus: "distributed",
         distributedAt: null,
         notes: null,
       },
     });
+  });
+
+  test("carries the winner's People record when one was picked", () => {
+    const result = parseGiveawayWinnerForm(
+      formData({ winnerName: "Jane", winnerPersonId: " person-1 " }),
+    );
+    expect("data" in result && result.data.winnerPersonId).toBe("person-1");
   });
 });
