@@ -7,17 +7,21 @@ import { checkPermission } from "@/lib/auth/permissions";
 import { checkUser } from "@/lib/auth/current-user";
 import { friendlyError } from "@/lib/db-errors";
 import { getRequestOrigin } from "@/lib/request-origin";
+import { getEventAccessAreaOptions } from "@/lib/auth/event-access";
 import type {
   PendingGrant,
   PortalRoleOption,
   PortalUser,
   SupportGrant,
+  TenantEventAccess,
+  TenantEventAccessEntry,
 } from "./users-shared";
 
 export type {
   PortalUser,
   PortalRoleOption,
   SupportGrant,
+  TenantEventAccess,
 } from "./users-shared";
 
 /**
@@ -35,13 +39,13 @@ export type {
 const DEMO_ACCESS_MESSAGE = "Access management is turned off in the demo.";
 
 /**
- * #759. An address whose account belongs only to other organizations is not
- * this one's to invite. The staging policy refuses it (42501) and
- * createInviteLinkAction refuses a grant that predates the policy; both say so
- * in the same words.
+ * #759. A link to an address that already has an account, and is not a live
+ * member here, would be a session as that account, so none is minted. The
+ * grant is staged regardless (#1990) and is claimed when they sign in with the
+ * account they have -- often this organization's own public-site account.
  */
-const NOT_THIS_TENANTS_TO_INVITE =
-  "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.";
+const NO_LINK_FOR_EXISTING_ACCOUNT =
+  "That address already has an account, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.";
 
 async function inDemoTenant(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -89,6 +93,35 @@ export async function listUsersAction(): Promise<
     return { error: "Could not load users. Please try again." };
   }
   return { data: (data ?? []) as PortalUser[] };
+}
+
+/**
+ * Every per-event access grant and invite in the organization (#1992), for the
+ * Users table's Event access badge and the Pending access list. Changing one
+ * stays on the event's Access card; removing one goes through
+ * revokeEventAccessAction.
+ */
+export async function listTenantEventAccessAction(): Promise<
+  { data: TenantEventAccess } | { error: string }
+> {
+  const supabase = await createSupabaseServerClient();
+  const permissionError = await checkPermission(
+    supabase,
+    "administration",
+    "manage",
+  );
+  if (permissionError) return permissionError;
+
+  const [{ data, error }, areas] = await Promise.all([
+    supabase.rpc("list_tenant_event_access"),
+    getEventAccessAreaOptions(supabase),
+  ]);
+  if (error || !areas) {
+    return { error: "Could not load event access. Please try again." };
+  }
+  return {
+    data: { entries: (data ?? []) as TenantEventAccessEntry[], areas },
+  };
 }
 
 export async function updateUserPreferredNameAction(
@@ -185,7 +218,9 @@ export async function createPendingGrantAction(
   email: string,
   role: string,
   name: string,
-): Promise<{ error: string } | { success: true; id: string }> {
+): Promise<
+  { error: string } | { success: true; id: string; linkable: boolean }
+> {
   const trimmedEmail = email.trim().toLowerCase();
   if (!trimmedEmail || !trimmedEmail.includes("@")) {
     return { error: "Enter a valid email address." };
@@ -229,7 +264,6 @@ export async function createPendingGrantAction(
     .select("id")
     .single();
   if (error) {
-    if (error.code === "42501") return { error: NOT_THIS_TENANTS_TO_INVITE };
     return {
       error: friendlyError(
         error,
@@ -239,8 +273,16 @@ export async function createPendingGrantAction(
     };
   }
 
+  // Whether createInviteLinkAction will mint a link for it (#1990): when not,
+  // the address already has an account, and the caller says "ask them to sign
+  // in" rather than offer a link that would be refused.
+  const { data: linkable } = await supabase.rpc(
+    "email_is_this_tenants_to_invite",
+    { p_email: trimmedEmail },
+  );
+
   revalidatePath("/portal/administration/users");
-  return { success: true, id: data.id as string };
+  return { success: true, id: data.id as string, linkable: linkable === true };
 }
 
 export async function revokePendingGrantAction(
@@ -315,9 +357,8 @@ export async function createInviteLinkAction(
   // #759. mintInviteLink falls back from `invite` to `magiclink` when the
   // address already has an account -- which is what makes re-inviting somebody
   // work, and what would otherwise hand this caller a *session* as an account
-  // that is not theirs to invite. A grant staged before the policy below
-  // existed is still in the table, so this check is the load-bearing half;
-  // the policy is what stops new ones.
+  // that is not theirs to invite. Since #1990 staging accepts any address, so
+  // this check is the only one.
   const { data: ours, error: oursError } = await supabase.rpc(
     "email_is_this_tenants_to_invite",
     { p_email: grant.email },
@@ -326,7 +367,7 @@ export async function createInviteLinkAction(
     return { error: "Could not check this email. Please try again." };
   }
   if (!ours) {
-    return { error: NOT_THIS_TENANTS_TO_INVITE };
+    return { error: NO_LINK_FOR_EXISTING_ACCOUNT };
   }
 
   // The domain the admin is on, so a tenant's invite lands on that tenant's

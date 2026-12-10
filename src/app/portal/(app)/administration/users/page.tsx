@@ -15,6 +15,7 @@ import {
   listRolesAction,
   listPendingGrantsAction,
   listSupportGrantsAction,
+  listTenantEventAccessAction,
 } from "./actions";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default async function UsersPage() {
     supportResult,
     canManageSupport,
     permissions,
+    eventAccessResult,
   ] = await Promise.all([
     listUsersAction(),
     listRolesAction(),
@@ -41,8 +43,13 @@ export default async function UsersPage() {
     listSupportGrantsAction(),
     canManageSupportAccessAction(),
     getCurrentUserPermissions(supabase),
+    listTenantEventAccessAction(),
   ]);
   const availableRoles = "data" in rolesResult ? rolesResult.data : [];
+  // Null when it could not be read: the table then shows roles alone rather
+  // than calling a guest "No access" (#1992).
+  const eventAccess =
+    "data" in eventAccessResult ? eventAccessResult.data : null;
 
   return (
     <>
@@ -64,6 +71,14 @@ export default async function UsersPage() {
       />
 
       <div className="mt-6 space-y-6">
+        {"error" in eventAccessResult && (
+          <Card>
+            <CardContent className="app-muted text-sm">
+              {eventAccessResult.error}
+            </CardContent>
+          </Card>
+        )}
+
         {"error" in result ? (
           <Card>
             <CardContent className="app-muted text-sm">
@@ -75,6 +90,7 @@ export default async function UsersPage() {
             users={result.data}
             currentUserId={user?.id ?? null}
             availableRoles={availableRoles}
+            eventAccess={eventAccess}
           />
         )}
 
@@ -87,6 +103,11 @@ export default async function UsersPage() {
         ) : (
           <PendingAccessSection
             grants={pendingResult.data}
+            eventInvites={
+              eventAccess?.entries.filter((entry) => entry.kind === "invite") ??
+              []
+            }
+            eventAccessAreas={eventAccess?.areas ?? []}
             availableRoles={availableRoles}
           />
         )}

@@ -30,8 +30,10 @@ const createGrantMock = mock<
     email: string,
     role: string,
     name: string,
-  ) => Promise<{ error: string } | { success: true; id: string }>
->(async () => ({ success: true, id: "grant-new" }));
+  ) => Promise<
+    { error: string } | { success: true; id: string; linkable: boolean }
+  >
+>(async () => ({ success: true, id: "grant-new", linkable: true }));
 const createInviteMock = mock<
   (
     grantId: string,
@@ -334,6 +336,31 @@ describe("AccountCard portal access", () => {
     expect(await screen.findByLabelText("Invite link", {}, SETTLE)).toHaveValue(
       "https://example.test/invite",
     );
+  });
+
+  test("an address with an account already: staged, says to sign in, offers no link (#1990)", async () => {
+    createGrantMock.mockImplementationOnce(async () => ({
+      success: true,
+      id: "grant-new",
+      linkable: false,
+    }));
+    const user = userEvent.setup();
+    renderAccess();
+
+    await user.click(
+      screen.getByRole("button", { name: "Give portal access" }),
+    );
+    await chooseRole(user, "Volunteer");
+    await user.click(screen.getByRole("button", { name: "Stage access" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(
+      await within(dialog).findByText(/already has an account/, {}, SETTLE),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Create invite link" }),
+    ).toBeNull();
+    expect(createInviteMock).not.toHaveBeenCalled();
   });
 
   test("shows the action's refusal in the dialog", async () => {

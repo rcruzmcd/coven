@@ -201,6 +201,9 @@ function StageGrant({
   const [error, setError] = useState<string | null>(null);
   /** Set once staged: the dialog's second step offers the invite link. */
   const [stagedId, setStagedId] = useState<string | null>(null);
+  // False when the address already has an account (#1990): no link can be
+  // minted for it, so the dialog says to sign in instead of offering one.
+  const [linkable, setLinkable] = useState(true);
   const [invite, setInvite] = useState<{
     recipient: string;
     link: string;
@@ -212,6 +215,7 @@ function StageGrant({
     setName(personName ?? "");
     setError(null);
     setStagedId(null);
+    setLinkable(true);
     setOpen(true);
   }
 
@@ -222,7 +226,10 @@ function StageGrant({
       await runAction(() => createPendingGrantAction(personEmail, role, name), {
         success: `Access staged for ${personEmail}.`,
         onError: setError,
-        onSuccess: (result) => setStagedId(result.id),
+        onSuccess: (result) => {
+          setStagedId(result.id);
+          setLinkable(result.linkable);
+        },
       });
     });
   }
@@ -264,7 +271,9 @@ function StageGrant({
         title={stagedId ? "Access staged" : "Give portal access"}
         description={
           stagedId
-            ? `${personEmail} gets this role the first time they sign in, and their account is linked to this record. Create an invite link to send them, or come back to it from this card.`
+            ? linkable
+              ? `${personEmail} gets this role the first time they sign in, and their account is linked to this record. Create an invite link to send them, or come back to it from this card.`
+              : `${personEmail} already has an account, so no link is needed: ask them to sign in with it and the role is theirs.`
             : "Stages a role for this email. It is granted when they first sign in, the same as Pending access in Administration › Users."
         }
         onSubmit={stagedId ? mintLink : stage}
@@ -276,15 +285,17 @@ function StageGrant({
               >
                 Done
               </PortalFormSurfaceClose>
-              <Button type="submit" disabled={isPending}>
-                {isPending ? (
-                  <>
-                    <Spinner /> Creating...
-                  </>
-                ) : (
-                  "Create invite link"
-                )}
-              </Button>
+              {linkable && (
+                <Button type="submit" disabled={isPending}>
+                  {isPending ? (
+                    <>
+                      <Spinner /> Creating...
+                    </>
+                  ) : (
+                    "Create invite link"
+                  )}
+                </Button>
+              )}
             </>
           ) : (
             <Button type="submit" disabled={!role || isPending}>

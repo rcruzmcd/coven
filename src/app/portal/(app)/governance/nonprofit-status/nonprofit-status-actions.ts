@@ -42,7 +42,7 @@ export async function createMilestoneAction(
   if ("error" in userResult) return userResult;
   const permissionError = await checkPermission(
     supabase,
-    "governance",
+    "nonprofit_status",
     "manage",
   );
   if (permissionError) return permissionError;
@@ -85,7 +85,7 @@ export async function updateMilestoneAction(
   if ("error" in userResult) return userResult;
   const permissionError = await checkPermission(
     supabase,
-    "governance",
+    "nonprofit_status",
     "manage",
   );
   if (permissionError) return permissionError;
@@ -117,7 +117,7 @@ export async function deleteMilestoneAction(
   if ("error" in userResult) return userResult;
   const permissionError = await checkPermission(
     supabase,
-    "governance",
+    "nonprofit_status",
     "manage",
   );
   if (permissionError) return permissionError;
@@ -147,7 +147,7 @@ export async function updateMilestoneStatusAction(
   if ("error" in userResult) return userResult;
   const permissionError = await checkPermission(
     supabase,
-    "governance",
+    "nonprofit_status",
     "manage",
   );
   if (permissionError) return permissionError;

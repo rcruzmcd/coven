@@ -54,6 +54,8 @@ afterEach(() => {
   revalidatePathMock.mockClear();
 });
 
+const NO_LINK_FOR_EXISTING_ACCOUNT =
+  "That address already has an account, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.";
 const DENIED = { error: "You don't have permission to perform this action." };
 const SIGNED_OUT = { error: "You must be signed in." };
 
@@ -368,7 +370,7 @@ describe("administration/users actions (integration)", () => {
 
     expect(
       await createPendingGrantAction(email, "volunteer", "Pending Person"),
-    ).toEqual({ success: true, id: expect.any(String) });
+    ).toEqual({ success: true, id: expect.any(String), linkable: true });
     expect(revalidatePathMock).toHaveBeenCalledWith(
       "/portal/administration/users",
     );
@@ -411,7 +413,7 @@ describe("administration/users actions (integration)", () => {
     const email = uniqueEmail("admin-dup");
 
     expect(await createPendingGrantAction(email, "volunteer", "First")).toEqual(
-      { success: true, id: expect.any(String) },
+      { success: true, id: expect.any(String), linkable: true },
     );
     expect(
       await createPendingGrantAction(email, "volunteer", "Second"),
@@ -444,32 +446,61 @@ describe("administration/users actions (integration)", () => {
 
   // #759. The magic-link fallback in mintInviteLink turns "this address already
   // has an account" into a token that /auth/confirm verifies into a *session*
-  // as that account, landing on /portal/set-password. Staging a grant is not
-  // restricted by address, so before this an admin could take over any account
-  // whose email they knew. These two cases are the whole fix: the address that
-  // is not theirs is refused, and the ordinary re-invite still works.
-  describe("an address that is not this organization's to invite (#759)", () => {
-    test("staging a grant for it is refused by the database", async () => {
+  // as that account, landing on /portal/set-password. The link is refused for
+  // such an address; staging the grant is not (#1990), since only the
+  // address's owner can ever claim it.
+  describe("an address that already has an account elsewhere (#759, #1990)", () => {
+    test("staging succeeds, mints no link, and is claimed when they sign in", async () => {
       const outsider = await createOutsiderInAnotherTenant();
+      let claimedUserId: string | undefined;
       try {
         currentSupabase = await signInAs(SEEDED_USERS.admin);
-        const result = await createPendingGrantAction(
+        const staged = await createPendingGrantAction(
           outsider.email,
           "volunteer",
-          "Takeover",
+          "Existing Account",
         );
-        // Said in the dialog that staged it (#1978), not "could not stage".
-        expect(result).toEqual({
-          error:
-            "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.",
+        if (!("success" in staged)) throw new Error(staged.error);
+        expect(staged.linkable).toBe(false);
+
+        expect(await createInviteLinkAction(staged.id)).toEqual({
+          error: NO_LINK_FOR_EXISTING_ACCOUNT,
         });
 
-        const { data } = await serviceRoleClient
-          .from("pending_role_grants")
-          .select("id")
-          .eq("email", outsider.email);
-        expect(data ?? []).toHaveLength(0);
+        // What the message promises: their own sign-in picks the access up.
+        const own = await signInAs(outsider.email);
+        const { error: claimError } = await own.rpc(
+          "claim_pending_role_grants",
+        );
+        if (claimError) throw claimError;
+        const {
+          data: { user },
+        } = await own.auth.getUser();
+        claimedUserId = user!.id;
+        const { data: roles } = await serviceRoleClient
+          .from("user_roles")
+          .select("tenant_id, roles(name)")
+          .eq("user_id", user!.id);
+        expect(roles).toEqual([
+          { tenant_id: await seededTenantId(), roles: { name: "volunteer" } },
+        ]);
       } finally {
+        await serviceRoleClient
+          .from("pending_role_grants")
+          .delete()
+          .eq("email", outsider.email);
+        // The claim writes audit rows in the account's name and links it to a
+        // people row; both reference auth.users with no cascade.
+        if (claimedUserId) {
+          await serviceRoleClient
+            .from("audit_log")
+            .update({ actor_id: null })
+            .eq("actor_id", claimedUserId);
+          await serviceRoleClient
+            .from("people")
+            .delete()
+            .eq("auth_user_id", claimedUserId);
+        }
         await outsider.cleanup();
       }
     });
@@ -502,10 +533,7 @@ describe("administration/users actions (integration)", () => {
 
         currentSupabase = await signInAs(SEEDED_USERS.admin);
         const result = await createInviteLinkAction(grantId);
-        expect(result).toEqual({
-          error:
-            "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.",
-        });
+        expect(result).toEqual({ error: NO_LINK_FOR_EXISTING_ACCOUNT });
       } finally {
         if (grantId) {
           await serviceRoleClient

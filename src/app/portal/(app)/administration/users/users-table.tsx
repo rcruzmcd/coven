@@ -45,7 +45,17 @@ import {
   type PortalUser,
   type PortalRoleOption,
 } from "./actions";
-import { portalUserDisplayName } from "./users-shared";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  USER_ACCESS_FILTERS,
+  eventGrantsByUser,
+  matchesUserAccessFilter,
+  portalUserDisplayName,
+  type TenantEventAccess,
+  type TenantEventAccessEntry,
+  type UserAccessFilter,
+} from "./users-shared";
+import { UserEventAccessSheet } from "./user-event-access-sheet";
 import { PreferredNameCell } from "./preferred-name-cell";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
@@ -62,16 +72,39 @@ export function UsersTable({
   users,
   currentUserId,
   availableRoles,
+  eventAccess = null,
 }: {
   users: PortalUser[];
   currentUserId: string | null;
   availableRoles: PortalRoleOption[];
+  /**
+   * Every per-event grant in the organization (#1992); null when it could not
+   * be read, so an account is never called "No access" on a guess.
+   */
+  eventAccess?: TenantEventAccess | null;
 }) {
   // list_portal_users() returns role *names*, so the tenant's own wording for
   // each has to come from the role list the page already queried (#910).
   const roleLabels = useMemo(
     () => roleLabelMap(availableRoles),
     [availableRoles],
+  );
+  const grantsByUser = useMemo(
+    () => eventGrantsByUser(eventAccess?.entries ?? []),
+    [eventAccess],
+  );
+  const eventAreas = eventAccess?.areas;
+  const [accessFilter, setAccessFilter] = useState<UserAccessFilter>("all");
+  const visibleUsers = useMemo(
+    () =>
+      users.filter((user) =>
+        matchesUserAccessFilter(
+          user,
+          grantsByUser.get(user.user_id)?.length ?? 0,
+          accessFilter,
+        ),
+      ),
+    [users, grantsByUser, accessFilter],
   );
   const [error, setError] = useState<string | null>(null);
   const { isPending, runWithToast } = useActionWithRefresh();
@@ -207,58 +240,67 @@ export function UsersTable({
       {
         key: "roles",
         // Several roles to a cell, so there is no single value to order on;
-        // Status is the column for grouping who can do what.
+        // the Access filter above the table is how to group who can do what.
         label: "Roles",
         render: (portalUser) => {
           const isSelf = portalUser.user_id === currentUserId;
+          const grants: TenantEventAccessEntry[] =
+            grantsByUser.get(portalUser.user_id) ?? [];
           return (
-            <div className="flex flex-wrap gap-1.5">
-              {portalUser.roles.length === 0 ? (
-                <span className="app-muted text-sm">No access</span>
-              ) : (
-                portalUser.roles.map((role) => {
-                  const lockedSelfAdmin = isSelf && role === "admin";
-                  const removeLabel = `Remove ${formatRoleLabel(role, roleLabels)}`;
-                  return (
-                    <Badge
-                      key={role}
-                      variant="secondary"
-                      className="gap-1 pr-1"
-                    >
-                      {formatRoleLabel(role, roleLabels)}
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <button
-                              type="button"
-                              disabled={lockedSelfAdmin}
-                              // Not \`disabled\` while pending: a disabled button
-                              // can't take focus back from the dialog, so it
-                              // would drop to <body> (#1862).
-                              aria-disabled={isPending || undefined}
-                              title={
-                                lockedSelfAdmin
-                                  ? "You can't remove your own admin role."
-                                  : undefined
-                              }
-                              aria-label={removeLabel}
-                              ref={keepFocusOnRemoval}
-                              onClick={() => {
-                                if (isPending) return;
-                                setRevokeTarget({ user: portalUser, role });
-                              }}
-                              className="-mr-1 flex size-6 items-center justify-center rounded-full hover:bg-black/10 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 dark:hover:bg-white/10"
-                            />
-                          }
-                        >
-                          <X className="size-3.5" />
-                        </TooltipTrigger>
-                        <TooltipContent>{removeLabel}</TooltipContent>
-                      </Tooltip>
-                    </Badge>
-                  );
-                })
+            <div className="flex flex-wrap items-center gap-1.5">
+              {grants.length > 0 && eventAreas && (
+                <UserEventAccessSheet
+                  userName={portalUserDisplayName(portalUser)}
+                  grants={grants}
+                  areas={eventAreas}
+                />
               )}
+              {portalUser.roles.length === 0
+                ? grants.length === 0 && (
+                    <span className="app-muted text-sm">No access</span>
+                  )
+                : portalUser.roles.map((role) => {
+                    const lockedSelfAdmin = isSelf && role === "admin";
+                    const removeLabel = `Remove ${formatRoleLabel(role, roleLabels)}`;
+                    return (
+                      <Badge
+                        key={role}
+                        variant="secondary"
+                        className="gap-1 pr-1"
+                      >
+                        {formatRoleLabel(role, roleLabels)}
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                disabled={lockedSelfAdmin}
+                                // Not \`disabled\` while pending: a disabled button
+                                // can't take focus back from the dialog, so it
+                                // would drop to <body> (#1862).
+                                aria-disabled={isPending || undefined}
+                                title={
+                                  lockedSelfAdmin
+                                    ? "You can't remove your own admin role."
+                                    : undefined
+                                }
+                                aria-label={removeLabel}
+                                ref={keepFocusOnRemoval}
+                                onClick={() => {
+                                  if (isPending) return;
+                                  setRevokeTarget({ user: portalUser, role });
+                                }}
+                                className="-mr-1 flex size-6 items-center justify-center rounded-full hover:bg-black/10 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 dark:hover:bg-white/10"
+                              />
+                            }
+                          >
+                            <X className="size-3.5" />
+                          </TooltipTrigger>
+                          <TooltipContent>{removeLabel}</TooltipContent>
+                        </Tooltip>
+                      </Badge>
+                    );
+                  })}
             </div>
           );
         },
@@ -408,6 +450,8 @@ export function UsersTable({
     [
       availableRoles,
       roleLabels,
+      grantsByUser,
+      eventAreas,
       currentUserId,
       isPending,
       addingFor,
@@ -437,14 +481,39 @@ export function UsersTable({
         </Alert>
       )}
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span id="users-access-filter" className="app-muted text-sm">
+          Access
+        </span>
+        <ToggleGroup
+          aria-labelledby="users-access-filter"
+          value={[accessFilter]}
+          onValueChange={(value) => {
+            if (value[0]) setAccessFilter(value[0] as UserAccessFilter);
+          }}
+          variant="outline"
+          size="sm"
+        >
+          {USER_ACCESS_FILTERS.map((filter) => (
+            <ToggleGroupItem key={filter.value} value={filter.value}>
+              {filter.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
       <PortalDataTable
         columns={columns}
-        rows={users}
+        rows={visibleUsers}
         getRowKey={(portalUser) => portalUser.user_id}
         // The RPC orders by email, which is not what the Name column shows,
         // so the list arrives sorted by the name a reader is scanning.
         defaultSort={{ key: "name", dir: "asc" }}
-        emptyMessage="No users to show."
+        emptyMessage={
+          accessFilter === "all"
+            ? "No users to show."
+            : "No users match this filter."
+        }
         stickyFirstColumn
       />
 

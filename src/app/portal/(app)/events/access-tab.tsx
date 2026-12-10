@@ -28,12 +28,12 @@ import {
 } from "./access-actions";
 import {
   defaultGrantAreas,
-  splitGrantAreas,
   type EventAccessAreaOption,
   type EventAccessCandidate,
   type EventAccessEntry,
 } from "./event-access-shared";
 import { AccessGrantForm } from "./access-grant-form";
+import { EventAccessAreaBadges } from "./event-access-area-badges";
 
 function entryName(entry: EventAccessEntry): string {
   return entry.name || entry.email || "Unknown account";
@@ -118,34 +118,9 @@ export function AccessTab({
       {
         key: "areas",
         label: "Areas",
-        render: (entry) => {
-          const { active, withdrawn } = splitGrantAreas(
-            entry.areas,
-            areas ?? [],
-          );
-          return (
-            <div className="flex flex-wrap gap-1">
-              {active.map((area) => (
-                <Badge
-                  key={area.key}
-                  variant={area.sensitive ? "warning" : "secondary"}
-                >
-                  {area.label}
-                </Badge>
-              ))}
-              {withdrawn.map((area) => (
-                <Badge
-                  key={area.key}
-                  variant="muted"
-                  className="line-through"
-                  title="No longer offered by the organization, so it gives no access"
-                >
-                  {area.label}
-                </Badge>
-              ))}
-            </div>
-          );
-        },
+        render: (entry) => (
+          <EventAccessAreaBadges grantAreas={entry.areas} areas={areas ?? []} />
+        ),
       },
       {
         key: "granted",
@@ -341,10 +316,17 @@ function GrantAccessDialog({
               const outcome = await runAction(
                 () => grantEventAccessAction(eventId, who, input),
                 {
-                  success: (result) =>
-                    result.emailed
-                      ? "Access given. We emailed them."
-                      : "Access given. No email went out, so let them know yourself.",
+                  success: (result) => {
+                    // An invite to an address that already has an account
+                    // carries no link (#1992): it waits for their sign-in.
+                    const lead =
+                      result.linkable === false
+                        ? "Invitation saved. They already have an account, so ask them to sign in with it."
+                        : "Access given.";
+                    return result.emailed
+                      ? `${lead} We emailed them.`
+                      : `${lead} No email went out, so let them know yourself.`;
+                  },
                   onError: () => {},
                 },
               );

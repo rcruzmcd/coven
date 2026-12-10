@@ -153,15 +153,48 @@ describe("list_event_access", () => {
 });
 
 describe("invites", () => {
-  test("an invite only offers offered areas, and an address taken elsewhere is refused", async () => {
+  test("an invite only offers offered areas", async () => {
     const refused = await invite(uniqueEmail("event-invite"), ["expenses"]);
     expect(refused.error?.message).toContain("EVENT_ACCESS_AREA_NOT_OFFERED");
+  });
 
-    // An account with no membership here is not this tenant's to invite (#759).
-    const orphan = uniqueEmail("event-invite-orphan");
-    await createAccount(orphan);
-    const taken = await invite(orphan, ["details"]);
-    expect(taken.error?.code).toBe("42501");
+  // #1992, as #1990 for roles: an address that already has an account -- a
+  // public-site constituent, say -- can be invited; no link is minted for it
+  // (email_is_this_tenants_to_invite() is false) and its owner claims the
+  // invite by signing in with the account they have.
+  test("an address that already has an account is staged, and claimed at its sign-in", async () => {
+    const email = uniqueEmail("event-invite-existing");
+    const userId = await createAccount(email);
+
+    const staged = await invite(email, ["details"]);
+    expect(staged.error).toBeNull();
+    const { data: linkable } = await adminClient.rpc(
+      "email_is_this_tenants_to_invite",
+      { p_email: email },
+    );
+    expect(linkable).toBe(false);
+
+    const invitee = await signIn(email);
+    const { error } = await invitee.rpc("claim_pending_role_grants");
+    expect(error).toBeNull();
+
+    const { data: grants } = await serviceRoleClient()
+      .from("event_access_grants")
+      .select("user_id, areas")
+      .eq("event_id", event.id);
+    expect(grants).toEqual([{ user_id: userId, areas: ["details"] }]);
+  });
+
+  test("events: manage still cannot stage an invite", async () => {
+    const { error } = await coordinator
+      .from("pending_event_access_grants")
+      .insert({
+        event_id: event.id,
+        email: uniqueEmail("event-invite"),
+        level: "view",
+        areas: ["details"],
+      });
+    expect(error?.code).toBe("42501");
   });
 
   test("signing in claims the invite into a grant, keeping only areas still offered", async () => {
@@ -221,6 +254,61 @@ describe("invites", () => {
       .select("id", { count: "exact", head: true })
       .eq("event_id", event.id);
     expect(count).toBe(1);
+  });
+});
+
+// #1992: Administration > Users lists every grant and invite in the tenant.
+describe("list_tenant_event_access", () => {
+  test("lists a guest-only account's grants and the invites, with their event", async () => {
+    const { error: grantError } = await adminClient
+      .from("event_access_grants")
+      .insert({
+        event_id: event.id,
+        user_id: SEEDED_USER_IDS.noAccess,
+        level: "view",
+        areas: ["details"],
+      });
+    expect(grantError).toBeNull();
+    const email = uniqueEmail("event-invite");
+    expect((await invite(email, ["details"])).error).toBeNull();
+
+    const { data, error } = await adminClient.rpc("list_tenant_event_access");
+    expect(error).toBeNull();
+    const rows = (
+      (data ?? []) as {
+        kind: string;
+        event_id: string;
+        event_name: string;
+        user_id: string | null;
+        email: string | null;
+        level: string;
+        areas: string[];
+        granted_by_name: string | null;
+      }[]
+    ).filter((row) => row.event_id === event.id);
+    const grant = rows.find((row) => row.kind === "grant");
+    expect(grant).toMatchObject({
+      user_id: SEEDED_USER_IDS.noAccess,
+      email: SEEDED_USERS.noAccess,
+      level: "view",
+      areas: ["details"],
+    });
+    expect(grant?.event_name).toBeTruthy();
+    expect(grant?.granted_by_name).toBeTruthy();
+    expect(rows.find((row) => row.kind === "invite")).toMatchObject({
+      user_id: null,
+      email,
+      level: "manage",
+    });
+  });
+
+  test("is empty for anyone without administration: manage, events: manage included", async () => {
+    await invite(uniqueEmail("event-invite"), ["details"]);
+    for (const client of [coordinator, volunteer]) {
+      const { data, error } = await client.rpc("list_tenant_event_access");
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
   });
 });
 
