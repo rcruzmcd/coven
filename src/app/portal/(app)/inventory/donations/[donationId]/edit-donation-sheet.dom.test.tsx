@@ -171,8 +171,12 @@ describe("EditDonationSheet", () => {
     expect(formData.get("notes")).toBe("Updated notes");
     expect(updateInventoryItemActionMock).not.toHaveBeenCalled();
     // Closed after a successful save, with the refresh that follows it (#1951).
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Donation notes")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByLabelText("Donation notes"),
+        ).not.toBeInTheDocument(),
+      { timeout: 4_000 },
     );
   });
 
@@ -242,8 +246,12 @@ describe("EditDonationSheet", () => {
       await screen.findByRole("button", { name: "Discard changes" }),
     );
 
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Donation notes")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByLabelText("Donation notes"),
+        ).not.toBeInTheDocument(),
+      { timeout: 4_000 },
     );
   });
 

@@ -6,6 +6,10 @@ import * as HomeActions from "./actions";
 import { labelText } from "../../../../../test/labels";
 import { PortalDeviceProvider } from "@/lib/portal/device-context";
 
+// A save refreshes the route before the confirmation commits (#1951), one
+// more render than a slow CI runner fits in the default 1s.
+const SETTLE = { timeout: 4_000 };
+
 type CreateDonationResult = HomeActions.CreateDonationResult & {
   labelsHref?: string | null;
 };
@@ -247,7 +251,7 @@ describe("AddDonationModal", () => {
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.isAnonymous).toBe(true);
     expect(payload.donorId).toBeUndefined();
@@ -313,7 +317,7 @@ describe("AddDonationModal", () => {
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(createDonationActionMock).toHaveBeenCalledTimes(1);
 
     const payload = createDonationActionMock.mock.calls[0][0];
@@ -370,7 +374,7 @@ describe("AddDonationModal", () => {
     await screen.findByRole("button", { name: "Remove photo" });
 
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
 
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.items[0].photoUrl).toBeUndefined();
@@ -449,7 +453,7 @@ describe("AddDonationModal", () => {
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.eventId).toBe("event-2");
   });
@@ -466,7 +470,7 @@ describe("AddDonationModal", () => {
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(screen.getByText("K7M2QX")).toBeInTheDocument();
     expect(
       screen.getByText("Winter jacket", { selector: "span" }),
@@ -506,7 +510,7 @@ describe("AddDonationModal", () => {
 
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.items[0]).toMatchObject({
       barcode: "012345678905",
@@ -529,7 +533,7 @@ describe("AddDonationModal", () => {
     await selectItemCategory(user, "Jacket");
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(createDonationActionMock.mock.calls[0][0].items[0].assetTag).toBe(
       "B7K2QX",
     );
@@ -559,7 +563,7 @@ describe("AddDonationModal", () => {
     await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(screen.getByText("The donation is saved.")).toBeInTheDocument();
     expect(screen.queryByText(/Print label/)).not.toBeInTheDocument();
   });
@@ -655,7 +659,7 @@ describe("AddDonationModal", () => {
     expect(screen.getByText("2 items")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const [first, second] = createDonationActionMock.mock.calls[0][0].items;
     expect(second).toMatchObject({
       description: "Burton gloves",
