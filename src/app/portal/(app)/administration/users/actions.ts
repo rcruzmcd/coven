@@ -34,6 +34,15 @@ export type {
  */
 const DEMO_ACCESS_MESSAGE = "Access management is turned off in the demo.";
 
+/**
+ * #759. An address whose account belongs only to other organizations is not
+ * this one's to invite. The staging policy refuses it (42501) and
+ * createInviteLinkAction refuses a grant that predates the policy; both say so
+ * in the same words.
+ */
+const NOT_THIS_TENANTS_TO_INVITE =
+  "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.";
+
 async function inDemoTenant(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
 ): Promise<boolean> {
@@ -176,7 +185,7 @@ export async function createPendingGrantAction(
   email: string,
   role: string,
   name: string,
-): Promise<{ error: string } | { success: true }> {
+): Promise<{ error: string } | { success: true; id: string }> {
   const trimmedEmail = email.trim().toLowerCase();
   if (!trimmedEmail || !trimmedEmail.includes("@")) {
     return { error: "Enter a valid email address." };
@@ -207,13 +216,20 @@ export async function createPendingGrantAction(
     return { error: DEMO_ACCESS_MESSAGE };
   }
 
-  const { error } = await supabase.from("pending_role_grants").insert({
-    email: trimmedEmail,
-    role_id: roleRow.id,
-    name: trimmedName || null,
-    created_by: user.id,
-  });
+  // The id comes back so a caller can mint the invite link straight away
+  // (#1978: the person record stages and invites in one dialog).
+  const { data, error } = await supabase
+    .from("pending_role_grants")
+    .insert({
+      email: trimmedEmail,
+      role_id: roleRow.id,
+      name: trimmedName || null,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
   if (error) {
+    if (error.code === "42501") return { error: NOT_THIS_TENANTS_TO_INVITE };
     return {
       error: friendlyError(
         error,
@@ -224,7 +240,7 @@ export async function createPendingGrantAction(
   }
 
   revalidatePath("/portal/administration/users");
-  return { success: true };
+  return { success: true, id: data.id as string };
 }
 
 export async function revokePendingGrantAction(
@@ -310,10 +326,7 @@ export async function createInviteLinkAction(
     return { error: "Could not check this email. Please try again." };
   }
   if (!ours) {
-    return {
-      error:
-        "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.",
-    };
+    return { error: NOT_THIS_TENANTS_TO_INVITE };
   }
 
   // The domain the admin is on, so a tenant's invite lands on that tenant's

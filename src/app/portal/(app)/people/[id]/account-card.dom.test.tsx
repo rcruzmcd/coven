@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as PeopleActions from "../actions";
 import type { PersonAccount } from "./person-account";
+import type {
+  PendingGrant,
+  PortalRoleOption,
+} from "../../administration/users/users-shared";
 import { focusedName } from "../../../../../../test/focused";
 
 const unlinkMock = mock<
@@ -16,6 +20,34 @@ mock.module("../actions", () => ({
 
 mock.module("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
+}));
+
+// Mocked wholesale rather than spread over the real module: it imports the
+// server-only Supabase admin client, which throws in a client module graph.
+type Result = { error: string } | { success: true };
+const createGrantMock = mock<
+  (
+    email: string,
+    role: string,
+    name: string,
+  ) => Promise<{ error: string } | { success: true; id: string }>
+>(async () => ({ success: true, id: "grant-new" }));
+const createInviteMock = mock<
+  (
+    grantId: string,
+  ) => Promise<{ error: string } | { success: true; link: string }>
+>(async () => ({ success: true, link: "https://example.test/invite" }));
+const revokeGrantMock = mock<(grantId: string) => Promise<Result>>(
+  async () => ({ success: true }),
+);
+const assignRoleMock = mock<(userId: string, role: string) => Promise<Result>>(
+  async () => ({ success: true }),
+);
+mock.module("../../administration/users/actions", () => ({
+  createPendingGrantAction: createGrantMock,
+  createInviteLinkAction: createInviteMock,
+  revokePendingGrantAction: revokeGrantMock,
+  assignRoleAction: assignRoleMock,
 }));
 
 const { AccountCard } = await import("./account-card");
@@ -190,5 +222,226 @@ describe("AccountCard notification email editor", () => {
     );
     await user.keyboard("{Escape}");
     expect(focusedName()).toBe("Edit notification email");
+  });
+});
+
+/**
+ * #1978. Giving portal access from the record: one control per card state,
+ * every write one of Administration's own actions.
+ */
+describe("AccountCard portal access", () => {
+  const roles: PortalRoleOption[] = [
+    { id: "r1", name: "volunteer", label: null, description: null },
+    { id: "r2", name: "board", label: "Board member", description: null },
+  ];
+
+  const grant: PendingGrant = {
+    id: "grant-1",
+    email: "robin@example.test",
+    name: "Robin Ashford",
+    status: "pending",
+    expires_at: null,
+    created_at: "2026-11-02T10:00:00.000Z",
+    invited_at: "2026-11-03T10:00:00.000Z",
+    roles: { name: "board" },
+  };
+
+  function renderAccess({
+    account = null,
+    hasPortalAccess = false,
+    personEmail = "robin@example.test",
+    canManageAccounts = true,
+    pendingGrants = [],
+  }: {
+    account?: PersonAccount | null;
+    hasPortalAccess?: boolean;
+    personEmail?: string | null;
+    canManageAccounts?: boolean;
+    pendingGrants?: PendingGrant[];
+  } = {}) {
+    return render(
+      <AccountCard
+        personId="p1"
+        personName="Robin Ashford"
+        account={account}
+        hasPortalAccess={hasPortalAccess}
+        linkable={[]}
+        roleLabels={{ board: "Board member" }}
+        notificationEmail={null}
+        notificationEmailPending={null}
+        canManagePerson={false}
+        canUnlinkAccount={false}
+        personEmail={personEmail}
+        canManageAccounts={canManageAccounts}
+        roles={roles}
+        pendingGrants={pendingGrants}
+      />,
+    );
+  }
+
+  async function chooseRole(
+    user: ReturnType<typeof userEvent.setup>,
+    label: string,
+  ) {
+    await user.click(screen.getByLabelText("Role"));
+    const listbox = await screen.findByRole("listbox");
+    await user.click(within(listbox).getByRole("option", { name: label }));
+  }
+
+  beforeEach(() => {
+    for (const m of [
+      createGrantMock,
+      createInviteMock,
+      revokeGrantMock,
+      assignRoleMock,
+    ]) {
+      m.mockClear();
+    }
+  });
+
+  test("no account, with an email: stages a grant for the record, then mints its link", async () => {
+    const user = userEvent.setup();
+    renderAccess();
+
+    await user.click(
+      screen.getByRole("button", { name: "Give portal access" }),
+    );
+    const email = screen.getByLabelText("Email");
+    expect(email).toHaveValue("robin@example.test");
+    expect(email).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Name (optional)")).toHaveValue(
+      "Robin Ashford",
+    );
+    // Nothing to stage until a role is picked.
+    expect(screen.getByRole("button", { name: "Stage access" })).toBeDisabled();
+
+    await chooseRole(user, "Board member");
+    await user.click(screen.getByRole("button", { name: "Stage access" }));
+    expect(createGrantMock).toHaveBeenCalledWith(
+      "robin@example.test",
+      "board",
+      "Robin Ashford",
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create invite link" }),
+    );
+    expect(createInviteMock).toHaveBeenCalledWith("grant-new");
+    expect(await screen.findByLabelText("Invite link")).toHaveValue(
+      "https://example.test/invite",
+    );
+  });
+
+  test("shows the action's refusal in the dialog", async () => {
+    createGrantMock.mockImplementationOnce(async () => ({
+      error: "Access management is turned off in the demo.",
+    }));
+    const user = userEvent.setup();
+    renderAccess();
+
+    await user.click(
+      screen.getByRole("button", { name: "Give portal access" }),
+    );
+    await chooseRole(user, "Volunteer");
+    await user.click(screen.getByRole("button", { name: "Stage access" }));
+
+    expect(
+      await within(screen.getByRole("dialog")).findByText(
+        "Access management is turned off in the demo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test("no account and no email: disabled, and says where to add one", () => {
+    renderAccess({ personEmail: null });
+
+    const button = screen.getByRole("button", { name: "Give portal access" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/An email is needed/)).toBeInTheDocument();
+    expect(screen.getByText(/Profile card/)).toBeInTheDocument();
+  });
+
+  test("a staged grant shows in place of the button, with its link and Revoke", async () => {
+    const user = userEvent.setup();
+    renderAccess({ pendingGrants: [grant] });
+
+    expect(
+      screen.queryByRole("button", { name: "Give portal access" }),
+    ).not.toBeInTheDocument();
+    const staged = screen.getByRole("list", { name: "Staged portal access" });
+    expect(within(staged).getByText("Board member")).toBeInTheDocument();
+    expect(within(staged).getByText("Pending")).toBeInTheDocument();
+    expect(within(staged).getByText(/^Invited /)).toBeInTheDocument();
+
+    await user.click(
+      within(staged).getByRole("button", { name: "Resend invite link" }),
+    );
+    expect(createInviteMock).toHaveBeenCalledWith("grant-1");
+
+    await user.keyboard("{Escape}");
+    await user.click(within(staged).getByRole("button", { name: "Revoke" }));
+    expect(revokeGrantMock).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Revoke",
+      }),
+    );
+    expect(revokeGrantMock).toHaveBeenCalledWith("grant-1");
+  });
+
+  test("an expired grant is badged as such", () => {
+    renderAccess({
+      pendingGrants: [
+        { ...grant, expires_at: "2020-01-01T00:00:00.000Z", invited_at: null },
+      ],
+    });
+    expect(screen.getByText("Expired")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy invite link" }),
+    ).toBeInTheDocument();
+  });
+
+  test("a website account is given a role on the account it has", async () => {
+    const user = userEvent.setup();
+    renderAccess({ account: websiteAccount });
+
+    await user.click(
+      screen.getByRole("button", { name: "Give portal access" }),
+    );
+    expect(screen.getByText(/No invite is\s+needed/)).toBeInTheDocument();
+    await chooseRole(user, "Volunteer");
+    await user.click(screen.getByRole("button", { name: "Give access" }));
+
+    expect(assignRoleMock).toHaveBeenCalledWith("auth-1", "volunteer");
+    expect(createGrantMock).not.toHaveBeenCalled();
+  });
+
+  test("an account with portal access keeps the Administration link only", () => {
+    renderAccess({ account: staffAccount, hasPortalAccess: true });
+
+    expect(
+      screen.queryByRole("button", { name: "Give portal access" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Manage in Administration › Users" }),
+    ).toBeInTheDocument();
+  });
+
+  test("renders no grant controls without administration:manage", () => {
+    const { unmount } = renderAccess({ canManageAccounts: false });
+    expect(
+      screen.queryByRole("button", { name: "Give portal access" }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    renderAccess({ canManageAccounts: false, pendingGrants: [grant] });
+    expect(
+      screen.queryByRole("list", { name: "Staged portal access" }),
+    ).not.toBeInTheDocument();
+
+    renderAccess({ canManageAccounts: false, account: websiteAccount });
+    expect(
+      screen.queryByRole("button", { name: "Give portal access" }),
+    ).not.toBeInTheDocument();
   });
 });
