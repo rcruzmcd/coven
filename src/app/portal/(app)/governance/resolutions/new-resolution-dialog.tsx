@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createResolutionAction } from "./resolutions-actions";
 import {
   ResolutionFormFields,
@@ -44,7 +44,6 @@ export function NewResolutionDialog({
   people: PersonListItem[];
   meetings: ResolutionMeetingOption[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [selectedMover, setSelectedMover] = useState<PickedPerson | null>(null);
@@ -56,7 +55,7 @@ export function NewResolutionDialog({
     emptyResolutionForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof ResolutionFormState>(
     key: K,
@@ -90,25 +89,27 @@ export function NewResolutionDialog({
       return;
     }
 
-    startTransition(async () => {
-      const result = await createResolutionAction(
-        meetingId === NO_MEETING ? null : meetingId,
-        selectedMover.id,
-        selectedSeconder?.id ?? null,
-        packResolutionFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Resolution added.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createResolutionAction(
+          meetingId === NO_MEETING ? null : meetingId,
+          selectedMover.id,
+          selectedSeconder?.id ?? null,
+          packResolutionFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setOpen(false);
+          toast.success("Resolution added.");
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

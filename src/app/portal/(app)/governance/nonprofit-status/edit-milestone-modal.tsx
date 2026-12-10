@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil, Trash2 } from "lucide-react";
 import {
   deleteMilestoneAction,
@@ -86,7 +86,6 @@ export function EditMilestoneModal({
   people: PersonListItem[];
   existingPhases: string[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
@@ -97,7 +96,7 @@ export function EditMilestoneModal({
     formStateFor(milestone),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -123,6 +122,7 @@ export function EditMilestoneModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -156,34 +156,32 @@ export function EditMilestoneModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateMilestoneAction(
-        milestone.id,
-        selectedOwner?.id ?? null,
-        packMilestoneFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Milestone deleted.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateMilestoneAction(
+          milestone.id,
+          selectedOwner?.id ?? null,
+          packMilestoneFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Milestone saved.");
+        },
+      },
+    );
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteMilestoneAction(milestone.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setDeleteDialogOpen(false);
-      setOpen(false);
-      toast.success("Milestone deleted.");
-      router.refresh();
+    run(() => deleteMilestoneAction(milestone.id), {
+      onError: setError,
+      onSuccess: () => {
+        setDeleteDialogOpen(false);
+        setOpen(false);
+        toast.success("Milestone deleted.");
+      },
     });
   }
 
@@ -270,7 +268,7 @@ export function EditMilestoneModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Phase" htmlFor="edit-milestone-phase">
                   {milestone.phase}
@@ -312,7 +310,10 @@ export function EditMilestoneModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <div className="flex flex-col gap-1.5">

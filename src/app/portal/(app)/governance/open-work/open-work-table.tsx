@@ -1,10 +1,9 @@
 "use client";
 
-import { FormEvent, useCallback, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { UserPen } from "lucide-react";
 import { TaskTable } from "@/components/portal/task-table";
-import { runAction, useActionToast } from "@/components/portal/action-toast";
 import {
   PortalFormSurface,
   PortalFormSurfaceClose,
@@ -175,16 +174,14 @@ function updateStatus(row: EditableRow, value: string) {
 }
 
 function StatusSelect({ row }: { row: EditableRow }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const options: Record<string, string> = STATUS_OPTIONS[row.kind];
 
   function handleChange(value: string | null) {
     if (!value || value === row.status) return;
-    run(() => updateStatus(row, value), {
+    runWithToast(() => updateStatus(row, value), {
       success: `${row.title} — ${options[value]}.`,
       error: "Could not update the status. Please try again.",
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -249,12 +246,11 @@ function OwnerDueSurface({
   people: PersonListItem[];
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [availablePeople, setAvailablePeople] = useState(people);
   const [owner, setOwner] = useState<PickedPerson | null>(row.owner);
   const [dueDate, setDueDate] = useState(row.dueDate ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   // Action items always have an owner; annual requirements always a date.
   const ownerRequired = row.kind === "action_item";
   const dueRequired = row.kind === "annual_requirement";
@@ -264,20 +260,18 @@ function OwnerDueSurface({
     event.preventDefault();
     setError(null);
     const change = { dueDate: dueDate || null };
-    startTransition(async () => {
-      await runAction(() => updateOwnerAndDue(row, owner?.id ?? null, change), {
-        success: `${row.title} saved.`,
-        onError: setError,
-        onSuccess: () => {
-          onClose();
-          router.refresh();
-        },
-      });
+    runWithToast(() => updateOwnerAndDue(row, owner?.id ?? null, change), {
+      success: `${row.title} saved.`,
+      onError: setError,
+      onSuccess: () => {
+        onClose();
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

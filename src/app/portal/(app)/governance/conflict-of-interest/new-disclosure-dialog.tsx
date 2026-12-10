@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createDisclosureAction } from "./disclosures-actions";
 import {
   DisclosureFormFields,
@@ -29,7 +29,6 @@ export function NewDisclosureDialog({
   people: PersonListItem[];
   currentFiscalYear: number;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
@@ -39,7 +38,7 @@ export function NewDisclosureDialog({
     emptyDisclosureForm(currentFiscalYear),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof DisclosureFormState>(
     key: K,
@@ -71,23 +70,22 @@ export function NewDisclosureDialog({
       return;
     }
 
-    startTransition(async () => {
-      const result = await createDisclosureAction(
-        selectedPerson.id,
-        packDisclosureFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Disclosure recorded.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createDisclosureAction(selectedPerson.id, packDisclosureFormData(form)),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setOpen(false);
+          toast.success("Disclosure recorded.");
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createGrantAction } from "./grants-actions";
 import {
   GrantFormFields,
@@ -23,13 +23,12 @@ import { toast } from "@/components/ui/toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 export function NewGrantDialog({ people }: { people: PersonListItem[] }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const [form, setForm] = useState<GrantFormState>(() => emptyGrantForm());
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof GrantFormState>(
     key: K,
@@ -56,23 +55,18 @@ export function NewGrantDialog({ people }: { people: PersonListItem[] }) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createGrantAction(
-        owner?.id ?? null,
-        packGrantFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Grant added.");
-      router.refresh();
+    run(() => createGrantAction(owner?.id ?? null, packGrantFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Grant added.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

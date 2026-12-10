@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createPolicyAction } from "./policies-actions";
 import {
   PolicyFormFields,
@@ -21,11 +21,10 @@ import { toast } from "@/components/ui/toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 export function NewPolicyDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<PolicyFormState>(() => emptyPolicyForm());
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof PolicyFormState>(
     key: K,
@@ -46,20 +45,18 @@ export function NewPolicyDialog() {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createPolicyAction(packPolicyFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Policy added.");
-      router.refresh();
+    run(() => createPolicyAction(packPolicyFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Policy added.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
