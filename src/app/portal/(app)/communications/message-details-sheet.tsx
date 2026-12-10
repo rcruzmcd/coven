@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ComponentProps } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, type ComponentProps } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye } from "lucide-react";
 import { updateContactMessageStatusAction } from "./actions";
 import {
@@ -76,14 +76,13 @@ export function MessageDetailsSheet({
   /** True when `?message=` names this row. */
   defaultOpen?: boolean;
 }) {
-  const router = useRouter();
   const lexicon = useLexicon();
   // Arriving on a deep link marks the message read through the effect below,
   // exactly as clicking the row would -- which is the right reading: someone
   // followed the notification and is looking at it.
   const { open, onOpenChange } = useDeepLinkedSheet(MESSAGE_PARAM, defaultOpen);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function changeStatus(status: ContactMessageStatus, refresh: boolean) {
     startTransition(async () => {
@@ -97,7 +96,7 @@ export function MessageDetailsSheet({
       // isn't a user action and shouldn't be announced as one.
       if (refresh) {
         toast.success("Message status updated.");
-        router.refresh();
+        refreshThen();
       }
     });
   }

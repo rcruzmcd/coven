@@ -4744,6 +4744,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;
@@ -4795,6 +4800,11 @@ export type Database = {
           feedback_notes?: string | null;
           flier_url?: string | null;
           flyer_media_id?: string | null;
+          giving_ends_on?: string | null;
+          giving_goal?: number | null;
+          giving_provider_label?: string | null;
+          giving_url?: string | null;
+          giving_visibility?: string;
           group_chat_enabled?: boolean;
           group_chat_label?: string | null;
           id?: string;
@@ -4846,6 +4856,11 @@ export type Database = {
           feedback_notes?: string | null;
           flier_url?: string | null;
           flyer_media_id?: string | null;
+          giving_ends_on?: string | null;
+          giving_goal?: number | null;
+          giving_provider_label?: string | null;
+          giving_url?: string | null;
+          giving_visibility?: string;
           group_chat_enabled?: boolean;
           group_chat_label?: string | null;
           id?: string;
@@ -11562,6 +11577,10 @@ export type Database = {
           description: string | null;
           ends_at: string | null;
           flier_url: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
           id: string | null;
           location: string | null;
           minimum_age: number | null;
@@ -11572,44 +11591,6 @@ export type Database = {
           shows_photo_notice: boolean | null;
           starts_at: string | null;
           timezone: string | null;
-        };
-        Insert: {
-          asks_profile_questions?: boolean | null;
-          capacity?: number | null;
-          carpool_cost_notice?: Json | null;
-          carpools_enabled?: boolean | null;
-          description?: string | null;
-          ends_at?: string | null;
-          flier_url?: string | null;
-          id?: string | null;
-          location?: string | null;
-          minimum_age?: number | null;
-          name?: string | null;
-          registration_deadline?: string | null;
-          registration_enabled?: boolean | null;
-          requires_waiver?: boolean | null;
-          shows_photo_notice?: boolean | null;
-          starts_at?: string | null;
-          timezone?: string | null;
-        };
-        Update: {
-          asks_profile_questions?: boolean | null;
-          capacity?: number | null;
-          carpool_cost_notice?: Json | null;
-          carpools_enabled?: boolean | null;
-          description?: string | null;
-          ends_at?: string | null;
-          flier_url?: string | null;
-          id?: string | null;
-          location?: string | null;
-          minimum_age?: number | null;
-          name?: string | null;
-          registration_deadline?: string | null;
-          registration_enabled?: boolean | null;
-          requires_waiver?: boolean | null;
-          shows_photo_notice?: boolean | null;
-          starts_at?: string | null;
-          timezone?: string | null;
         };
         Relationships: [];
       };
@@ -12045,6 +12026,15 @@ export type Database = {
         Args: { p_acknowledged: boolean; p_text: string };
         Returns: string;
       };
+      add_donation_item: {
+        Args: {
+          p_donation_id: string;
+          p_giveaway_id: string;
+          p_item: Json;
+          p_received_reason: string;
+        };
+        Returns: Record<string, unknown>;
+      };
       add_gear_request_item: {
         Args: { p_inventory_item_id: string; p_request_id: string };
         Returns: undefined;
@@ -12202,7 +12192,7 @@ export type Database = {
         Returns: string[];
       };
       bulk_import_monetary_donations: {
-        Args: { p_processor_label?: string; p_rows: Json };
+        Args: { p_event_id?: string; p_processor_label?: string; p_rows: Json };
         Returns: Json;
       };
       can_preview_event: { Args: { p_event_id: string }; Returns: boolean };
@@ -12301,6 +12291,10 @@ export type Database = {
           previous_email: string;
           tenant_id: string;
         }[];
+      };
+      confirm_legal_surface: {
+        Args: { p_approval?: Json; p_document: string; p_surfaces: Json };
+        Returns: string;
       };
       confirm_notification_email: {
         Args: { p_ip_address: unknown; p_token_hash: string };
@@ -12656,6 +12650,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      event_tiered_giveaway_id: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
       expired_event_media: {
         Args: { p_now?: string };
         Returns: {
@@ -12916,6 +12914,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      inventory_item_is_removed: {
+        Args: { p_item_id: string };
+        Returns: boolean;
+      };
       inventory_numbered_tag_number: {
         Args: { p_code: string };
         Returns: number;
@@ -12968,6 +12970,7 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean };
       is_on_event_staff: { Args: { p_event_id: string }; Returns: boolean };
       is_platform_operator: { Args: never; Returns: boolean };
+      is_valid_giving_url: { Args: { p_url: string }; Returns: boolean };
       issue_distribution_acknowledgement_token: {
         Args: { p_event_id: string; p_token_hash: string };
         Returns: string;
@@ -13737,6 +13740,10 @@ export type Database = {
         Args: { p_tenant_id: string };
         Returns: boolean;
       };
+      public_event_giving_url: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
       public_event_media: {
         Args: { p_event_id: string; p_tenant_id: string };
         Returns: {
@@ -14158,6 +14165,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;
@@ -14632,6 +14644,17 @@ export type Database = {
         Args: { p_car_id: string; p_registration_ids: string[] };
         Returns: number;
       };
+      set_event_giving: {
+        Args: {
+          p_ends_on?: string;
+          p_event_id: string;
+          p_goal?: number;
+          p_provider_label: string;
+          p_url: string;
+          p_visibility: string;
+        };
+        Returns: undefined;
+      };
       set_event_media_public: {
         Args: { p_ids: string[]; p_public: boolean };
         Returns: number;
@@ -14967,6 +14990,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;
@@ -15110,6 +15138,24 @@ export type Database = {
         Returns: undefined;
       };
       unretire_inventory_tag: { Args: { p_tag_id: string }; Returns: string };
+      update_donation_with_items: {
+        Args: {
+          p_additions?: Json;
+          p_donated_at: string;
+          p_donation_id: string;
+          p_event_id: string;
+          p_notes: string;
+          p_removals?: Json;
+          p_updates?: Json;
+        };
+        Returns: {
+          added_asset_tags: string[];
+          added_item_ids: string[];
+          giveaway_id: string;
+          tickets_changed: boolean;
+          untiered_item_ids: string[];
+        }[];
+      };
       update_event_sponsor: {
         Args: {
           p_contribution_value: number;

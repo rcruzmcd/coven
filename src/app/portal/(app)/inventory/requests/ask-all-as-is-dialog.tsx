@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,10 +37,9 @@ export function AskAllAsIsDialog({
   disabledReason?: string;
 }) {
   const fieldId = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [batchId, setBatchId] = useState(() => crypto.randomUUID());
   const [includeRecent, setIncludeRecent] = useState(false);
   const [openedAt, setOpenedAt] = useState(() => Date.now());
@@ -64,25 +63,21 @@ export function AskAllAsIsDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await askAllToAcknowledgeAsIsAction({
-        batchId,
-        includeRecent,
-      });
-      if ("error" in result) {
-        setError(result.error);
+    run(() => askAllToAcknowledgeAsIsAction({ batchId, includeRecent }), {
+      onError: (message) => {
+        setError(message);
         setBatchId(crypto.randomUUID());
-        return;
-      }
-      toast.success(
-        `Sending to ${result.recipients} ${result.recipients === 1 ? "requester" : "requesters"}.`,
-        {
-          description:
-            "Each request shows “As-is requested” now. A send that fails is listed in that request's messages and its link is withdrawn.",
-        },
-      );
-      setOpen(false);
-      router.refresh();
+      },
+      onSuccess: (result) => {
+        toast.success(
+          `Sending to ${result.recipients} ${result.recipients === 1 ? "requester" : "requesters"}.`,
+          {
+            description:
+              "Each request shows “As-is requested” now. A send that fails is listed in that request's messages and its link is withdrawn.",
+          },
+        );
+        setOpen(false);
+      },
     });
   }
 
@@ -111,6 +106,7 @@ export function AskAllAsIsDialog({
       open={open}
       onOpenChange={handleOpenChange}
       trigger={trigger}
+      pending={isPending}
       title="Ask to acknowledge as-is"
       description="Each requester gets their own link to read how items are given away and confirm it — no account needed."
       onSubmit={handleSubmit}

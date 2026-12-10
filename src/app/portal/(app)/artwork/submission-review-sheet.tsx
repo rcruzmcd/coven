@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition, type ComponentProps } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type ComponentProps } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Download, Eye } from "lucide-react";
 import {
   deleteArtworkSubmissionAction,
@@ -111,7 +111,6 @@ export function ArtworkSubmissionReviewSheet({
    */
   withTrigger?: boolean;
 }) {
-  const router = useRouter();
   const { open, onOpenChange } = useDeepLinkedSheet(
     SUBMISSION_PARAM,
     defaultOpen,
@@ -126,7 +125,7 @@ export function ArtworkSubmissionReviewSheet({
   const [savedNotes, setSavedNotes] = useState(submission.review_notes ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   const label = submission.title || `Untitled, ${submission.submitter_name}`;
   // Only the notes can be unsaved: the status picker commits on change.
@@ -134,33 +133,27 @@ export function ArtworkSubmissionReviewSheet({
 
   function save(nextStatus: ArtworkSubmissionStatus) {
     setError(null);
-    startTransition(async () => {
-      const result = await updateArtworkSubmissionStatusAction(
-        submission.id,
-        nextStatus,
-        notes,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setSavedNotes(notes);
-      toast.success("Submission updated.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateArtworkSubmissionStatusAction(submission.id, nextStatus, notes),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setSavedNotes(notes);
+          toast.success("Submission updated.");
+        },
+      },
+    );
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteArtworkSubmissionAction(submission.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Submission deleted.");
-      onOpenChange(false);
-      router.refresh();
+    run(() => deleteArtworkSubmissionAction(submission.id), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Submission deleted.");
+        onOpenChange(false);
+      },
     });
   }
 
@@ -230,7 +223,7 @@ export function ArtworkSubmissionReviewSheet({
             </div>
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
             <FieldGroup>
               <ul className="flex flex-col gap-3">
                 {images.map((image, index) => (

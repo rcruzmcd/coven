@@ -6,6 +6,10 @@ import * as HomeActions from "./actions";
 import { labelText } from "../../../../../test/labels";
 import { PortalDeviceProvider } from "@/lib/portal/device-context";
 
+// A save refreshes the route before the confirmation commits (#1951), one
+// more render than a slow CI runner fits in the default 1s.
+const SETTLE = { timeout: 4_000 };
+
 type CreateDonationResult = HomeActions.CreateDonationResult & {
   labelsHref?: string | null;
 };
@@ -129,13 +133,33 @@ async function openModal(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Record donation" }));
 }
 
+async function pickOption(
+  user: ReturnType<typeof userEvent.setup>,
+  field: string,
+  label: string,
+  index = 0,
+) {
+  await user.click(screen.getAllByLabelText(labelText(field))[index]);
+  const listbox = await screen.findByRole("listbox");
+  await user.click(within(listbox).getByRole("option", { name: label }));
+}
+
 async function selectItemCategory(
   user: ReturnType<typeof userEvent.setup>,
   label: string,
+  index = 0,
 ) {
-  await user.click(screen.getByLabelText(labelText("Item category")));
-  const listbox = await screen.findByRole("listbox");
-  await user.click(within(listbox).getByRole("option", { name: label }));
+  await pickOption(user, "Item category", label, index);
+}
+
+// Required since #1975 (the parser always required it; the label now says so
+// and the form checks it before saving).
+async function selectCondition(
+  user: ReturnType<typeof userEvent.setup>,
+  label = "Good",
+  index = 0,
+) {
+  await pickOption(user, "Condition", label, index);
 }
 
 async function pickDonor(
@@ -224,9 +248,10 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.isAnonymous).toBe(true);
     expect(payload.donorId).toBeUndefined();
@@ -260,18 +285,23 @@ describe("AddDonationModal", () => {
     await openModal(user);
     await fillDonorAndContinue(user, "Jane Donor");
 
-    expect(screen.getAllByRole("button", { name: "Remove" })[0]).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove item 1" }),
+    ).toBeDisabled();
 
     await user.click(
       screen.getByRole("button", { name: "+ Add another item" }),
     );
     expect(screen.getByText("Item 2")).toBeInTheDocument();
-    const removeButtons = screen.getAllByRole("button", { name: "Remove" });
-    expect(removeButtons[0]).not.toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove item 1" }),
+    ).not.toBeDisabled();
 
-    await user.click(removeButtons[0]);
+    await user.click(screen.getByRole("button", { name: "Remove item 1" }));
     expect(screen.queryByText("Item 2")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove item 1" }),
+    ).toBeDisabled();
   });
 
   test("submits the donation and maps blank optional item fields to undefined", async () => {
@@ -284,9 +314,10 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(createDonationActionMock).toHaveBeenCalledTimes(1);
 
     const payload = createDonationActionMock.mock.calls[0][0];
@@ -299,7 +330,7 @@ describe("AddDonationModal", () => {
         categoryKey: "jacket",
         categoryDetail: undefined,
         gender: undefined,
-        condition: "",
+        condition: "good",
         faceValue: null,
         notes: undefined,
         intendedUse: "gear_library",
@@ -320,6 +351,7 @@ describe("AddDonationModal", () => {
       "Jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(
       screen.getByRole("button", { name: "+ Add another item" }),
     );
@@ -328,6 +360,11 @@ describe("AddDonationModal", () => {
       labelText("Item description"),
     );
     await user.type(descriptions[1], "Helmet");
+    await selectItemCategory(user, "Jacket", 1);
+    await selectCondition(user, "Good", 1);
+    await user.click(
+      screen.getByRole("button", { name: "More details for item 2" }),
+    );
     await user.upload(
       screen.getAllByLabelText("Photo")[1],
       new File([new Uint8Array([137, 80, 78, 71])], "gear.png", {
@@ -337,7 +374,7 @@ describe("AddDonationModal", () => {
     await screen.findByRole("button", { name: "Remove photo" });
 
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
 
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.items[0].photoUrl).toBeUndefined();
@@ -360,6 +397,7 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
     expect(
@@ -412,9 +450,10 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.eventId).toBe("event-2");
   });
@@ -428,9 +467,10 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(screen.getByText("K7M2QX")).toBeInTheDocument();
     expect(
       screen.getByText("Winter jacket", { selector: "span" }),
@@ -454,7 +494,9 @@ describe("AddDonationModal", () => {
     await fillDonorAndContinue(user, "Jane Donor");
 
     await user.click(
-      screen.getByRole("button", { name: "Scan label or barcode" }),
+      screen.getByRole("button", {
+        name: "Scan a label or barcode for item 1",
+      }),
     );
     await user.type(
       screen.getByRole("textbox", { name: /scan/i }),
@@ -466,8 +508,9 @@ describe("AddDonationModal", () => {
       "Burton gloves",
     );
 
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     const payload = createDonationActionMock.mock.calls[0][0];
     expect(payload.items[0]).toMatchObject({
       barcode: "012345678905",
@@ -488,8 +531,9 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(createDonationActionMock.mock.calls[0][0].items[0].assetTag).toBe(
       "B7K2QX",
     );
@@ -516,10 +560,144 @@ describe("AddDonationModal", () => {
       "Winter jacket",
     );
     await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
     await user.click(screen.getByRole("button", { name: "Save donation" }));
 
-    await screen.findByText("Donation recorded");
+    await screen.findByText("Donation recorded", {}, SETTLE);
     expect(screen.getByText("The donation is saved.")).toBeInTheDocument();
     expect(screen.queryByText(/Print label/)).not.toBeInTheDocument();
+  });
+
+  // #1975: one save shows every problem, not one per save.
+  test("saving with several invalid items marks every problem and focuses the first", async () => {
+    const user = userEvent.setup();
+    await openModal(user);
+    await fillDonorAndContinue(user, "Jane Donor");
+
+    await user.type(
+      screen.getByLabelText(labelText("Item description")),
+      "Winter jacket",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "+ Add another item" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save donation" }));
+
+    expect(createDonationActionMock).not.toHaveBeenCalled();
+    // Item 1: category, condition. Item 2: description, category, condition.
+    expect(
+      screen.getByText("5 problems need fixing across 2 items"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Item 2: Description is required." }),
+    ).toBeInTheDocument();
+
+    const categories = screen.getAllByLabelText(labelText("Item category"));
+    expect(categories[0]).toHaveAttribute("aria-invalid", "true");
+    expect(document.activeElement).toBe(categories[0]);
+    expect(
+      screen.getAllByLabelText(labelText("Item description"))[1],
+    ).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getAllByLabelText(labelText("Item description"))[0],
+    ).not.toHaveAttribute("aria-invalid");
+
+    // Fixing a field clears its own message and nothing else.
+    await selectItemCategory(user, "Jacket");
+    expect(categories[0]).not.toHaveAttribute("aria-invalid");
+    expect(
+      screen.getByText("4 problems need fixing across 2 items"),
+    ).toBeInTheDocument();
+
+    // A link in the summary moves focus to the field it names.
+    await user.click(
+      screen.getByRole("button", { name: "Item 2: Description is required." }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getAllByLabelText(labelText("Item description"))[1],
+    );
+  });
+
+  test("the server's item errors land on the rows they name", async () => {
+    createDonationActionMock.mockImplementation(async () => ({
+      error: {
+        code: "invalid_input" as const,
+        message: "Item 1: a barcode is 8 to 14 digits.",
+        fields: { "items.0.barcode": "Item 1: a barcode is 8 to 14 digits." },
+      },
+    }));
+    const user = userEvent.setup();
+    await openModal(user);
+    await fillDonorAndContinue(user, "Jane Donor");
+    await user.type(
+      screen.getByLabelText(labelText("Item description")),
+      "Winter jacket",
+    );
+    await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
+    await user.click(screen.getByRole("button", { name: "Save donation" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Item 1: A barcode is 8 to 14 digits.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  test("duplicating an item copies it without its label", async () => {
+    const user = userEvent.setup();
+    render(<AddDonationModal initialAssetTag="B7K2QX" />);
+    await fillDonorAndContinue(user, "Jane Donor");
+    await user.type(
+      screen.getByLabelText(labelText("Item description")),
+      "Burton gloves",
+    );
+    await selectItemCategory(user, "Jacket");
+    await selectCondition(user);
+
+    await user.click(screen.getByRole("button", { name: "Duplicate item 1" }));
+    expect(screen.getByText("2 items")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save donation" }));
+    await screen.findByText("Donation recorded", {}, SETTLE);
+    const [first, second] = createDonationActionMock.mock.calls[0][0].items;
+    expect(second).toMatchObject({
+      description: "Burton gloves",
+      categoryKey: "jacket",
+      condition: "good",
+    });
+    expect(first.assetTag).toBe("B7K2QX");
+    expect(second.assetTag).toBeUndefined();
+  });
+
+  test("Enter in a row's text box adds the next row instead of saving", async () => {
+    const user = userEvent.setup();
+    await openModal(user);
+    await fillDonorAndContinue(user, "Jane Donor");
+
+    await user.type(
+      screen.getByLabelText(labelText("Item description")),
+      "Jacket{Enter}",
+    );
+
+    expect(createDonationActionMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Item 2")).toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getAllByLabelText(labelText("Item description"))[1],
+    );
+  });
+
+  test("every required item field is marked, Condition included", async () => {
+    const user = userEvent.setup();
+    await openModal(user);
+    await fillDonorAndContinue(user, "Jane Donor");
+
+    expect(screen.getByText("Required")).toBeInTheDocument();
+    for (const name of ["Item description", "Item category", "Condition"]) {
+      const label = screen.getAllByText(name, { selector: "label" }).at(0);
+      expect(
+        label?.querySelector('[data-slot="field-required"]'),
+      ).not.toBeNull();
+    }
   });
 });

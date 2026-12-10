@@ -74,6 +74,15 @@ export type EventRow = {
    * the event detail page, where the Planning tab edits them.
    */
   carpools_enabled?: boolean;
+  /**
+   * #1952. The event's giving link and its settings. Loaded by the event
+   * detail page, where the Giving card shows and edits them.
+   */
+  giving_url?: string | null;
+  giving_provider_label?: string | null;
+  giving_goal?: number | string | null;
+  giving_ends_on?: string | null;
+  giving_visibility?: string;
   /** #1946. What registering for this event asks; all on by default. */
   asks_profile_questions?: boolean;
   requires_waiver?: boolean;

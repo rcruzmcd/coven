@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import {
   updatePartnershipOpportunityAction,
@@ -82,7 +82,6 @@ export function EditPartnershipModal({
   opportunity: PartnershipOpportunity;
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
@@ -94,7 +93,7 @@ export function EditPartnershipModal({
     formStateFor(opportunity),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -120,6 +119,7 @@ export function EditPartnershipModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -153,21 +153,22 @@ export function EditPartnershipModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updatePartnershipOpportunityAction(
-        opportunity.id,
-        organization?.id ?? null,
-        owner?.id ?? null,
-        packPartnershipOpportunityFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Partnership saved.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updatePartnershipOpportunityAction(
+          opportunity.id,
+          organization?.id ?? null,
+          owner?.id ?? null,
+          packPartnershipOpportunityFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Partnership saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -255,7 +256,7 @@ export function EditPartnershipModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField
                   label="Organization"
@@ -292,7 +293,10 @@ export function EditPartnershipModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <Field>
                     <FieldLabel htmlFor="edit-partnership-partner-organization">

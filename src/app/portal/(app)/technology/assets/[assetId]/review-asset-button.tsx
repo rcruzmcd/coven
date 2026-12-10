@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { reviewAssetAction } from "../../actions";
 import {
   computeNextReviewDate,
@@ -21,7 +21,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 export function ReviewAssetButton({
   assetId,
@@ -30,28 +29,29 @@ export function ReviewAssetButton({
   assetId: string;
   sensitivity: Sensitivity;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const previewNextReview = computeNextReviewDate(sensitivity);
 
   function handleConfirm() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => reviewAssetAction(assetId, sensitivity), {
-        success: "Review recorded.",
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => reviewAssetAction(assetId, sensitivity), {
+      success: "Review recorded.",
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+      },
     });
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) setOpen(next);
+      }}
+    >
       <AlertDialogTrigger render={<Button type="button" variant="secondary" />}>
         Record review
       </AlertDialogTrigger>

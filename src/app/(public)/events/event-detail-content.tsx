@@ -44,6 +44,7 @@ import { EventRegistrationDisclosure } from "./event-registration-disclosure";
 import { checkRegistrationWindow } from "./event-registration-form";
 import { EventRegistrationForm } from "./event-registration-form-fields";
 import { EventSponsors } from "./event-sponsors";
+import { EventGiveCard } from "./event-give-card";
 import { MyEventRegistrationForm } from "./my-registration-form";
 import { RegistrationEmailStep } from "./registration-email-step";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -215,6 +216,9 @@ function EventDetailBody({
       )}
 
       <EventSponsors sponsors={event.sponsors} />
+
+      {/* #1952. Nothing for a share-only event or after the end date. */}
+      <EventGiveCard event={event} />
 
       {giveawayRulesId && (
         /* In the flow the rules govern, not only in a footer: somebody about

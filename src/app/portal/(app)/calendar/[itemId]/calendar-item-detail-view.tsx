@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   Archive,
   ArchiveRestore,
@@ -56,7 +57,6 @@ import {
   SensitiveTopicCard,
 } from "./calendar-item-detail-cards";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 export function CalendarItemDetailView({
   item,
@@ -76,67 +76,52 @@ export function CalendarItemDetailView({
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   function handleDuplicate() {
-    startTransition(async () => {
-      await runAction(() => duplicateCalendarItemAction(item.id), {
-        success: `Duplicated as "${item.title} (copy)".`,
-        onError: setError,
-        onSuccess: () => {
-          // The copy lands on the calendar list (titled "<title> (copy)").
-          router.push("/portal/calendar");
-          router.refresh();
-        },
-      });
+    runWithToast(() => duplicateCalendarItemAction(item.id), {
+      success: `Duplicated as "${item.title} (copy)".`,
+      onError: setError,
+      onSuccess: () => {
+        // The copy lands on the calendar list (titled "<title> (copy)").
+        router.push("/portal/calendar");
+      },
     });
   }
 
   function handleGenerateNextYear() {
-    startTransition(async () => {
-      await runAction(() => generateNextYearInstanceAction(item.id), {
-        success: "Next year's instance generated.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => generateNextYearInstanceAction(item.id), {
+      success: "Next year's instance generated.",
+      onError: setError,
     });
   }
 
   function handleArchive() {
-    startTransition(async () => {
-      await runAction(() => archiveCalendarItemAction(item.id), {
-        success: "Calendar item archived.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => archiveCalendarItemAction(item.id), {
+      success: "Calendar item archived.",
+      onError: setError,
     });
   }
 
   function handleRestore() {
-    startTransition(async () => {
-      await runAction(() => restoreCalendarItemAction(item.id), {
-        success: "Calendar item restored.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => restoreCalendarItemAction(item.id), {
+      success: "Calendar item restored.",
+      onError: setError,
     });
   }
 
   function handleDelete() {
-    startTransition(async () => {
-      await runAction(() => deleteCalendarItemAction(item.id), {
-        success: "Calendar item deleted.",
-        onError: (message) => {
-          setConfirmDelete(false);
-          setError(message);
-        },
-        onSuccess: () => {
-          setConfirmDelete(false);
-          router.push("/portal/calendar");
-          router.refresh();
-        },
-      });
+    runWithToast(() => deleteCalendarItemAction(item.id), {
+      success: "Calendar item deleted.",
+      onError: (message) => {
+        setConfirmDelete(false);
+        setError(message);
+      },
+      onSuccess: () => {
+        setConfirmDelete(false);
+        router.push("/portal/calendar");
+      },
     });
   }
 

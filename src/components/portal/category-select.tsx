@@ -1,6 +1,6 @@
 "use client";
 
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -45,6 +45,8 @@ export function CategorySelect({
   idPrefix,
   required = true,
   disabled = false,
+  error,
+  detailError,
 }: {
   categories: InventoryCategory[];
   categoryId: string;
@@ -55,6 +57,10 @@ export function CategorySelect({
   idPrefix: string;
   required?: boolean;
   disabled?: boolean;
+  /** Inline messages for the category and the "Other" detail (#1975). Each
+   *  marks its control `aria-invalid` and describes it. */
+  error?: string;
+  detailError?: string;
 }) {
   const groups = groupInventoryCategories(categories);
   const selected = categories.find((category) => category.id === categoryId);
@@ -62,7 +68,7 @@ export function CategorySelect({
 
   return (
     <>
-      <Field>
+      <Field data-invalid={error ? true : undefined}>
         <FieldLabel htmlFor={`${idPrefix}-category`} required={required}>
           Item category
         </FieldLabel>
@@ -74,6 +80,8 @@ export function CategorySelect({
           <SelectTrigger
             id={`${idPrefix}-category`}
             aria-required={required || undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${idPrefix}-category-error` : undefined}
             className="w-full"
           >
             <SelectValue placeholder="Select a category">
@@ -93,10 +101,15 @@ export function CategorySelect({
             ))}
           </SelectContent>
         </Select>
+        {error ? (
+          <FieldError id={`${idPrefix}-category-error`} role={undefined}>
+            {error}
+          </FieldError>
+        ) : null}
       </Field>
 
       {isOther ? (
-        <Field>
+        <Field data-invalid={detailError ? true : undefined}>
           <FieldLabel htmlFor={`${idPrefix}-category-detail`}>
             Describe the item
           </FieldLabel>
@@ -106,8 +119,20 @@ export function CategorySelect({
             placeholder="e.g. Vintage ski poles"
             value={detail}
             disabled={disabled}
+            aria-invalid={detailError ? true : undefined}
+            aria-describedby={
+              detailError ? `${idPrefix}-category-detail-error` : undefined
+            }
             onChange={(event) => onDetailChange(event.target.value)}
           />
+          {detailError ? (
+            <FieldError
+              id={`${idPrefix}-category-detail-error`}
+              role={undefined}
+            >
+              {detailError}
+            </FieldError>
+          ) : null}
         </Field>
       ) : null}
     </>

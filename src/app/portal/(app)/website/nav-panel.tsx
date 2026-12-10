@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { updateNavSettingsAction } from "./settings-actions";
 import type { SettingActionResult } from "@/lib/settings/write-app-setting";
@@ -12,7 +12,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipIconButton } from "@/components/portal/tooltip-icon-button";
-import { runAction } from "@/components/portal/action-toast";
 
 /** One top-level menu entry, with its default label already in the tenant's words. */
 export type NavPanelGroup = {
@@ -41,14 +40,13 @@ export function NavPanel({
   nav: NavSettings;
   maxLabelLength: number;
 }) {
-  const router = useRouter();
   const byHref = new Map(groups.map((group) => [group.href, group]));
   const savedOrder = groups.map((group) => group.href);
 
   const [order, setOrder] = useState(savedOrder);
   const [labels, setLabels] = useState<Record<string, string>>(nav.labels);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   // A label typed back to the default is not an override: stored, it would
   // pin the tenant to today's wording when the platform's later changes.
@@ -76,16 +74,13 @@ export function NavPanel({
 
   function save() {
     setError(null);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateNavSettingsAction({ order, labels: overrides }),
-        {
-          success: "The menu is saved.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () => updateNavSettingsAction({ order, labels: overrides }),
+      {
+        success: "The menu is saved.",
+        onError: setError,
+      },
+    );
   }
 
   function reset() {

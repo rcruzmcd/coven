@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import {
   APP_ICON_URL_TOKEN,
   BRAND_COLOR_TOKENS,
@@ -157,7 +156,6 @@ function TypographyField({
  * to it.
  */
 export function BrandingPanel({ branding }: { branding: Branding }) {
-  const router = useRouter();
   const [colors, setColors] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       BRAND_COLOR_TOKENS.map((token) => [
@@ -177,7 +175,7 @@ export function BrandingPanel({ branding }: { branding: Branding }) {
   // render -- rather than as a picker with nothing chosen.
   const [typography, setTypography] = useState(branding.typography?.key ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const previewStops = accentStops
     .split(",")
@@ -194,15 +192,9 @@ export function BrandingPanel({ branding }: { branding: Branding }) {
     event.preventDefault();
     setError(null);
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateBrandingAction(formData),
-        {
-          success: "Branding updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
+    runWithToast<SettingActionResult>(() => updateBrandingAction(formData), {
+      success: "Branding updated.",
+      onError: setError,
     });
   }
 

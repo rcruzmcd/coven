@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteEventAction } from "../actions";
@@ -39,22 +40,19 @@ export function DeleteEventButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   const blocked = blockers.length > 0;
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteEventAction(eventId);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      router.push("/portal/events");
-      toast.success("Event deleted.");
-      router.refresh();
+    run(() => deleteEventAction(eventId), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        router.push("/portal/events");
+        toast.success("Event deleted.");
+      },
     });
   }
 
@@ -69,7 +67,12 @@ export function DeleteEventButton({
         <Trash2 /> Delete
       </Button>
 
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) setOpen(next);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

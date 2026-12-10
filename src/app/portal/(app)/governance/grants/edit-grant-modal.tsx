@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { updateGrantAction, type Grant } from "./grants-actions";
 import {
@@ -84,14 +84,13 @@ export function EditGrantModal({
   grant: Grant;
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
   const [owner, setOwner] = useState<PickedPerson | null>(grant.owner);
   const [form, setForm] = useState<GrantFormState>(() => formStateFor(grant));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -116,6 +115,7 @@ export function EditGrantModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -149,20 +149,17 @@ export function EditGrantModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateGrantAction(
-        grant.id,
-        owner?.id ?? null,
-        packGrantFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Grant saved.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateGrantAction(grant.id, owner?.id ?? null, packGrantFormData(form)),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Grant saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -248,7 +245,7 @@ export function EditGrantModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Funder" htmlFor="edit-grant-funder-name">
                   {grant.funder_name}
@@ -279,7 +276,10 @@ export function EditGrantModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <GrantFormFields

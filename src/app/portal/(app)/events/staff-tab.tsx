@@ -8,6 +8,7 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   deleteEventStaffAction,
   listEventStaffAction,
@@ -50,14 +51,13 @@ export function AddStaffForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
     null,
   );
   const [role, setRole] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,8 +77,7 @@ export function AddStaffForm({
         setError(result.error);
         return;
       }
-      router.refresh();
-      onCancel();
+      refreshThen(onCancel);
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Settings } from "lucide-react";
 import {
   updateGivingSettingsAction,
@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import {
   GIVING_MODES,
@@ -109,7 +108,6 @@ export function GivingSettingsForm({
   /** Called after a successful save, so the sheet can close. */
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [enabled, setEnabled] = useState(settings.enabled);
   const [providerLabel, setProviderLabel] = useState(settings.providerLabel);
   const [url, setUrl] = useState(settings.url);
@@ -122,7 +120,7 @@ export function GivingSettingsForm({
     settings.recurringAvailable,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const amounts = readAmounts(amountsText);
   const previewAmounts = amountParam ? parseSuggestedAmounts(amounts) : [];
@@ -150,28 +148,25 @@ export function GivingSettingsForm({
       return;
     }
 
-    startTransition(async () => {
-      await runAction<DonationActionResult>(
-        () =>
-          updateGivingSettingsAction({
-            enabled,
-            providerLabel,
-            url,
-            mode,
-            suggestedAmounts: amounts,
-            amountParam,
-            recurringAvailable,
-          }),
-        {
-          success: "Giving settings saved.",
-          onError: setError,
-          onSuccess: () => {
-            router.refresh();
-            onSaved?.();
-          },
+    runWithToast<DonationActionResult>(
+      () =>
+        updateGivingSettingsAction({
+          enabled,
+          providerLabel,
+          url,
+          mode,
+          suggestedAmounts: amounts,
+          amountParam,
+          recurringAvailable,
+        }),
+      {
+        success: "Giving settings saved.",
+        onError: setError,
+        onSuccess: () => {
+          onSaved?.();
         },
-      );
-    });
+      },
+    );
   }
 
   return (

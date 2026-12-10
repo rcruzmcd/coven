@@ -7,6 +7,7 @@ import { PageHelpContent } from "../../../help/help-context";
 import { getOrgTimeZone } from "@/lib/org-timezone";
 import { parseGivingSettings } from "@/lib/giving";
 import { DonationImportPanel } from "./donation-import-panel";
+import { orderImportEvents, type ImportEventOption } from "./import-events";
 import {
   IMPORT_FIELDS,
   type DonationImportField,
@@ -40,11 +41,13 @@ export default async function DonationImportPage() {
   // The layout above already requires finance:manage, so both RPCs are
   // reachable; they answer null to anyone who slipped past, and the page would
   // render with an empty mapping rather than somebody else's.
-  const [timeZone, mappingResult, givingResult] = await Promise.all([
-    getOrgTimeZone(supabase),
-    supabase.rpc("get_donation_import_mapping"),
-    supabase.rpc("get_giving_settings"),
-  ]);
+  const [timeZone, mappingResult, givingResult, eventsResult] =
+    await Promise.all([
+      getOrgTimeZone(supabase),
+      supabase.rpc("get_donation_import_mapping"),
+      supabase.rpc("get_giving_settings"),
+      supabase.from("events").select("id, name, starts_at"),
+    ]);
 
   const savedMapping = parseImportMapping(mappingResult.data);
   const giving = parseGivingSettings(givingResult.data);
@@ -127,6 +130,9 @@ export default async function DonationImportPage() {
             // that told us where its gifts are made should not have to type
             // the name again to reconcile them.
             savedProcessorLabel={giving.providerLabel}
+            events={orderImportEvents(
+              (eventsResult.data ?? []) as ImportEventOption[],
+            )}
           />
         </CardContent>
       </Card>

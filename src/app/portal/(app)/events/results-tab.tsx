@@ -6,9 +6,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   getCanReopenEventReportAction,
   reopenEventReportAction,
@@ -36,7 +35,6 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { useTabData } from "@/hooks/use-tab-data";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 function formStateFor(event: EventRow, impact: EventImpactNotes | undefined) {
@@ -126,7 +124,6 @@ export function ResultsTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<ResultsTabHandle>;
 }) {
-  const router = useRouter();
   const {
     data: impact,
     loadError: impactLoadError,
@@ -142,8 +139,9 @@ export function ResultsTab({
     setForm((prev) => ({ ...prev, impactNotes: impact?.note?.notes ?? "" }));
   }
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [isSubmitting, startSubmitTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
+  const { isPending: isSubmitting, runWithToast: runSubmit } =
+    useActionWithRefresh();
   const locked = event.report_status === "submitted";
   // Only a submitted report can be reopened, so don't probe the permission
   // until it is -- this is a real gate, not a "is my tab on screen" one.
@@ -155,7 +153,8 @@ export function ResultsTab({
   const canReopen = reopenContext?.canReopen ?? false;
   const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
-  const [isReopening, startReopenTransition] = useTransition();
+  const { isPending: isReopening, runWithToast: runReopen } =
+    useActionWithRefresh();
 
   useEffect(() => {
     onPendingChange?.(isPending);
@@ -191,50 +190,41 @@ export function ResultsTab({
     const notesData = new FormData();
     notesData.set("notes", form.impactNotes);
 
-    startTransition(async () => {
-      await runAction(
-        async () => {
-          const result = await updateEventReportAction(event.id, formData);
-          if ("error" in result || !notesChanged) return result;
-          return upsertEventImpactAction(event.id, notesData);
+    runWithToast(
+      async () => {
+        const result = await updateEventReportAction(event.id, formData);
+        if ("error" in result || !notesChanged) return result;
+        return upsertEventImpactAction(event.id, notesData);
+      },
+      {
+        success: "Event results saved.",
+        onError: setError,
+        onSuccess: () => {
+          refreshImpact();
+          onSaved();
         },
-        {
-          success: "Event results saved.",
-          onError: setError,
-          onSuccess: () => {
-            refreshImpact();
-            router.refresh();
-            onSaved();
-          },
-        },
-      );
-    });
+      },
+    );
   }
 
   function handleSubmitReport() {
     setError(null);
-    startSubmitTransition(async () => {
-      await runAction(() => submitEventReportAction(event.id), {
-        success: "Event report submitted.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runSubmit(() => submitEventReportAction(event.id), {
+      success: "Event report submitted.",
+      onError: setError,
     });
   }
 
   function handleReopen(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     setError(null);
-    startReopenTransition(async () => {
-      await runAction(() => reopenEventReportAction(event.id, reopenReason), {
-        success: "Event report reopened.",
-        onError: setError,
-        onSuccess: () => {
-          setReopenDialogOpen(false);
-          setReopenReason("");
-          router.refresh();
-        },
-      });
+    runReopen(() => reopenEventReportAction(event.id, reopenReason), {
+      success: "Event report reopened.",
+      onError: setError,
+      onSuccess: () => {
+        setReopenDialogOpen(false);
+        setReopenReason("");
+      },
     });
   }
 

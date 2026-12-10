@@ -55,6 +55,9 @@ const sheetContentVariants = cva(
         xl: "data-[side=left]:sm:max-w-[640px] data-[side=right]:sm:max-w-[640px]",
         "2xl":
           "data-[side=left]:sm:max-w-[880px] data-[side=right]:sm:max-w-[880px]",
+        // Near the full viewport, for a sheet whose content is a table of rows
+        // rather than a column of fields (donation intake, #1975).
+        wide: "data-[side=left]:sm:w-[96vw] data-[side=left]:sm:max-w-[1320px] data-[side=right]:sm:w-[96vw] data-[side=right]:sm:max-w-[1320px]",
       },
     },
     defaultVariants: {

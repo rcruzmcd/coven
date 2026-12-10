@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   updateFiscalYearStartMonthAction,
   type SettingActionResult,
@@ -22,7 +22,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 // Runtime (not type-only) import: the preview below has to re-describe the
 // span as the admin changes the dropdown, before anything is saved.
 // @/lib/fiscal-year is deliberately free of server-only imports so this works.
@@ -41,10 +40,9 @@ export function FiscalYearPanel({
 }: {
   fiscalYearStartMonth: number;
 }) {
-  const router = useRouter();
   const [startMonth, setStartMonth] = useState(fiscalYearStartMonth);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   // Described from the browser's clock only to give the reader a concrete
   // example of the naming convention; nothing is stored from it.
@@ -56,16 +54,13 @@ export function FiscalYearPanel({
     setError(null);
 
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateFiscalYearStartMonthAction(formData),
-        {
-          success: "Fiscal year updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () => updateFiscalYearStartMonthAction(formData),
+      {
+        success: "Fiscal year updated.",
+        onError: setError,
+      },
+    );
   }
 
   return (

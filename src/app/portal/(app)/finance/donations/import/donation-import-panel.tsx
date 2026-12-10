@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,9 +24,12 @@ import {
   type PortalDataTableColumn,
 } from "@/components/portal/data-table";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { GoogleDriveButton } from "@/components/portal/google-drive-button";
-import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import {
+  formatCalendarDate,
+  formatCurrency,
+  formatInstantDate,
+} from "@/lib/format";
 import {
   guessMapping,
   IMPORT_FIELDS,
@@ -40,8 +43,10 @@ import {
   type DonationImportRow,
 } from "./donation-import-row";
 import { importDonationsAction } from "./actions";
+import type { ImportEventOption } from "./import-events";
 
 const NO_COLUMN = "__none__";
+const NO_EVENT = "__none__";
 
 type PreviewRow = { key: string; item: DonationImportRow };
 
@@ -49,6 +54,7 @@ export function DonationImportPanel({
   timeZone,
   savedMapping,
   savedProcessorLabel,
+  events = [],
 }: {
   /**
    * The organization's own reporting zone (#1065). The preview shows the day
@@ -61,13 +67,19 @@ export function DonationImportPanel({
   savedMapping: DonationImportMapping;
   /** `giving.provider_label`, so the usual answer is already filled in. */
   savedProcessorLabel: string;
+  /**
+   * Events the whole file may be assigned to (#1954), nearest today first
+   * (`orderImportEvents`). Per file, so never remembered with the mapping.
+   */
+  events?: ImportEventOption[];
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [csvText, setCsvText] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<DonationImportMapping>(savedMapping);
   const [processorLabel, setProcessorLabel] = useState(savedProcessorLabel);
+  const [eventId, setEventId] = useState("");
+  const eventName = events.find((event) => event.id === eventId)?.name ?? "";
   const [parsed, setParsed] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -131,37 +143,41 @@ export function DonationImportPanel({
 
   function handleSubmit() {
     setSubmitError(null);
-    startTransition(async () => {
-      await runAction(
-        () => importDonationsAction(csvText, mapping, processorLabel),
-        {
-          success: (result) =>
-            `${result.inserted} donation${result.inserted === 1 ? "" : "s"} imported.`,
-          // Both counts, always, when either is non-zero: "3 imported" with no
-          // word about the other 17 rows is the sentence that gets a treasurer
-          // reconciling the same file twice.
-          description: (result) => {
-            const parts: string[] = [];
-            if (result.duplicates > 0) {
-              parts.push(`${result.duplicates} already recorded`);
-            }
-            if (result.invalid > 0) {
-              parts.push(
-                `${result.invalid} row${result.invalid === 1 ? "" : "s"} skipped`,
-              );
-            }
-            return parts.length > 0 ? `${parts.join(", ")}.` : undefined;
-          },
-          onError: setSubmitError,
-          onSuccess: () => {
-            setCsvText("");
-            setHeaders([]);
-            setParsed(false);
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        importDonationsAction(
+          csvText,
+          mapping,
+          processorLabel,
+          eventId || null,
+        ),
+      {
+        success: (result) =>
+          `${result.inserted} donation${result.inserted === 1 ? "" : "s"} imported.`,
+        // Both counts, always, when either is non-zero: "3 imported" with no
+        // word about the other 17 rows is the sentence that gets a treasurer
+        // reconciling the same file twice.
+        description: (result) => {
+          const parts: string[] = [];
+          if (result.duplicates > 0) {
+            parts.push(`${result.duplicates} already recorded`);
+          }
+          if (result.invalid > 0) {
+            parts.push(
+              `${result.invalid} row${result.invalid === 1 ? "" : "s"} skipped`,
+            );
+          }
+          return parts.length > 0 ? `${parts.join(", ")}.` : undefined;
         },
-      );
-    });
+        onError: setSubmitError,
+        onSuccess: () => {
+          setCsvText("");
+          setHeaders([]);
+          setParsed(false);
+          setEventId("");
+        },
+      },
+    );
   }
 
   const previewRows = useMemo<PreviewRow[]>(
@@ -294,6 +310,45 @@ export function DonationImportPanel({
             </FieldDescription>
           </Field>
 
+          {events.length > 0 && (
+            <Field>
+              <FieldLabel htmlFor="import-event">All rows belong to</FieldLabel>
+              <Select
+                value={eventId || NO_EVENT}
+                onValueChange={(value) =>
+                  setEventId(!value || value === NO_EVENT ? "" : value)
+                }
+              >
+                <SelectTrigger id="import-event" className="w-full">
+                  <SelectValue placeholder="No event">
+                    {(value: string) =>
+                      value && value !== NO_EVENT
+                        ? (events.find((event) => event.id === value)?.name ??
+                          "No event")
+                        : "No event"
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_EVENT}>No event</SelectItem>
+                  {events.map((event) => (
+                    <SelectItem key={event.id} value={event.id}>
+                      {event.name}
+                      <span className="app-muted ml-2 text-xs">
+                        {formatInstantDate(event.starts_at)}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                For an export that is all one event&apos;s fundraiser. Every new
+                row is linked to it; a gift already recorded keeps its own
+                event.
+              </FieldDescription>
+            </Field>
+          )}
+
           <div className="flex flex-col gap-4">
             <p className="app-muted text-sm">
               Which of your columns holds what. We remember this, so next
@@ -339,6 +394,13 @@ export function DonationImportPanel({
             {validRows.length} row{validRows.length === 1 ? "" : "s"} ready
             {errorRows.length > 0 && `, ${errorRows.length} skipped`}. Dates are
             the day your organization reports them under.
+            {eventName && (
+              <>
+                {" "}
+                Each new row will be linked to{" "}
+                <strong className="text-foreground">{eventName}</strong>.
+              </>
+            )}
           </p>
 
           {errorRows.length > 0 && (

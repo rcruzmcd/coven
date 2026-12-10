@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { addGearRequestItemAction } from "../actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import type { Lexicon } from "@/lib/lexicon";
 import { RequestItemThumb } from "./request-item-thumb";
 
@@ -53,16 +52,16 @@ export function AddRequestItemDialog({
   items: AddableItem[];
   lexicon: Lexicon;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [addingId, setAddingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const shown = items.filter((item) => matches(item, query));
 
   function handleOpenChange(next: boolean) {
+    if (isPending) return;
     setOpen(next);
     if (!next) {
       setQuery("");
@@ -73,16 +72,17 @@ export function AddRequestItemDialog({
   function handleAdd(item: AddableItem) {
     setError(null);
     setAddingId(item.id);
-    startTransition(async () => {
-      await runAction(() => addGearRequestItemAction(requestId, item.id), {
-        success: `${item.description} added to the request.`,
-        onError: setError,
-        onSuccess: () => {
-          handleOpenChange(false);
-          router.refresh();
-        },
-      });
-      setAddingId(null);
+    runWithToast(() => addGearRequestItemAction(requestId, item.id), {
+      success: `${item.description} added to the request.`,
+      onError: (message) => {
+        setError(message);
+        setAddingId(null);
+      },
+      onSuccess: () => {
+        setOpen(false);
+        setQuery("");
+        setAddingId(null);
+      },
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -12,9 +12,8 @@ import { resetWelcomeAction } from "../welcome/actions";
  * the tour open again. Dismissing the tour therefore costs nothing.
  */
 export function ReplayTourButton() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleClick() {
     setError(null);
@@ -24,7 +23,7 @@ export function ReplayTourButton() {
         setError(result.error);
         return;
       }
-      router.refresh();
+      refreshThen();
     });
   }
 

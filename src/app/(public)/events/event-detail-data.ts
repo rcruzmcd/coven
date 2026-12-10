@@ -17,7 +17,7 @@ import type { PublicEventSponsor } from "./event-sponsors";
  * presentations cannot drift into reading different shapes of the same row.
  */
 export const PUBLIC_EVENT_COLUMNS =
-  "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age, carpools_enabled, carpool_cost_notice, asks_profile_questions, requires_waiver, shows_photo_notice";
+  "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age, carpools_enabled, carpool_cost_notice, asks_profile_questions, requires_waiver, shows_photo_notice, giving_url, giving_provider_label, giving_goal, giving_ends_on";
 
 /**
  * One event, with its sponsors and programs, for `/events/e/[id]`.

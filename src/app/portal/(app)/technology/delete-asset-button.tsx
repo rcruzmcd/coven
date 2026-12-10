@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteAssetAction } from "./actions";
@@ -40,23 +41,20 @@ export function DeleteAssetButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteAssetAction(assetId);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      if (redirectTo) {
-        router.push(redirectTo);
-      } else {
-        toast.success("Asset deleted.");
-        router.refresh();
-      }
+    run(() => deleteAssetAction(assetId), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        if (redirectTo) {
+          router.push(redirectTo);
+        } else {
+          toast.success("Asset deleted.");
+        }
+      },
     });
   }
 
@@ -89,7 +87,12 @@ export function DeleteAssetButton({
         </Button>
       )}
 
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) setOpen(next);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete &quot;{assetName}&quot;?</AlertDialogTitle>

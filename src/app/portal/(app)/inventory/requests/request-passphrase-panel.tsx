@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   updateGearRequestPassphraseAction,
   type GearRequestActionResult,
@@ -19,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import {
   MAX_PASSPHRASE_HELP_TEXT_LENGTH,
@@ -39,31 +38,27 @@ export function GearRequestPassphrasePanel({
 }: {
   settings: GearRequestSettings;
 }) {
-  const router = useRouter();
   const [required, setRequired] = useState(settings.passphraseRequired);
   const [passphrase, setPassphrase] = useState(settings.passphrase);
   const [helpText, setHelpText] = useState(settings.passphraseHelpText);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction<GearRequestActionResult>(
-        () =>
-          updateGearRequestPassphraseAction({
-            passphraseRequired: required,
-            passphrase,
-            passphraseHelpText: helpText,
-          }),
-        {
-          success: "Passphrase settings saved.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<GearRequestActionResult>(
+      () =>
+        updateGearRequestPassphraseAction({
+          passphraseRequired: required,
+          passphrase,
+          passphraseHelpText: helpText,
+        }),
+      {
+        success: "Passphrase settings saved.",
+        onError: setError,
+      },
+    );
   }
 
   return (

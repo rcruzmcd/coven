@@ -368,7 +368,7 @@ describe("administration/users actions (integration)", () => {
 
     expect(
       await createPendingGrantAction(email, "volunteer", "Pending Person"),
-    ).toEqual({ success: true });
+    ).toEqual({ success: true, id: expect.any(String) });
     expect(revalidatePathMock).toHaveBeenCalledWith(
       "/portal/administration/users",
     );
@@ -411,7 +411,7 @@ describe("administration/users actions (integration)", () => {
     const email = uniqueEmail("admin-dup");
 
     expect(await createPendingGrantAction(email, "volunteer", "First")).toEqual(
-      { success: true },
+      { success: true, id: expect.any(String) },
     );
     expect(
       await createPendingGrantAction(email, "volunteer", "Second"),
@@ -458,7 +458,11 @@ describe("administration/users actions (integration)", () => {
           "volunteer",
           "Takeover",
         );
-        expect("error" in result).toBe(true);
+        // Said in the dialog that staged it (#1978), not "could not stage".
+        expect(result).toEqual({
+          error:
+            "That address already has an account that is not this organization's, so a link cannot be sent to it. Ask them to sign in with the account they have — their access here is waiting for them.",
+        });
 
         const { data } = await serviceRoleClient
           .from("pending_role_grants")

@@ -1,8 +1,10 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
+  listPendingGrantsAction,
   listRolesAction,
   listUsersAction,
 } from "../../administration/users/actions";
+import { pendingGrantsForEmail } from "../../administration/users/users-shared";
 import { roleLabelMap } from "@/lib/format";
 import {
   isOrganization,
@@ -149,18 +151,26 @@ export async function PersonAccountCard({
   person,
   canManagePerson,
   canUnlinkAccount,
+  canManageAccounts,
 }: {
   person: PersonRow;
   canManagePerson: boolean;
   /** constituent_claims:manage, which the unlink is written under (#1193). */
   canUnlinkAccount: boolean;
+  /** administration:manage, which giving portal access is written under (#1978). */
+  canManageAccounts: boolean;
 }) {
   // list_portal_users() reports role *names*; the account card renders the
-  // tenant's own wording for them (#910).
-  const [portalUsers, roles] = await Promise.all([
+  // tenant's own wording for them (#910). Staged grants only matter to a
+  // record with no account, and only to a reader who may act on them.
+  const [portalUsers, roles, grants] = await Promise.all([
     listUsersAction(),
     listRolesAction(),
+    canManageAccounts && !person.auth_user_id && person.email
+      ? listPendingGrantsAction()
+      : null,
   ]);
+  const roleOptions = roles && "data" in roles ? roles.data : [];
 
   const { account, linkable } = resolvePersonAccount(
     person.id,
@@ -177,11 +187,18 @@ export async function PersonAccountCard({
       account={account ?? directoryPersonAccount(person)}
       hasPortalAccess={person.has_portal_access}
       linkable={linkable}
-      roleLabels={roleLabelMap(roles && "data" in roles ? roles.data : [])}
+      roleLabels={roleLabelMap(roleOptions)}
       notificationEmail={person.notification_email}
       notificationEmailPending={person.notification_email_pending}
       canManagePerson={canManagePerson}
       canUnlinkAccount={canUnlinkAccount}
+      personEmail={person.email}
+      canManageAccounts={canManageAccounts}
+      roles={roleOptions}
+      pendingGrants={pendingGrantsForEmail(
+        person.email,
+        grants && "data" in grants ? grants.data : [],
+      )}
     />
   );
 }

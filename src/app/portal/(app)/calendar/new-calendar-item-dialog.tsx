@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createCalendarItemAction } from "./actions";
 import { ownerOptions } from "./calendar-shared";
 import type { CalendarCategory } from "./calendar-shared";
@@ -71,12 +71,11 @@ export function NewCalendarItemDialog({
   /** The tenant's category vocabulary (#834). */
   categoryVocabulary: CalendarCategory[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -136,23 +135,21 @@ export function NewCalendarItemDialog({
     formData.set("isSensitiveTopic", String(form.isSensitiveTopic));
     formData.set("toneGuidance", form.toneGuidance);
 
-    startTransition(async () => {
-      const result = await createCalendarItemAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      if (result.warning) {
-        setWarning(result.warning);
-      }
-      handleOpenChange(false);
-      toast.success("Calendar item added.");
-      router.refresh();
+    run(() => createCalendarItemAction(formData), {
+      onError: setError,
+      onSuccess: (result) => {
+        if (result.warning) {
+          setWarning(result.warning);
+        }
+        handleOpenChange(false);
+        toast.success("Calendar item added.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

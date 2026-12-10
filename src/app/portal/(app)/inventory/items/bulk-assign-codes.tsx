@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Hash } from "lucide-react";
 import { TagScanner } from "@/components/portal/tag-scanner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -54,12 +54,11 @@ export function BulkAssignCodesButton({
   /** After the dialog closes on a run that changed something. */
   onDone: () => void;
 }) {
-  const router = useRouter();
   const [run, setRun] = useState<Run | null>(null);
   const [free, setFree] = useState<string[]>([]);
   const [held, setHeld] = useState<Held | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, refreshThen, startTransition } = useActionWithRefresh();
 
   const current = run ? (run.queue[run.index] ?? null) : null;
   const suggestion = nextSuggestion(
@@ -86,12 +85,17 @@ export function BulkAssignCodesButton({
   }
 
   function close() {
+    if (isPending) return;
     const changed = (run?.assigned.length ?? 0) > 0;
-    setRun(null);
-    if (changed) {
-      onDone();
-      router.refresh();
+    if (!changed) {
+      setRun(null);
+      return;
     }
+    // Held open until the list underneath shows the new codes (#1951).
+    refreshThen(() => {
+      setRun(null);
+      onDone();
+    });
   }
 
   function advance(update: (prev: Run) => Partial<Run>) {
@@ -272,7 +276,13 @@ export function BulkAssignCodesButton({
               </DialogFooter>
             </>
           ) : (
-            run && <BulkAssignSummary run={run} onClose={close} />
+            run && (
+              <BulkAssignSummary
+                run={run}
+                onClose={close}
+                closing={isPending}
+              />
+            )
           )}
         </DialogContent>
       </Dialog>
@@ -283,9 +293,11 @@ export function BulkAssignCodesButton({
 function BulkAssignSummary({
   run,
   onClose,
+  closing,
 }: {
   run: Run;
   onClose: () => void;
+  closing: boolean;
 }) {
   return (
     <>
@@ -327,8 +339,8 @@ function BulkAssignSummary({
         )}
       </div>
       <DialogFooter>
-        <Button type="button" onClick={onClose}>
-          Done
+        <Button type="button" onClick={onClose} disabled={closing}>
+          {closing && <Spinner />} Done
         </Button>
       </DialogFooter>
     </>

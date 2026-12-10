@@ -141,10 +141,15 @@ describe("GivingSettingsForm", () => {
     await save(user);
 
     expect(updateGivingSettingsActionMock).toHaveBeenCalledTimes(1);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Online giving" }),
-      ).toBeNull(),
+    // The close waits on the route refresh (#1951), more than a CI runner
+    // fits in waitFor's default 1s. A DOM matcher, not toBeNull: on failure
+    // that printed happy-dom's whole object graph and crashed Bun (#1853).
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole("dialog", { name: "Online giving" }),
+        ).not.toBeInTheDocument(),
+      { timeout: 4_000 },
     );
   });
 });

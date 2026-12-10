@@ -13,7 +13,7 @@ const route = publicRead(async ({ supabase }) => {
     supabase
       .from("public_events")
       .select(
-        "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age, requires_waiver, shows_photo_notice, asks_profile_questions",
+        "id, name, location, starts_at, ends_at, timezone, description, capacity, registration_enabled, registration_deadline, flier_url, minimum_age, requires_waiver, shows_photo_notice, asks_profile_questions, giving_url, giving_provider_label, giving_goal, giving_ends_on",
       )
       .order("starts_at", { ascending: true }),
     supabase

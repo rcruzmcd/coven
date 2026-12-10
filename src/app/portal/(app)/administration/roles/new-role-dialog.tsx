@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createRoleAction } from "./actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,12 @@ import { toast } from "@/components/ui/toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 export function NewRoleDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -44,20 +43,18 @@ export function NewRoleDialog() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await createRoleAction(name, description, label);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Role created.");
-      router.refresh();
+    run(() => createRoleAction(name, description, label), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Role created.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={<Button type="button">New role</Button>}

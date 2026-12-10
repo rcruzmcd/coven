@@ -294,9 +294,21 @@ export type LegalDocumentDrift =
   | {
       status: "checked";
       publishedAt: string | null;
+      /**
+       * Set when somebody here confirmed the text still accurate without
+       * republishing it (#1965), which is what the fingerprint now compares
+       * against. Absent for a fingerprint the publish itself wrote.
+       */
+      confirmed?: LegalSurfaceConfirmation | null;
       added: string[];
       removed: string[];
     };
+
+/** Who confirmed a published document still accurate, and when (#1965). */
+export type LegalSurfaceConfirmation = {
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+};
 
 /** Whether a document's drift state is worth saying anything about. */
 export function hasDrifted(drift: LegalDocumentDrift | undefined): boolean {

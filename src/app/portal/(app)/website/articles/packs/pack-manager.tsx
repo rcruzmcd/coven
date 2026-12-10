@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Plus } from "lucide-react";
 import { PortalBreadcrumbs } from "@/components/portal/breadcrumbs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,7 +15,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
-import { useActionToast } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import { contentPackSlugify, type ContentPack } from "@/lib/content-packs";
 import {
@@ -55,8 +54,7 @@ export function PackManager({
   categories: readonly PackCategory[];
   loadError: string | null;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [keyEdited, setKeyEdited] = useState(false);
@@ -79,7 +77,6 @@ export function PackManager({
           setName("");
           setKey("");
           setKeyEdited(false);
-          router.refresh();
         },
       },
     );
@@ -172,7 +169,6 @@ export function PackManager({
             categories={categories}
             isPending={isPending}
             run={run}
-            onChanged={() => router.refresh()}
           />
         ))}
       </div>
@@ -185,13 +181,11 @@ function PackCard({
   categories,
   isPending,
   run,
-  onChanged,
 }: {
   pack: ContentPack;
   categories: readonly PackCategory[];
   isPending: boolean;
-  run: ReturnType<typeof useActionToast>["run"];
-  onChanged: () => void;
+  run: ReturnType<typeof useActionWithRefresh>["runWithToast"];
 }) {
   const [name, setName] = useState(pack.name);
   const [description, setDescription] = useState(pack.description);
@@ -216,7 +210,6 @@ function PackCard({
             : isOffered
               ? `${name} is now offered to other organizations.`
               : `${name} is no longer offered.`,
-        onSuccess: onChanged,
       },
     );
   }
@@ -255,7 +248,6 @@ function PackCard({
               onConfirm={() =>
                 run(() => deleteContentPackAction(pack.id), {
                   success: `${pack.name} removed.`,
-                  onSuccess: onChanged,
                 })
               }
             />
@@ -337,7 +329,6 @@ function PackCard({
                         success: checked
                           ? `${category.title} added to ${pack.name}.`
                           : `${category.title} removed from ${pack.name}.`,
-                        onSuccess: onChanged,
                       },
                     )
                   }

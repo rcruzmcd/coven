@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createCalendarCategoryAction } from "./actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,11 +17,10 @@ function getInitialFormState() {
 }
 
 export function NewCalendarCategoryDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof ReturnType<typeof getInitialFormState>>(
     key: K,
@@ -46,20 +45,18 @@ export function NewCalendarCategoryDialog() {
     formData.set("label", form.label);
     formData.set("sortOrder", form.sortOrder);
 
-    startTransition(async () => {
-      const result = await createCalendarCategoryAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Category created.");
-      router.refresh();
+    run(() => createCalendarCategoryAction(formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Category created.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

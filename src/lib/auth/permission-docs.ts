@@ -226,7 +226,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   finance: {
     view: "Open the Finance section and see its landing figures, read the in-kind items donated at an event on its Donations card, and read the cash gifts linked to an event on its Cash donations card. Enough to reach the section, not to work the ledger: Finance → Donations itself takes Manage.",
     manage:
-      "Work the donation ledger, the expense ledger and event revenue: record, edit and delete entries, record a donation from the dashboard's quick actions (tagging its items as intake does), import a giving provider's CSV export into the donation ledger, and set the giving path the public site points at — which giving page it opens, and the amounts it offers.",
+      "Work the donation ledger, the expense ledger and event revenue: record, edit and delete entries, record a donation from the dashboard's quick actions (tagging its items as intake does) or from an event's Cash donations card, already tied to that event, import a giving provider's CSV export into the donation ledger, set the giving path the public site points at — which giving page it opens, and the amounts it offers — and set an event's own giving link, goal, end date and whether its public page shows it.",
     excludes: [
       {
         key: "finance_approvals",
@@ -249,7 +249,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
     ],
     notes: [
       "The name is wider than the grant. Six adjacent resources carve pieces out of it, and this is the split that most often surprises an administrator.",
-      "It is also the gate on the giving path (#1389), which is configured in Finance > Donations rather than in Administration because it shapes one feature. Nothing about it moves money: the setting is the address of the page your provider hosts, and your organization is the one being paid.",
+      "It is also the gate on the giving path (#1389), which is configured in Finance > Donations rather than in Administration because it shapes one feature, and on each event's Giving link card (#1952), which anyone who can see the event can read but only this level can edit — managing the event is not enough. Nothing about it moves money: the setting is the address of the page your provider hosts, and your organization is the one being paid.",
     ],
   },
   finance_reports: {
@@ -551,7 +551,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   administration: {
     view: "Almost nothing on its own. One database policy admits it; every page filed under Administration asks for Manage.",
     manage:
-      "Open Administration: users and their roles, the roles and the permissions matrix itself, the audit log, the email delivery log, data retention, and the organization export. Also the only grant that gives, changes or removes a guest's per-event access (an event's Access card) and chooses which event areas those grants may offer (Roles > Event access). Also gates Technology and some person-record administration.",
+      "Open Administration: users and their roles, the roles and the permissions matrix itself, the audit log, the email delivery log, data retention, and the organization export. Also the only grant that gives, changes or removes a guest's per-event access (an event's Access card) and chooses which event areas those grants may offer (Roles > Event access). Also gates Technology and some person-record administration, including giving somebody portal access from their record's Account card (staging a role and its invite link, or a role for a website account).",
     excludes: [
       {
         key: "system_settings",
@@ -583,7 +583,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   site_content: {
     view: "Open the Website section and read its pages, articles and content packs.",
     manage:
-      "Edit the copy on the public website: page headings, introductions, team bios, legal documents and the articles.",
+      "Edit the copy on the public website: page headings, introductions, team bios, legal documents and the articles -- and confirm a published legal document still describes what the site collects without republishing it.",
     excludes: [
       {
         key: "system_settings",

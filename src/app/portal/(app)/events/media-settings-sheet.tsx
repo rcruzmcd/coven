@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Images } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -56,14 +56,21 @@ export function MediaSettingsSheet({
   retentionDays: number | null;
   publicGalleryEnabled: boolean;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useState(enabled);
   const [galleryChecked, setGalleryChecked] = useState(publicGalleryEnabled);
-  const [isGalleryPending, startGalleryTransition] = useTransition();
+  const {
+    isPending: isGalleryPending,
+    startTransition: startGalleryTransition,
+    refreshThen: refreshThenGallery,
+  } = useActionWithRefresh();
   const [retention, setRetention] = useState(retentionValue(retentionDays));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [isRetentionPending, startRetentionTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
+  const {
+    isPending: isRetentionPending,
+    startTransition: startRetentionTransition,
+    refreshThen: refreshThenRetention,
+  } = useActionWithRefresh();
 
   // A period set before the presets changed still shows as itself.
   const periods =
@@ -96,7 +103,7 @@ export function MediaSettingsSheet({
               ? "Event photos and videos are kept indefinitely."
               : `Event photos and videos are kept ${eventMediaRetentionLabel(days).toLowerCase()}.`,
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThenRetention(),
         },
       );
       if (!outcome.ok) setRetention(previous);
@@ -114,7 +121,7 @@ export function MediaSettingsSheet({
             ? "Event photo and video uploads are on."
             : "Event photo and video uploads are off.",
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
       if (!outcome.ok) setChecked(!next);
@@ -132,7 +139,7 @@ export function MediaSettingsSheet({
             ? "The public event gallery is on."
             : "The public event gallery is off.",
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThenGallery(),
         },
       );
       if (!outcome.ok) setGalleryChecked(!next);

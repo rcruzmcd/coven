@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  FormEvent,
-  useCallback,
-  useEffect,
-  useState,
-  useTransition,
-} from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { List, ScanLine } from "lucide-react";
 import type { DistributionDraft } from "@/lib/inventory-distribution-draft";
 import type { EmailLinkAvailability } from "@/lib/distribution-acknowledgement";
@@ -95,7 +89,6 @@ export function RecordDistributionModal({
   showRecipientField?: boolean;
   onSaved?: () => void;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [availableItems, setAvailableItems] = useState<
     AvailableInventoryItem[]
@@ -113,7 +106,7 @@ export function RecordDistributionModal({
   const [occurredAt, setOccurredAt] = useState(defaultOccurredAt);
   const [markDistributed, setMarkDistributed] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   // How pieces are added. Both build the same server-side list, which
   // outlives the modal, so reopening it -- or adding from a tag opened in
   // another tab -- picks up where it was.
@@ -259,23 +252,25 @@ export function RecordDistributionModal({
         if (result.itemId) setStep("build");
         return;
       }
-      setDraft(null);
-      handleOpenChange(false);
-      toast.success(
-        result.count === 1
-          ? "Distribution recorded."
-          : `${result.count} distributions recorded.`,
-        removeTagsToast(result.releasedTags),
-      );
-      if (result.emailLink === "sent") {
-        toast.success("Emailed them a link to acknowledge it.");
-      } else if (result.emailLink === "not_sent") {
-        toast.error(
-          "The handout is recorded, but the link to acknowledge it could not be emailed.",
+      // Closes with the refreshed page, not before it (#1951).
+      refreshThen(() => {
+        setDraft(null);
+        handleOpenChange(false);
+        toast.success(
+          result.count === 1
+            ? "Distribution recorded."
+            : `${result.count} distributions recorded.`,
+          removeTagsToast(result.releasedTags),
         );
-      }
-      router.refresh();
-      onSaved?.();
+        if (result.emailLink === "sent") {
+          toast.success("Emailed them a link to acknowledge it.");
+        } else if (result.emailLink === "not_sent") {
+          toast.error(
+            "The handout is recorded, but the link to acknowledge it could not be emailed.",
+          );
+        }
+        onSaved?.();
+      });
     });
   }
 
@@ -306,6 +301,7 @@ export function RecordDistributionModal({
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       withTrigger={withTrigger}

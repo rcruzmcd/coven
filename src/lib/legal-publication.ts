@@ -26,6 +26,7 @@ import {
   surfaceDrift,
   surfaceKeys,
   type LegalDocumentDrift,
+  type LegalSurfaceConfirmation,
 } from "@/lib/legal-surface";
 import {
   getTenantAsksProfileQuestions,
@@ -150,6 +151,8 @@ export const getTenantOwnLegalDocuments = cache(
 export type LegalSurfaceFingerprint = {
   surfaces: string[];
   publishedAt: string | null;
+  /** Re-recorded without a republish (#1965); `null` for a publish's own. */
+  confirmed: LegalSurfaceConfirmation | null;
 };
 
 /**
@@ -195,12 +198,25 @@ export const getTenantLegalSurfaces = cache(
       const value = row.value as {
         surfaces?: unknown;
         published_at?: unknown;
+        confirmed_at?: unknown;
+        confirmed_by_name?: unknown;
       } | null;
       if (!value || !Array.isArray(value.surfaces)) continue;
       fingerprints[key] = {
         surfaces: value.surfaces.map(String),
         publishedAt:
           typeof value.published_at === "string" ? value.published_at : null,
+        confirmed:
+          typeof value.confirmed_at === "string"
+            ? {
+                confirmedAt: value.confirmed_at,
+                confirmedBy:
+                  typeof value.confirmed_by_name === "string" &&
+                  value.confirmed_by_name.trim()
+                    ? value.confirmed_by_name.trim()
+                    : null,
+              }
+            : null,
       };
     }
     return fingerprints;
@@ -247,6 +263,7 @@ export async function getLegalDocumentDrift(
       ? {
           status: "checked",
           publishedAt: fingerprint?.publishedAt ?? null,
+          confirmed: fingerprint?.confirmed ?? null,
           ...drift,
         }
       : { status: "unknown" };

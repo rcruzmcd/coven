@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   type EventVolunteer,
   type EventVolunteerPerson,
@@ -24,7 +24,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { personDisplayName } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import { NONE_VALUE } from "./shifts";
 import { useEventDateDefaults } from "../event-date-defaults";
 
@@ -90,7 +89,6 @@ export function AddHoursForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const people: PersonListItem[] = volunteers.map((volunteer) => ({
     ...volunteer.person,
   }));
@@ -122,7 +120,7 @@ export function AddHoursForm({
   );
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSelectPerson(person: PickedPerson | null) {
     setSelectedPerson(person);
@@ -155,15 +153,12 @@ export function AddHoursForm({
     formData.set("notes", notes);
 
     const person = selectedPerson;
-    startTransition(async () => {
-      await runAction(() => onSubmit(person.id, formData), {
-        success: `${hours} hours logged for ${personDisplayName(person)}.`,
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel();
-        },
-      });
+    runWithToast(() => onSubmit(person.id, formData), {
+      success: `${hours} hours logged for ${personDisplayName(person)}.`,
+      onError: setError,
+      onSuccess: () => {
+        onCancel();
+      },
     });
   }
 

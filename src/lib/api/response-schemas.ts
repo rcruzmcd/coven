@@ -185,6 +185,22 @@ const eventSchema = z
       description:
         "Whether registering for this event asks the organization's profile questions afterwards.",
     }),
+    giving_url: z.union([z.string(), z.null()]).meta({
+      description:
+        "Where a gift to this event is made: the provider's own https page. Null unless the organization shows giving on the event page and the end date has not passed; a link shared only by hand is never here.",
+    }),
+    giving_provider_label: z.union([z.string(), z.null()]).meta({
+      description:
+        'Where giving_url opens, as the organization wrote it ("opens on {label}"). Null under the same rule as giving_url.',
+    }),
+    giving_goal: z.union([z.number(), z.null()]).meta({
+      description:
+        "What the event is raising toward, in the organization's currency. Null when unset or under the same rule as giving_url.",
+    }),
+    giving_ends_on: z.union([z.string(), z.null()]).meta({
+      description:
+        "The last day (YYYY-MM-DD, in the event's timezone) giving_url is offered. Null when there is no end or under the same rule as giving_url.",
+    }),
     sponsors: z.array(sponsorSchema),
     programs: z.array(programSchema),
   })

@@ -1,12 +1,10 @@
 "use client";
 
-import { useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { CircleSlash } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import type { ContentPieceRow } from "@/lib/social-content/pieces";
 import { skipEventPostsAction } from "@/lib/social-content/piece-actions";
 
@@ -23,17 +21,13 @@ export function CancelledEventPostsBanner({
   pieces: Pick<ContentPieceRow, "id" | "title">[];
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const count = pieces.length;
 
   function handleSkipAll() {
-    startTransition(async () => {
-      await runAction(() => skipEventPostsAction(eventId), {
-        success: ({ skipped }) =>
-          `${skipped} social ${skipped === 1 ? "post" : "posts"} skipped.`,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => skipEventPostsAction(eventId), {
+      success: ({ skipped }) =>
+        `${skipped} social ${skipped === 1 ? "post" : "posts"} skipped.`,
     });
   }
 

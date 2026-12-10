@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   updateExpenseApprovalThresholdAction,
   updateReimbursementApprovalThresholdAction,
@@ -20,7 +20,6 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 /**
@@ -50,24 +49,20 @@ function ThresholdCard({
   max?: string;
   step?: string;
 }) {
-  const router = useRouter();
   const [value, setValue] = useState(initialValue?.toString() ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction(() => action(formData), {
-        // `title` is already "<X> approval threshold" -- naming it again
-        // here read as "Expense approval threshold threshold updated."
-        success: `${title} updated.`,
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => action(formData), {
+      // `title` is already "<X> approval threshold" -- naming it again
+      // here read as "Expense approval threshold threshold updated."
+      success: `${title} updated.`,
+      onError: setError,
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Sparkles } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import {
   PortalFormSurface,
   PortalFormSurfaceClose,
 } from "@/components/portal/portal-form-surface";
-import { runAction } from "@/components/portal/action-toast";
 import { ViewerTime } from "@/components/viewer-time";
 import {
   planEventPosts,
@@ -47,11 +46,10 @@ export function GenerateEventPlanDialog({
   leadTimeDays: number;
   existingTitles: string[];
 }) {
-  const router = useRouter();
   const fieldId = useId();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const plan = useMemo(
     () =>
@@ -87,16 +85,13 @@ export function GenerateEventPlanDialog({
   function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(() => generateEventPlanAction(eventId, [...selected]), {
-        success: ({ created }) =>
-          `${created} social ${created === 1 ? "post" : "posts"} added.`,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => generateEventPlanAction(eventId, [...selected]), {
+      success: ({ created }) =>
+        `${created} social ${created === 1 ? "post" : "posts"} added.`,
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+      },
     });
   }
 
@@ -104,6 +99,7 @@ export function GenerateEventPlanDialog({
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

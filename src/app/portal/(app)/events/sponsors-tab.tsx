@@ -2,6 +2,7 @@
 
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Pencil, Plus, X } from "lucide-react";
 import {
   deleteEventSponsorAction,
@@ -190,7 +191,6 @@ export function SponsorForm({
   allowCreatePerson?: boolean;
   personDisplay?: EventSponsorPerson;
 }) {
-  const router = useRouter();
   const { date: eventDate } = useEventDateDefaults();
   // A new sponsorship's follow-up is due on the event's day by default. An
   // existing one keeps what was saved, empty included.
@@ -203,7 +203,7 @@ export function SponsorForm({
     personDisplay ?? null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof SponsorFormState>(
     key: K,
@@ -249,18 +249,15 @@ export function SponsorForm({
     formData.set("followUpDueDate", form.followUpDueDate);
 
     const sponsorName = personDisplayName(personDisplay ?? selectedPerson);
-    startTransition(async () => {
-      await runAction(() => onSubmit(formData, selectedPerson?.id ?? null), {
-        // The same form adds and edits; `personDisplay` says which.
-        success: personDisplay
-          ? `${sponsorName} updated.`
-          : `${sponsorName} added as a sponsor.`,
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel?.();
-        },
-      });
+    runWithToast(() => onSubmit(formData, selectedPerson?.id ?? null), {
+      // The same form adds and edits; `personDisplay` says which.
+      success: personDisplay
+        ? `${sponsorName} updated.`
+        : `${sponsorName} added as a sponsor.`,
+      onError: setError,
+      onSuccess: () => {
+        onCancel?.();
+      },
     });
   }
 

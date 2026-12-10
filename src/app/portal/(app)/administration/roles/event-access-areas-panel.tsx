@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import type { EventAccessAreaOption } from "../../events/event-access-shared";
 import { setEventAccessOfferedAreasAction } from "./event-access-actions";
 
@@ -36,11 +35,10 @@ export function EventAccessAreasPanel({
   areas: EventAccessAreaOption[];
 }) {
   const id = useId();
-  const router = useRouter();
   const [offered, setOffered] = useState<string[]>(() =>
     areas.filter((area) => area.offered).map((area) => area.key),
   );
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const saved = areas.filter((area) => area.offered).map((area) => area.key);
   const dirty =
     saved.length !== offered.length ||
@@ -53,11 +51,8 @@ export function EventAccessAreasPanel({
   }
 
   function save() {
-    startTransition(async () => {
-      await runAction(() => setEventAccessOfferedAreasAction(offered), {
-        success: "Offered areas saved.",
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => setEventAccessOfferedAreasAction(offered), {
+      success: "Offered areas saved.",
     });
   }
 

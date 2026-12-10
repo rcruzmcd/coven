@@ -16,6 +16,7 @@ import {
 } from "@/lib/portal/event-report-metrics";
 import { computePeopleServed } from "@/lib/portal/impact-metrics";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatEventGivingEndsOn } from "@/lib/event-giving";
 import { CardSummary, Figure } from "./summary-figures";
 
 type Amount = number | string | null;
@@ -160,12 +161,54 @@ export function InKindDonationsSummary({
   );
 }
 
+/**
+ * Raised against the event's giving goal (#1955). The sentence carries the
+ * whole figure, so the bar is decoration and hidden from assistive technology,
+ * as the registrants page's meter is: never colour or length alone.
+ */
+function GoalFigure({
+  raised,
+  goal,
+  endsOn,
+}: {
+  raised: number;
+  goal: number;
+  endsOn: string | null;
+}) {
+  const percent = Math.round((raised / goal) * 100);
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border p-3">
+      <dt className="app-muted text-xs font-medium">Toward goal</dt>
+      <dd className="text-lg font-semibold tabular-nums">
+        {formatCurrency(raised)} of {formatCurrency(goal)} ({percent}%)
+      </dd>
+      <dd aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full bg-primary"
+          style={{ width: `${Math.min(100, percent)}%` }}
+        />
+      </dd>
+      {endsOn && (
+        <dd className="app-muted text-xs">
+          Ends {formatEventGivingEndsOn(endsOn)}
+        </dd>
+      )}
+    </div>
+  );
+}
+
 export function CashDonationsSummary({
   gifts,
+  goal = null,
+  endsOn = null,
 }: {
   gifts: { amount: Amount; sponsor_id: string | null }[];
+  /** The event's giving goal (#1955); with one, the card shows even at $0. */
+  goal?: number | null;
+  endsOn?: string | null;
 }) {
-  if (gifts.length === 0) return null;
+  const hasGoal = goal !== null && Number.isFinite(goal) && goal > 0;
+  if (gifts.length === 0 && !hasGoal) return null;
   const money = computeEventMoney({ ...NO_MONEY, monetary_donations: gifts });
   const stream = (key: string) =>
     money.incomeStreams.find((row) => row.key === key);
@@ -179,6 +222,15 @@ export function CashDonationsSummary({
         value={formatCurrency(donations?.total ?? 0)}
         caption={plural(donations?.count ?? 0, "gift")}
       />
+      {hasGoal && (
+        // "Raised" is the Cash donations figure above: what the organization
+        // received, sponsorships excluded. Never the provider's own total.
+        <GoalFigure
+          raised={donations?.total ?? 0}
+          goal={goal}
+          endsOn={endsOn}
+        />
+      )}
       {sponsorships && (
         <Figure
           label="Cash sponsorships"

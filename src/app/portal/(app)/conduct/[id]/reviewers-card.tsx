@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,7 +77,7 @@ export function ReviewersCard({
   const [stage, setStage] = useState<ConductReviewStage>("review");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   useEffect(() => {
     if (!canManage) return;
@@ -108,9 +109,8 @@ export function ReviewersCard({
         setError(result.error);
         return;
       }
-      setUserId("");
       toast.success("Reviewer assigned.");
-      router.refresh();
+      refreshThen(() => setUserId(""));
     });
   }
 
@@ -139,7 +139,7 @@ export function ReviewersCard({
         return;
       }
       toast.success("Reviewer removed.");
-      router.refresh();
+      refreshThen();
     });
   }
 

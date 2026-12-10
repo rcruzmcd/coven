@@ -152,6 +152,7 @@ export function MessagePersonDialog({
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

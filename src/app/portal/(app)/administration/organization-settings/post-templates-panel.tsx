@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   Card,
   CardContent,
@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { runAction } from "@/components/portal/action-toast";
 import {
   POST_TEMPLATES,
   type PostTemplateKey,
@@ -24,9 +23,8 @@ import { updatePostTemplatesOffAction } from "./actions";
  * with it; posts already drawn keep their images.
  */
 export function PostTemplatesPanel({ off }: { off: PostTemplateKey[] }) {
-  const router = useRouter();
   const [current, setCurrent] = useState<string[]>(off);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function toggle(key: PostTemplateKey, on: boolean) {
     const previous = current;
@@ -34,12 +32,9 @@ export function PostTemplatesPanel({ off }: { off: PostTemplateKey[] }) {
       ? current.filter((entry) => entry !== key)
       : [...current, key];
     setCurrent(next);
-    startTransition(async () => {
-      await runAction(() => updatePostTemplatesOffAction(next), {
-        success: on ? "Template switched on." : "Template switched off.",
-        onError: () => setCurrent(previous),
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => updatePostTemplatesOffAction(next), {
+      success: on ? "Template switched on." : "Template switched off.",
+      onError: () => setCurrent(previous),
     });
   }
 

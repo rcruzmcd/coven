@@ -8,9 +8,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   datetimeLocalToUtcIsoInBrowser,
   TIMEZONE_OPTIONS,
@@ -46,7 +45,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { runAction } from "@/components/portal/action-toast";
 import { ViewerTime } from "@/components/viewer-time";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import { LinkedMeetings } from "./linked-meetings";
@@ -125,10 +123,9 @@ export function OverviewTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<OverviewTabHandle>;
 }) {
-  const router = useRouter();
   const [form, setForm] = useState(() => formStateFor(event));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const social = useEventSocialContent();
   // #1799: set after a save that moved the start, to offer moving the posts.
   const [postShift, setPostShift] = useState<SocialPostShift | null>(null);
@@ -174,29 +171,26 @@ export function OverviewTab({
     }
     formData.set("flierUrl", form.flierUrl);
 
-    startTransition(async () => {
-      await runAction(() => updateEventAction(event.id, formData), {
-        success: "Event details saved.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onSaved();
-          // Asked only after the save lands, so declining or failing to move
-          // the posts never undoes the new date.
-          const shiftMs = startsAt
-            ? Date.parse(startsAt) - Date.parse(event.starts_at)
-            : 0;
-          const count = movableEventPieces(social).length;
-          if (startsAt && shiftMs !== 0 && count > 0) {
-            setPostShift({
-              fromStartsAt: event.starts_at,
-              toStartsAt: startsAt,
-              shiftMs,
-              count,
-            });
-          }
-        },
-      });
+    runWithToast(() => updateEventAction(event.id, formData), {
+      success: "Event details saved.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+        // Asked only after the save lands, so declining or failing to move
+        // the posts never undoes the new date.
+        const shiftMs = startsAt
+          ? Date.parse(startsAt) - Date.parse(event.starts_at)
+          : 0;
+        const count = movableEventPieces(social).length;
+        if (startsAt && shiftMs !== 0 && count > 0) {
+          setPostShift({
+            fromStartsAt: event.starts_at,
+            toStartsAt: startsAt,
+            shiftMs,
+            count,
+          });
+        }
+      },
     });
   }
 

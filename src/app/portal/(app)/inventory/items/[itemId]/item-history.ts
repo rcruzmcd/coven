@@ -100,6 +100,7 @@ const RELEASE_REASONS = [
   { value: "replaced", label: "Replaced by another code" },
   { value: "unassigned", label: "Unassigned by hand" },
   { value: "code_retired", label: "The code was retired" },
+  { value: "removed", label: "The item was removed from its donation" },
 ];
 
 function toTag(row: ItemHistoryRow): TagEntry {

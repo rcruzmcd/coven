@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  FormEvent,
-  useCallback,
-  useMemo,
-  useState,
-  useTransition,
-} from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -19,17 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -52,34 +37,9 @@ import {
 } from "./actions";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
-
-const STATUS_BADGE_VARIANT = {
-  Expired: "outline",
-  Pending: "secondary",
-  Claimed: "default",
-  Revoked: "outline",
-} as const;
-
-/**
- * The word the status cell shows. Split out from the badge so the column can
- * sort on it: "Expired" is a live reading of `expires_at` rather than a
- * stored status, and sorting on the raw column would file those under
- * Pending.
- */
-function statusLabel(grant: PendingGrant): keyof typeof STATUS_BADGE_VARIANT {
-  if (grant.status === "claimed") return "Claimed";
-  if (grant.status === "revoked") return "Revoked";
-  return grant.expires_at && new Date(grant.expires_at) <= new Date()
-    ? "Expired"
-    : "Pending";
-}
-
-function statusBadge(grant: PendingGrant) {
-  const label = statusLabel(grant);
-  return <Badge variant={STATUS_BADGE_VARIANT[label]}>{label}</Badge>;
-}
+import { InviteLinkDialog, PendingGrantStatusBadge } from "./pending-grant-ui";
+import { pendingGrantStatus } from "./users-shared";
 
 export function PendingAccessSection({
   grants,
@@ -88,39 +48,35 @@ export function PendingAccessSection({
   grants: PendingGrant[];
   availableRoles: PortalRoleOption[];
 }) {
-  const router = useRouter();
   // A grant carries the role's *name*; its wording is the tenant's (#910).
   const roleLabels = useMemo(
     () => roleLabelMap(availableRoles),
     [availableRoles],
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast, startTransition, refreshThen } =
+    useActionWithRefresh();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [revokeTarget, setRevokeTarget] = useState<PendingGrant | null>(null);
   const [inviteResult, setInviteResult] = useState<{
-    grant: PendingGrant;
+    recipient: string;
     link: string;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     const stagedEmail = email;
-    startTransition(async () => {
-      await runAction(() => createPendingGrantAction(email, role, name), {
-        success: `Access staged for ${stagedEmail}.`,
-        onError: setError,
-        onSuccess: () => {
-          setEmail("");
-          setName("");
-          setRole("");
-          router.refresh();
-        },
-      });
+    runWithToast(() => createPendingGrantAction(email, role, name), {
+      success: `Access staged for ${stagedEmail}.`,
+      onError: setError,
+      onSuccess: () => {
+        setEmail("");
+        setName("");
+        setRole("");
+      },
     });
   }
 
@@ -128,18 +84,15 @@ export function PendingAccessSection({
     if (!revokeTarget) return;
     setError(null);
     const target = revokeTarget;
-    startTransition(async () => {
-      await runAction(() => revokePendingGrantAction(target.id), {
-        success: `Pending access for ${target.email} revoked.`,
-        onError: (message) => {
-          setRevokeTarget(null);
-          setError(message);
-        },
-        onSuccess: () => {
-          setRevokeTarget(null);
-          router.refresh();
-        },
-      });
+    runWithToast(() => revokePendingGrantAction(target.id), {
+      success: `Pending access for ${target.email} revoked.`,
+      onError: (message) => {
+        setRevokeTarget(null);
+        setError(message);
+      },
+      onSuccess: () => {
+        setRevokeTarget(null);
+      },
     });
   }
 
@@ -154,19 +107,15 @@ export function PendingAccessSection({
           setError(result.error);
           return;
         }
-        setInviteResult({ grant, link: result.link });
-        router.refresh();
+        setInviteResult({
+          recipient: grant.name ?? grant.email,
+          link: result.link,
+        });
+        refreshThen();
       });
     },
-    [router],
+    [refreshThen, startTransition],
   );
-
-  async function handleCopyLink() {
-    if (!inviteResult) return;
-    await navigator.clipboard.writeText(inviteResult.link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
 
   const columns = useMemo<PortalDataTableColumn<PendingGrant>[]>(
     () => [
@@ -192,8 +141,10 @@ export function PendingAccessSection({
       {
         key: "status",
         label: "Status",
-        sortValue: (grant) => statusLabel(grant),
-        render: (grant) => statusBadge(grant),
+        // On the word, not the raw column: "Expired" is a live reading of
+        // `expires_at`, and the stored status would file those under Pending.
+        sortValue: (grant) => pendingGrantStatus(grant),
+        render: (grant) => <PendingGrantStatusBadge grant={grant} />,
       },
       {
         key: "actions",
@@ -353,34 +304,10 @@ export function PendingAccessSection({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog
-        open={inviteResult !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setInviteResult(null);
-            setCopied(false);
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Invite link for{" "}
-              {inviteResult?.grant.name ?? inviteResult?.grant.email}
-            </DialogTitle>
-            <DialogDescription>
-              No email is sent automatically — copy this link and share it with
-              them directly. It expires in about an hour.
-            </DialogDescription>
-          </DialogHeader>
-          <Input readOnly value={inviteResult?.link ?? ""} />
-          <DialogFooter>
-            <Button type="button" onClick={handleCopyLink}>
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <InviteLinkDialog
+        invite={inviteResult}
+        onClose={() => setInviteResult(null)}
+      />
     </div>
   );
 }

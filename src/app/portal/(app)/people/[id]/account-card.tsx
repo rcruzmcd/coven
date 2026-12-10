@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { Check, Pencil, X } from "lucide-react";
 import {
@@ -31,13 +31,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/portal/empty-state";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import {
   formatInstantDate,
   formatRoleLabel,
   type RoleLabels,
 } from "@/lib/format";
 import type { PersonAccount, LinkableAccount } from "./person-account";
+import type {
+  PendingGrant,
+  PortalRoleOption,
+} from "../../administration/users/users-shared";
+import { PortalAccessActions } from "./portal-access";
 import { useFocusWhenClosed } from "@/hooks/use-focus-when-closed";
 
 /**
@@ -63,6 +67,10 @@ export function AccountCard({
   notificationEmailPending,
   canManagePerson,
   canUnlinkAccount,
+  personEmail = null,
+  canManageAccounts = false,
+  roles = [],
+  pendingGrants = [],
 }: {
   personId: string;
   /** Named in the unlink confirmation, per `ConfirmDeleteButton`'s rule. */
@@ -81,10 +89,17 @@ export function AccountCard({
   canManagePerson: boolean;
   /** constituent_claims:manage, which the unlink is written under (#1193). */
   canUnlinkAccount: boolean;
+  /** The record's own address, which a staged grant is claimed by (#1978). */
+  personEmail?: string | null;
+  /** administration:manage, which every grant action checks (#1978). */
+  canManageAccounts?: boolean;
+  /** The roles a grant may name, for the Give portal access dialog. */
+  roles?: PortalRoleOption[];
+  /** Unclaimed grants staged for `personEmail`. */
+  pendingGrants?: PendingGrant[];
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [confirmingUnlink, setConfirmingUnlink] = useState(false);
 
   function link(userId: string) {
@@ -95,7 +110,7 @@ export function AccountCard({
         setError(result.error);
         return;
       }
-      router.refresh();
+      refreshThen();
     });
   }
 
@@ -108,8 +123,7 @@ export function AccountCard({
         setError(result.error);
         return;
       }
-      setConfirmingUnlink(false);
-      router.refresh();
+      refreshThen(() => setConfirmingUnlink(false));
     });
   }
 
@@ -117,6 +131,20 @@ export function AccountCard({
   // account's link is what the portal identifies them by, and the RPC refuses
   // it outright -- so the button is absent rather than present and failing.
   const canUnlink = canUnlinkAccount && !!account && !hasPortalAccess;
+
+  // Absent, not disabled, without administration:manage: the grant actions
+  // would refuse, and a reader without it has no say over who gets access.
+  const portalAccess = canManageAccounts ? (
+    <PortalAccessActions
+      personName={personName}
+      personEmail={personEmail}
+      account={account}
+      hasPortalAccess={hasPortalAccess}
+      roles={roles}
+      roleLabels={roleLabels}
+      pendingGrants={pendingGrants}
+    />
+  ) : null;
 
   return (
     <Card>
@@ -183,6 +211,7 @@ export function AccountCard({
                 </Link>
               </p>
             )}
+            {portalAccess}
             {canUnlink && (
               <div>
                 <Button
@@ -214,6 +243,7 @@ export function AccountCard({
                   : "This person has no portal login. One is linked automatically the first time they sign in with a matching email."
               }
             />
+            {portalAccess}
             {linkable.map((candidate) => (
               <div
                 key={candidate.user_id}
@@ -307,11 +337,10 @@ function NotificationEmailRow({
   pending: string | null;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   // Save, Cancel and Escape all unmount the control that had focus; the
   // pencil that opened the editor takes it back (#1863).
   const editRef = useRef<HTMLButtonElement>(null);
@@ -325,26 +354,20 @@ function NotificationEmailRow({
 
   function save() {
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () => updatePersonNotificationEmailAction(personId, draft),
-        {
-          // An admin can ask on somebody's behalf but cannot finish for them:
-          // the link goes to the address being claimed (#1049), so the receipt
-          // has to say that rather than report a switch that has not happened.
-          success: (result) =>
-            result.outcome === "pending"
-              ? `A confirmation link was sent to ${result.pendingEmail}. Nothing goes there until it is followed.`
-              : draft.trim()
-                ? `Notifications will go to ${draft.trim()}.`
-                : "Notifications will go to the sign-in address.",
-          onError: setError,
-          onSuccess: () => {
-            setIsEditing(false);
-            router.refresh();
-          },
-        },
-      );
+    runWithToast(() => updatePersonNotificationEmailAction(personId, draft), {
+      // An admin can ask on somebody's behalf but cannot finish for them:
+      // the link goes to the address being claimed (#1049), so the receipt
+      // has to say that rather than report a switch that has not happened.
+      success: (result) =>
+        result.outcome === "pending"
+          ? `A confirmation link was sent to ${result.pendingEmail}. Nothing goes there until it is followed.`
+          : draft.trim()
+            ? `Notifications will go to ${draft.trim()}.`
+            : "Notifications will go to the sign-in address.",
+      onError: setError,
+      onSuccess: () => {
+        setIsEditing(false);
+      },
     });
   }
 

@@ -125,6 +125,15 @@ test("auto-post page escapes what it embeds", () => {
   expect(html).toContain("&quot;&gt;&lt;script&gt;");
 });
 
+test("auto-post page tells the user it is signing them in", () => {
+  const html = autoPostPage("https://chattersnow.org/auth/google/complete", {
+    state: "s",
+  });
+  expect(html).toContain('<p role="status">Signing you in…</p>');
+  expect(html).toContain("prefers-reduced-motion");
+  expect(html).toContain("<noscript><button");
+});
+
 test("start path is null unless the platform origin is configured", () => {
   delete process.env.NEXT_PUBLIC_PLATFORM_AUTH_ORIGIN;
   expect(platformGoogleStartPath("/portal/home")).toBeNull();

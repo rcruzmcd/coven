@@ -31,10 +31,10 @@ export type DonationFormState = {
   notes: string;
 };
 
-export function emptyDonationForm(): DonationFormState {
+export function emptyDonationForm(eventId = ""): DonationFormState {
   return {
     donor: null,
-    eventId: "",
+    eventId,
     method: "",
     receivedDate: new Date().toISOString().slice(0, 10),
     amount: "",
@@ -119,6 +119,7 @@ export function DonationFormFields({
   onPersonCreated,
   idPrefix,
   provenance,
+  lockEventSelection,
 }: {
   form: DonationFormState;
   update: <K extends keyof DonationFormState>(
@@ -137,6 +138,8 @@ export function DonationFormFields({
    * than the enforcement.
    */
   provenance?: DonationProvenance;
+  /** Opened from an event's own page, where the gift is that event's. */
+  lockEventSelection?: boolean;
 }) {
   return (
     <>
@@ -188,6 +191,7 @@ export function DonationFormFields({
           onValueChange={(value) =>
             update("eventId", value === "none" ? "" : (value ?? ""))
           }
+          disabled={lockEventSelection}
         >
           <SelectTrigger id={`${idPrefix}-event`} className="w-full">
             <SelectValue placeholder="No event">

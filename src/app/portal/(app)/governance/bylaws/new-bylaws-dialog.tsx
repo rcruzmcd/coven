@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createBylawsAction } from "./bylaws-actions";
 import {
   BylawsFormFields,
@@ -21,11 +21,10 @@ import { toast } from "@/components/ui/toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 export function NewBylawsDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<BylawsFormState>(() => emptyBylawsForm());
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof BylawsFormState>(
     key: K,
@@ -46,20 +45,18 @@ export function NewBylawsDialog() {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createBylawsAction(packBylawsFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Bylaws version added.");
-      router.refresh();
+    run(() => createBylawsAction(packBylawsFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Bylaws version added.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

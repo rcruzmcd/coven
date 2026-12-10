@@ -2,9 +2,9 @@
 
 import { MarkdownText } from "@/components/portal/markdown-text";
 import { EmptyState } from "@/components/portal/empty-state";
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, Pencil, Plus } from "lucide-react";
 import {
   listProgramEventsAction,
@@ -151,12 +151,11 @@ export function ProgramDetailsDialog({
   canManage: boolean;
   social: ProgramSocialAccess;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(program));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -191,6 +190,7 @@ export function ProgramDetailsDialog({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -234,15 +234,12 @@ export function ProgramDetailsDialog({
     formData.set("emoji", form.emoji);
     formData.set("sort_order", form.sortOrder);
 
-    startTransition(async () => {
-      const result = await updateProgramAction(program.id, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Program saved.");
-      router.refresh();
+    run(() => updateProgramAction(program.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Program saved.");
+      },
     });
   }
 
@@ -328,7 +325,7 @@ export function ProgramDetailsDialog({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Program name" htmlFor="program-name">
                   {program.name}
@@ -448,7 +445,10 @@ export function ProgramDetailsDialog({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { PublicSiteLink } from "@/components/portal/public-site-link";
 import { CircleAlert, ExternalLink } from "lucide-react";
 import {
@@ -9,10 +9,14 @@ import {
   updateLegalApprovalAction,
   updateLegalPublicationAction,
 } from "./settings-actions";
+import { confirmLegalDocumentAccurateAction } from "./actions";
 import type { SettingActionResult } from "@/lib/settings/write-app-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/portal/status-badge";
@@ -38,7 +42,10 @@ import {
 // And the same again for the approval gate: the registry and the words are
 // client-safe, the reads are not.
 import {
+  APPROVAL_REFERENCE_MAX_LENGTH,
+  completeApproval,
   MINIMUM_APPROVERS,
+  REVIEW_NOTES_MAX_LENGTH,
   type LegalPublishState,
 } from "@/lib/legal-approval";
 // Plain data, so the panel reads it directly (#1886).
@@ -191,12 +198,19 @@ function DriftLine({
   if (added.length === 0 && removed.length === 0) return null;
 
   // The date leads, so that "since" in the clauses after it has something to
-  // refer back to and neither clause has to repeat it.
-  const on = formatInstantDate(drift.publishedAt, "");
+  // refer back to and neither clause has to repeat it. A confirmation (#1965)
+  // is what the fingerprint now compares against, so it is the date named.
+  const confirmed = drift.confirmed;
+  const on = formatInstantDate(
+    confirmed ? confirmed.confirmedAt : drift.publishedAt,
+    "",
+  );
 
   return (
     <>
-      You published your {legalDocumentNoun(document)}
+      {confirmed ? "You confirmed" : "You published"} your{" "}
+      {legalDocumentNoun(document)}
+      {confirmed ? " still accurate" : ""}
       {on ? ` on ${on}` : ""}.{" "}
       {added.length > 0 ? (
         <>
@@ -217,6 +231,135 @@ function DriftLine({
       Nothing is broken and nothing has been changed for you &mdash; review the
       wording in Pages when you next can.
     </>
+  );
+}
+
+/**
+ * Who last confirmed a tenant's own document still accurate without
+ * republishing it (#1965), on a row that is no longer flagged. Said out loud
+ * for the same reason the acknowledgement line is: the record is only useful
+ * if it can be read when nothing is wrong.
+ */
+function SurfaceConfirmedLine({
+  drift,
+}: {
+  drift: Extract<LegalDocumentDrift, { status: "checked" }>;
+}) {
+  const confirmed = drift.confirmed;
+  if (!confirmed) return null;
+  const published = formatInstantDate(drift.publishedAt, "");
+  const on = formatInstantDate(confirmed.confirmedAt, "");
+  return (
+    <>
+      {published ? `Published on ${published}. ` : ""}Confirmed still accurate
+      {confirmed.confirmedBy ? (
+        <>
+          {" "}
+          by <span className="font-medium">{confirmed.confirmedBy}</span>
+        </>
+      ) : null}
+      {on ? ` on ${on}` : ""}, against what your site collects now.
+    </>
+  );
+}
+
+/**
+ * **Still accurate** on a drifted row (#1965): re-records the fingerprint
+ * without republishing the text. With the approval gate on it asks for the
+ * same reference and review notes a gated publish does, inline, because the
+ * claim is the same one.
+ */
+function StillAccurateControl({
+  document,
+  approvalRequired,
+  onError,
+}: {
+  document: LegalDocument;
+  approvalRequired: boolean;
+  onError: (message: string | null) => void;
+}) {
+  const { isPending, runWithToast } = useActionWithRefresh();
+  const [asking, setAsking] = useState(false);
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const approval = completeApproval({ reference, notes });
+  const idPrefix = `legal-confirm-${document.key}`;
+
+  function confirm() {
+    onError(null);
+    runWithToast<SettingActionResult>(
+      () =>
+        confirmLegalDocumentAccurateAction(
+          document.key,
+          approvalRequired ? approval : null,
+        ),
+      {
+        success: `Recorded that your ${legalDocumentNoun(document)} is still accurate.`,
+        onError,
+      },
+    );
+  }
+
+  const button = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={approvalRequired && !asking ? () => setAsking(true) : confirm}
+      disabled={isPending || (approvalRequired && asking && approval === null)}
+    >
+      {isPending ? <Spinner className="size-3.5" /> : null}
+      {approvalRequired && asking ? "Confirm still accurate" : "Still accurate"}
+    </Button>
+  );
+
+  if (!(approvalRequired && asking)) {
+    return <div className="mt-2">{button}</div>;
+  }
+
+  return (
+    <FieldGroup className="mt-3 max-w-xl">
+      <p className="app-muted text-sm leading-relaxed">
+        This organization asks for an approval on legal documents. Both answers
+        are recorded beside the confirmation.
+      </p>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-reference`} required>
+          What approved this
+        </FieldLabel>
+        <Input
+          id={`${idPrefix}-reference`}
+          value={reference}
+          maxLength={APPROVAL_REFERENCE_MAX_LENGTH}
+          placeholder="Board meeting, 14 March"
+          onChange={(event) => setReference(event.target.value)}
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-notes`} required>
+          What you made of it
+        </FieldLabel>
+        <Textarea
+          id={`${idPrefix}-notes`}
+          value={notes}
+          rows={3}
+          maxLength={REVIEW_NOTES_MAX_LENGTH}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </Field>
+      <div className="flex gap-2">
+        {button}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setAsking(false)}
+          disabled={isPending}
+        >
+          Cancel
+        </Button>
+      </div>
+    </FieldGroup>
   );
 }
 
@@ -421,9 +564,8 @@ function ApprovalGateCard({
   gate: LegalApprovalGate;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useOptimistic(gate.required);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const enoughApprovers = gate.approvers >= MINIMUM_APPROVERS;
 
   function handleChange(next: boolean) {
@@ -438,7 +580,7 @@ function ApprovalGateCard({
             ? "Legal documents now need a second approver."
             : "Legal documents no longer need a second approver.",
           onError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
     });
@@ -551,13 +693,13 @@ function LegalDocumentRow({
   approvalRequired: boolean;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   // Same reasoning as PageVisibilityRow: `useOptimistic` rather than plain
   // state, so the switch drops back to the server's own value the moment the
   // transition ends and can never keep showing a change the server refused.
   const [checked, setChecked] = useOptimistic(status.inForce);
-  const [isPending, startTransition] = useTransition();
-  const [isConfirming, startConfirming] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
+  const { isPending: isConfirming, runWithToast: runConfirming } =
+    useActionWithRefresh();
   // Held in force only matters while it *is* in force: a document nothing has
   // adopted yet has nothing depending on it, and the module that would depend
   // on it cannot be turned on until it is.
@@ -580,16 +722,13 @@ function LegalDocumentRow({
   function handleConfirm() {
     onError(null);
 
-    startConfirming(async () => {
-      await runAction<SettingActionResult>(
-        () => acknowledgeLegalDocumentAction(document.key),
-        {
-          success: `Recorded that you have read the ${legalDocumentNoun(document)}.`,
-          onError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runConfirming<SettingActionResult>(
+      () => acknowledgeLegalDocumentAction(document.key),
+      {
+        success: `Recorded that you have read the ${legalDocumentNoun(document)}.`,
+        onError,
+      },
+    );
   }
 
   function handleChange(next: boolean) {
@@ -602,7 +741,7 @@ function LegalDocumentRow({
         {
           success: `${document.label} is ${next ? "now in force" : "no longer served"}.`,
           onError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
     });
@@ -642,6 +781,17 @@ function LegalDocumentRow({
           <p className="app-muted mt-1 text-sm leading-relaxed">
             <DriftLine document={document} drift={drift} />
           </p>
+        ) : status.drift?.status === "checked" && status.drift.confirmed ? (
+          <p className="app-muted mt-1 text-sm leading-relaxed">
+            <SurfaceConfirmedLine drift={status.drift} />
+          </p>
+        ) : null}
+        {hasDrifted(status.drift) ? (
+          <StillAccurateControl
+            document={document}
+            approvalRequired={approvalRequired}
+            onError={onError}
+          />
         ) : null}
         {status.acknowledgement ? (
           <p className="app-muted mt-1 text-sm leading-relaxed">

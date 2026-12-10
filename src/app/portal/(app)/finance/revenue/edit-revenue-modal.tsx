@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil, Trash2 } from "lucide-react";
 import { deleteRevenueAction, updateRevenueAction } from "./actions";
 import {
@@ -76,14 +76,13 @@ export function EditRevenueModal({
   lockEventSelection?: boolean;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<RevenueFormState>(() =>
     formStateFor(revenue),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -99,6 +98,7 @@ export function EditRevenueModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -133,35 +133,26 @@ export function EditRevenueModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateRevenueAction(
-        revenue.id,
-        packRevenueFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Revenue deleted.");
-      router.refresh();
-      onSaved?.();
+    run(() => updateRevenueAction(revenue.id, packRevenueFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Revenue deleted.");
+        onSaved?.();
+      },
     });
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteRevenueAction(revenue.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setDeleteDialogOpen(false);
-      setOpen(false);
-      toast.success("Revenue deleted.");
-      router.refresh();
-      onSaved?.();
+    run(() => deleteRevenueAction(revenue.id), {
+      onError: setError,
+      onSuccess: () => {
+        setDeleteDialogOpen(false);
+        setOpen(false);
+        toast.success("Revenue deleted.");
+        onSaved?.();
+      },
     });
   }
 
@@ -248,7 +239,7 @@ export function EditRevenueModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Source" htmlFor="edit-revenue-source">
                   {revenueSourceLabel(revenue.source)}
@@ -284,7 +275,10 @@ export function EditRevenueModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <RevenueFormFields

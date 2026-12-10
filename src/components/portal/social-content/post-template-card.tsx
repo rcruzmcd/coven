@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   ChevronLeft,
   ChevronRight,
@@ -31,7 +31,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useActionToast } from "@/components/portal/action-toast";
 import { StoryImagesPanel } from "@/components/portal/social-content/story-images-panel";
 import { cropObjectPosition } from "@/lib/image-crop";
 import { cn } from "@/lib/utils";
@@ -134,8 +133,7 @@ function TemplatePicker({
   postId: string;
   editor: PostTemplateEditor;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const value = editor.templateKey ?? NO_TEMPLATE;
   const labels = new Map<string, string>([
     ...editor.choices.map((choice) => [choice.key, choice.label] as const),
@@ -153,7 +151,7 @@ function TemplatePicker({
           run(
             () =>
               setPostTemplateAction(postId, next === NO_TEMPLATE ? null : next),
-            { success: "Template changed.", onSuccess: () => router.refresh() },
+            { success: "Template changed." },
           );
         }}
       >
@@ -190,8 +188,7 @@ function TemplateForm({
   canManage: boolean;
   onGenerated: () => void;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(editor.fields.map((field) => [field.key, field.value])),
   );
@@ -251,7 +248,6 @@ function TemplateForm({
       success: "Template saved.",
       description: (result) =>
         result.captionUpdated ? "The caption was updated too." : undefined,
-      onSuccess: () => router.refresh(),
     });
   }
 

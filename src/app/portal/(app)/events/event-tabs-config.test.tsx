@@ -164,16 +164,30 @@ describe("eventGroups", () => {
     for (const group of eventGroups(eventsOnly)) {
       expect(group.tabs.length).toBeGreaterThan(0);
     }
-    // Money holds only Finance cards, so it drops out rather than standing
-    // empty; every other group keeps an ungated card.
+    // Every group keeps an ungated card. In Money that is the Giving link
+    // (#1952), read under the event's own view.
     expect(eventGroups(eventsOnly).map((group) => group.key)).toEqual([
       "overview",
       "guests",
       "team",
       "goods",
       "operations",
+      "money",
       "results",
     ]);
+    const money = eventGroups(eventsOnly).find((g) => g.key === "money");
+    expect(money?.tabs.map((tab) => tab.value)).toEqual(["giving"]);
+  });
+
+  test("the Giving link is edited under finance:manage, not events:manage alone", () => {
+    const giving = (permissions: PermissionMap) =>
+      eventGroups(permissions)
+        .flatMap((group) => group.tabs)
+        .find((tab) => tab.value === "giving");
+    expect(giving({ events: "manage" })?.canManage).toBe(false);
+    expect(giving({ events: "manage", finance: "manage" })?.canManage).toBe(
+      true,
+    );
   });
 
   test("lists the catalog in group order", () => {
@@ -343,6 +357,34 @@ describe("eventGroups for a guest's grant", () => {
       { event_id: "event-1", level: "view", areas: ["expenses"] },
     ).flatMap((group) => group.tabs);
     expect(sections.find((s) => s.value === "expenses")?.canManage).toBe(true);
+  });
+});
+
+// Cash donations reads under `finance: view`, but recording a gift from its
+// header is Finance > Donations' own `finance: manage` check.
+describe("the Cash donations card", () => {
+  const section = (
+    permissions: PermissionMap,
+    grant: EventGrant | null = null,
+  ) =>
+    eventGroups(permissions, {}, grant)
+      .flatMap((group) => group.tabs)
+      .find((tab) => tab.value === "cash-donations");
+
+  test("events: manage with finance: manage may add a gift", () => {
+    expect(section(FULL_ACCESS)?.canManage).toBe(true);
+  });
+
+  test("events: manage with only finance: view sees the card read-only", () => {
+    const sections = section({ ...FULL_ACCESS, finance: "view" });
+    expect(sections).toBeDefined();
+    expect(sections?.canManage).toBe(false);
+  });
+
+  test("finance: manage without events: manage is read-only", () => {
+    expect(section({ events: "view", finance: "manage" })?.canManage).toBe(
+      false,
+    );
   });
 });
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Repeat } from "lucide-react";
 import {
   AlertDialog,
@@ -31,7 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useActionToast } from "@/components/portal/action-toast";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ViewerTime } from "@/components/viewer-time";
 import { formatCalendarDate } from "@/lib/format";
 import { todayInZone } from "@/lib/time";
@@ -192,8 +191,7 @@ function MakeRepeat({
   orgTimeZone: string;
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [cadence, setCadence] = useState<string>(NO_REPEAT);
   const [endsOn, setEndsOn] = useState("");
 
@@ -217,7 +215,6 @@ function MakeRepeat({
   function save() {
     run(() => createSeriesFromPostAction(piece.id, cadence, endsOn || null), {
       success: "This post now repeats.",
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -265,14 +262,12 @@ function SeriesDetails({
   series: SocialPostSeriesRow;
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [editing, setEditing] = useState(false);
   const [cadence, setCadence] = useState<SeriesCadence>(series.cadence);
   const [endsOn, setEndsOn] = useState(series.ends_on ?? "");
   const [confirming, setConfirming] = useState<"end" | "template" | null>(null);
   const state = seriesState(series);
-  const refresh = () => router.refresh();
 
   const upcoming =
     state === "ended"
@@ -282,10 +277,7 @@ function SeriesDetails({
   function saveSchedule() {
     run(() => updateSeriesScheduleAction(series.id, cadence, endsOn || null), {
       success: "Series updated.",
-      onSuccess: () => {
-        setEditing(false);
-        refresh();
-      },
+      onSuccess: () => setEditing(false),
     });
   }
 
@@ -295,12 +287,10 @@ function SeriesDetails({
     if (action === "end") {
       run(() => setSeriesStateAction(series.id, "end"), {
         success: "Series ended.",
-        onSuccess: refresh,
       });
     } else if (action === "template") {
       run(() => updateSeriesTemplateFromPostAction(postId), {
         success: "Future posts will start from this one.",
-        onSuccess: refresh,
       });
     }
   }
@@ -437,7 +427,6 @@ function SeriesDetails({
                       success: checked
                         ? "New posts will skip review."
                         : "New posts will need review.",
-                      onSuccess: refresh,
                     })
                   }
                 />
@@ -480,7 +469,6 @@ function SeriesDetails({
                           state === "paused"
                             ? "Series resumed."
                             : "Series paused.",
-                        onSuccess: refresh,
                       },
                     )
                   }
@@ -556,8 +544,7 @@ function SeriesDetails({
  * Library item filled into the caption and photo.
  */
 function ContentSourceFields({ series }: { series: SocialPostSeriesRow }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [source, setSource] = useState<SeriesContentSource>(
     series.content_source,
   );
@@ -579,7 +566,6 @@ function ContentSourceFields({ series }: { series: SocialPostSeriesRow }) {
           source === "random_gear_item"
             ? "New posts will feature a random Gear Library item."
             : "New posts will copy the series post.",
-        onSuccess: () => router.refresh(),
       },
     );
   }

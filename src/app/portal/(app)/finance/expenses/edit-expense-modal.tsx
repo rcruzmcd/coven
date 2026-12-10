@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   ArrowLeft,
   Banknote,
@@ -131,7 +131,6 @@ export function EditExpenseModal({
   approvalContext: ExpenseApprovalContext;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<ExpenseFormState>(() =>
@@ -142,7 +141,7 @@ export function EditExpenseModal({
     payerFor(expense),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -272,97 +271,87 @@ export function EditExpenseModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateExpenseAction(
-        expense.id,
-        packExpenseFormData(form, selectedPayer?.id ?? null),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Expense deleted.");
-      router.refresh();
-      onSaved?.();
-    });
+    run(
+      () =>
+        updateExpenseAction(
+          expense.id,
+          packExpenseFormData(form, selectedPayer?.id ?? null),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Expense deleted.");
+          onSaved?.();
+        },
+      },
+    );
   }
 
   function handleCreateReimbursement() {
     setError(null);
-    startTransition(async () => {
-      const result = await createReimbursementFromExpenseAction(expense.id);
-      if ("error" in result) {
+    run(() => createReimbursementFromExpenseAction(expense.id), {
+      onError: (message) => {
         setCreateReimbursementOpen(false);
-        setError(result.error);
-        return;
-      }
-      setCreateReimbursementOpen(false);
-      toast.success("Reimbursement request created.");
-      router.refresh();
-      onSaved?.();
+        setError(message);
+      },
+      onSuccess: () => {
+        setCreateReimbursementOpen(false);
+        toast.success("Reimbursement request created.");
+        onSaved?.();
+      },
     });
   }
 
   function handleApprove() {
     setError(null);
-    startTransition(async () => {
-      const result = await approveExpenseAction(expense.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Expense approved.");
-      router.refresh();
-      onSaved?.();
+    run(() => approveExpenseAction(expense.id), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Expense approved.");
+        onSaved?.();
+      },
     });
   }
 
   function handleReject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await rejectExpenseAction(expense.id, rejectReason);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setRejectDialogOpen(false);
-      setRejectReason("");
-      toast.success("Expense rejected.");
-      router.refresh();
-      onSaved?.();
+    run(() => rejectExpenseAction(expense.id, rejectReason), {
+      onError: setError,
+      onSuccess: () => {
+        setRejectDialogOpen(false);
+        setRejectReason("");
+        toast.success("Expense rejected.");
+        onSaved?.();
+      },
     });
   }
 
   function handleMarkPaid() {
     setError(null);
-    startTransition(async () => {
-      const result = await markExpensePaidAction(expense.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Expense marked paid.");
-      router.refresh();
-      onSaved?.();
+    run(() => markExpensePaidAction(expense.id), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Expense marked paid.");
+        onSaved?.();
+      },
     });
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteExpenseAction(expense.id);
-      if ("error" in result) {
+    run(() => deleteExpenseAction(expense.id), {
+      onError: (message) => {
         setDeleteDialogOpen(false);
-        setError(result.error);
-        return;
-      }
-      setDeleteDialogOpen(false);
-      setOpen(false);
-      toast.success("Expense deleted.");
-      router.refresh();
-      onSaved?.();
+        setError(message);
+      },
+      onSuccess: () => {
+        setDeleteDialogOpen(false);
+        setOpen(false);
+        toast.success("Expense deleted.");
+        onSaved?.();
+      },
     });
   }
 
@@ -471,7 +460,7 @@ export function EditExpenseModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <Field>
                   <FieldLabel>Status</FieldLabel>
@@ -600,7 +589,10 @@ export function EditExpenseModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>
@@ -819,6 +811,7 @@ export function EditExpenseModal({
       </AlertDialog>
 
       <PortalFormSurface
+        pending={isPending}
         open={rejectDialogOpen}
         onOpenChange={(next) => {
           setRejectDialogOpen(next);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -58,7 +59,11 @@ export function MergeReview({
   preview: MergePreviewRow[];
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const {
+    isPending: pending,
+    startTransition,
+    refreshThen,
+  } = useActionWithRefresh();
   const [error, setError] = useState<string | null>(null);
   const [picks, setPicks] = useState<Partial<Record<MergeableField, Side>>>({});
 
@@ -105,8 +110,7 @@ export function MergeReview({
         return;
       }
       toast.success("Records merged.");
-      router.push("/portal/people/duplicates");
-      router.refresh();
+      refreshThen(() => router.push("/portal/people/duplicates"));
     });
   }
 

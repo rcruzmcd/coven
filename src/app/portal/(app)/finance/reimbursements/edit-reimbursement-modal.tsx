@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Banknote, Check, Eye, Pencil, X } from "lucide-react";
 import {
   approveReimbursementAction,
@@ -113,7 +113,6 @@ export function EditReimbursementModal({
   events: EventOption[];
   approvalContext: ReimbursementApprovalContext;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<ReimbursementFormState>(() =>
@@ -124,7 +123,7 @@ export function EditReimbursementModal({
     () => personFor(reimbursement),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -207,63 +206,52 @@ export function EditReimbursementModal({
       return;
     }
 
-    startTransition(async () => {
-      const result = await updateReimbursementAction(
-        reimbursement.id,
-        packReimbursementFormData(form, selectedPerson.id),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Reimbursement marked paid.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateReimbursementAction(
+          reimbursement.id,
+          packReimbursementFormData(form, selectedPerson.id),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Reimbursement marked paid.");
+        },
+      },
+    );
   }
 
   function handleApprove() {
     setError(null);
-    startTransition(async () => {
-      const result = await approveReimbursementAction(reimbursement.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Reimbursement approved.");
-      router.refresh();
+    run(() => approveReimbursementAction(reimbursement.id), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Reimbursement approved.");
+      },
     });
   }
 
   function handleReject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = await rejectReimbursementAction(
-        reimbursement.id,
-        rejectReason,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setRejectDialogOpen(false);
-      setRejectReason("");
-      toast.success("Reimbursement rejected.");
-      router.refresh();
+    run(() => rejectReimbursementAction(reimbursement.id, rejectReason), {
+      onError: setError,
+      onSuccess: () => {
+        setRejectDialogOpen(false);
+        setRejectReason("");
+        toast.success("Reimbursement rejected.");
+      },
     });
   }
 
   function handleMarkPaid() {
     setError(null);
-    startTransition(async () => {
-      const result = await markReimbursementPaidAction(reimbursement.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Reimbursement marked paid.");
-      router.refresh();
+    run(() => markReimbursementPaidAction(reimbursement.id), {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Reimbursement marked paid.");
+      },
     });
   }
 
@@ -350,7 +338,7 @@ export function EditReimbursementModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <Field>
                   <FieldLabel>Status</FieldLabel>
@@ -465,7 +453,10 @@ export function EditReimbursementModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>
@@ -586,6 +577,7 @@ export function EditReimbursementModal({
       </AlertDialog>
 
       <PortalFormSurface
+        pending={isPending}
         open={rejectDialogOpen}
         onOpenChange={(next) => {
           setRejectDialogOpen(next);

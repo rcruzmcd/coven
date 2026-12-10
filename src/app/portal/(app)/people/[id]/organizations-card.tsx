@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import {
   addOrganizationMembershipAction,
@@ -24,7 +24,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 export function OrganizationsCard({
   personId,
@@ -39,14 +38,14 @@ export function OrganizationsCard({
   people: PersonListItem[];
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [newPeople, setNewPeople] = useState<PersonListItem[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<PickedPerson | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isSaving, startSaveTransition] = useTransition();
+  const { isPending: isSaving, runWithToast: runSave } = useActionWithRefresh();
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [isRemoving, startRemoveTransition] = useTransition();
+  const { isPending: isRemoving, runWithToast: runRemove } =
+    useActionWithRefresh();
 
   const availablePeople = [...people, ...newPeople];
   const title = isOrganization
@@ -60,33 +59,27 @@ export function OrganizationsCard({
     }
     setError(null);
     const link = selected;
-    startSaveTransition(async () => {
-      await runAction(
-        () =>
-          isOrganization
-            ? addOrganizationMembershipAction(personId, link.id)
-            : addOrganizationMembershipAction(link.id, personId),
-        {
-          success: `${link.name ?? link.email ?? "Person"} linked.`,
-          onError: setError,
-          onSuccess: () => {
-            setShowAdd(false);
-            setSelected(null);
-            router.refresh();
-          },
+    runSave(
+      () =>
+        isOrganization
+          ? addOrganizationMembershipAction(personId, link.id)
+          : addOrganizationMembershipAction(link.id, personId),
+      {
+        success: `${link.name ?? link.email ?? "Person"} linked.`,
+        onError: setError,
+        onSuccess: () => {
+          setShowAdd(false);
+          setSelected(null);
         },
-      );
-    });
+      },
+    );
   }
 
   function handleRemove(membershipId: string) {
     setRemovingId(membershipId);
-    startRemoveTransition(async () => {
-      await runAction(() => removeOrganizationMembershipAction(membershipId), {
-        success: "Link removed.",
-        error: "Could not remove the link. Please try again.",
-        onSuccess: () => router.refresh(),
-      });
+    runRemove(() => removeOrganizationMembershipAction(membershipId), {
+      success: "Link removed.",
+      error: "Could not remove the link. Please try again.",
     });
   }
 

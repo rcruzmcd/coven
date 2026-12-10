@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   createVolunteerHoursAction,
   listEventOptionsAction,
@@ -59,7 +59,6 @@ export function LogHoursDialog({
   selfPerson: PickedPerson | null;
   triggerLabel?: string;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const lockedToSelf = !canManage && selfPerson !== null;
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [people, setPeople] = useState<PersonListItem[]>([]);
@@ -70,7 +69,7 @@ export function LogHoursDialog({
   );
   const [form, setForm] = useState(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open) return;
@@ -121,23 +120,18 @@ export function LogHoursDialog({
     formData.set("loggedDate", form.loggedDate);
     formData.set("notes", form.notes);
 
-    startTransition(async () => {
-      const result = await createVolunteerHoursAction(
-        selectedPerson.id,
-        formData,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Volunteer hours logged.");
-      router.refresh();
+    run(() => createVolunteerHoursAction(selectedPerson.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Volunteer hours logged.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       withTrigger={withTrigger}

@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   setGearRequestStatusAction,
   type GearRequestActionResult,
@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import type { GearRequestStatus } from "@/lib/gear-requests";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 import { useFocusWhenClosed } from "@/hooks/use-focus-when-closed";
@@ -34,11 +33,10 @@ export function GearRequestStatusActions({
   deliveryMethod: string;
   heldCount: number;
 }) {
-  const router = useRouter();
   const [quote, setQuote] = useState("");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const shipping = deliveryMethod === "shipping";
 
@@ -63,19 +61,16 @@ export function GearRequestStatusActions({
     receipt: string,
   ) {
     setError(null);
-    startTransition(async () => {
-      await runAction<GearRequestActionResult>(
-        () => setGearRequestStatusAction(requestId, next, quotedAmount),
-        {
-          success: receipt,
-          onError: setError,
-          onSuccess: () => {
-            setConfirmingCancel(false);
-            router.refresh();
-          },
+    runWithToast<GearRequestActionResult>(
+      () => setGearRequestStatusAction(requestId, next, quotedAmount),
+      {
+        success: receipt,
+        onError: setError,
+        onSuccess: () => {
+          setConfirmingCancel(false);
         },
-      );
-    });
+      },
+    );
   }
 
   function handleQuote(event: FormEvent<HTMLFormElement>) {

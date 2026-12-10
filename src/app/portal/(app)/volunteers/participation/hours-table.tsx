@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   deleteVolunteerHoursAction,
   type VolunteerHoursEntry,
@@ -13,7 +13,6 @@ import {
   type PortalDataTableColumn,
 } from "@/components/portal/data-table";
 import { formatCalendarDate, personDisplayName } from "@/lib/format";
-import { useActionToast } from "@/components/portal/action-toast";
 
 export function HoursTable({
   entries,
@@ -22,8 +21,7 @@ export function HoursTable({
   entries: VolunteerHoursEntry[];
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const { isPending: isDeleting, run } = useActionToast();
+  const { isPending: isDeleting, runWithToast: run } = useActionWithRefresh();
 
   // Stable, so the column list below only rebuilds when something it
   // actually renders differently changes.
@@ -32,10 +30,9 @@ export function HoursTable({
       run(() => deleteVolunteerHoursAction(id), {
         success: "Hours entry deleted.",
         error: "Could not delete the hours entry. Please try again.",
-        onSuccess: () => router.refresh(),
       });
     },
-    [run, router],
+    [run],
   );
 
   const columns = useMemo<PortalDataTableColumn<VolunteerHoursEntry>[]>(

@@ -1,9 +1,9 @@
 "use client";
 
 import { CardEditButton } from "@/components/portal/card-edit-button";
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import {
   removePublicTeamMemberAction,
@@ -11,7 +11,6 @@ import {
 } from "../actions";
 import { PUBLIC_ROLE_MAX_LENGTH } from "../public-team-form";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
-import { runAction } from "@/components/portal/action-toast";
 import { ImageCropField } from "@/components/portal/image-crop-field";
 import { ImagePreviewBox, useImagePreview } from "../../website/image-preview";
 import {
@@ -150,13 +149,13 @@ export function PublicTeamCard({
   membership: PublicTeamMembership | null;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const formId = `public-team-form-${personId}`;
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(membership));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [isRemoving, startRemoveTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
+  const { isPending: isRemoving, runWithToast: runRemove } =
+    useActionWithRefresh();
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -180,30 +179,24 @@ export function PublicTeamCard({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () => savePublicTeamMemberAction(personId, packFormData(form)),
-        {
-          success: membership
-            ? "Team page listing saved."
-            : "Added to the team page.",
-          onError: setError,
-          onSuccess: () => {
-            setMode("view");
-            router.refresh();
-          },
+    runWithToast(
+      () => savePublicTeamMemberAction(personId, packFormData(form)),
+      {
+        success: membership
+          ? "Team page listing saved."
+          : "Added to the team page.",
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
         },
-      );
-    });
+      },
+    );
   }
 
   function remove() {
-    startRemoveTransition(async () => {
-      await runAction(() => removePublicTeamMemberAction(personId), {
-        success: "Removed from the team page.",
-        onError: (message) => toast.error(message),
-        onSuccess: () => router.refresh(),
-      });
+    runRemove(() => removePublicTeamMemberAction(personId), {
+      success: "Removed from the team page.",
+      onError: (message) => toast.error(message),
     });
   }
 

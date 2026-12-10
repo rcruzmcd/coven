@@ -1,8 +1,8 @@
 "use client";
 
 import { FormEvent, useState, useTransition, type ReactElement } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArchiveRestore,
   Ban,
@@ -44,7 +44,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { runAction } from "@/components/portal/action-toast";
 import {
   RETIRE_REASONS,
   codesPrintHref,
@@ -98,8 +97,7 @@ export function CodeActions({
   row: CodeRow;
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [retiring, setRetiring] = useState(false);
   const written = !!row.nfcWrittenAt;
 
@@ -107,12 +105,7 @@ export function CodeActions({
     action: () => Promise<T | { error: string }>,
     success: (result: T) => string,
   ) {
-    startTransition(async () => {
-      await runAction(action, {
-        success: (result) => success(result as T),
-        onSuccess: () => router.refresh(),
-      });
-    });
+    runWithToast(action, { success: (result) => success(result as T) });
   }
 
   const manageItems: ReactElement[] = [];
@@ -278,14 +271,13 @@ export function RetireCodesDialog({
   onOpenChange?: (open: boolean) => void;
   onDone?: () => void;
 }) {
-  const router = useRouter();
   const [reason, setReason] = useState<string>(defaultReason);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Codes held back because each is its item's last: retired only once the
   // person confirms, with the same reason and note.
   const [lastTags, setLastTags] = useState<RetireResult["lastTag"]>([]);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [innerOpen, setInnerOpen] = useState(false);
   const isOpen = open ?? innerOpen;
   const confirming = lastTags.length > 0;
@@ -302,28 +294,29 @@ export function RetireCodesDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      const result = confirming
-        ? await retireCodesAction(
-            { ids: lastTags.map((tag) => tag.tagId) },
-            reason,
-            note,
-            true,
-          )
-        : await retireCodesAction(target, reason, note);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      if (result.retired > 0) toast.success(retiredMessage(result));
-      router.refresh();
-      if (result.lastTag.length > 0) {
-        setLastTags(result.lastTag);
-        return;
-      }
-      setOpen(false);
-      onDone?.();
-    });
+    run(
+      () =>
+        confirming
+          ? retireCodesAction(
+              { ids: lastTags.map((tag) => tag.tagId) },
+              reason,
+              note,
+              true,
+            )
+          : retireCodesAction(target, reason, note),
+      {
+        onError: setError,
+        onSuccess: (result) => {
+          if (result.retired > 0) toast.success(retiredMessage(result));
+          if (result.lastTag.length > 0) {
+            setLastTags(result.lastTag);
+            return;
+          }
+          setOpen(false);
+          onDone?.();
+        },
+      },
+    );
   }
 
   const name = code ?? formatCount(count, "code");
@@ -338,6 +331,7 @@ export function RetireCodesDialog({
       onOpenChange={setOpen}
       size="md"
       onSubmit={handleSubmit}
+      pending={isPending}
       footer={
         <>
           <PortalFormSurfaceClose
@@ -430,6 +424,7 @@ const RELEASE_REASONS: Record<string, string> = {
   replaced: "the item was given another code",
   unassigned: "unassigned by hand",
   code_retired: "the code was retired",
+  removed: "the item was removed from its donation",
 };
 
 function describe(entry: CodeHistoryEntry) {

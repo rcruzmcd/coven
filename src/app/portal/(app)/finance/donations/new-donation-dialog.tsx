@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createDonationAction } from "./actions";
 import {
   DonationFormFields,
@@ -39,15 +39,21 @@ export function NewDonationDialog({
   open: controlledOpen,
   onOpenChange,
   withTrigger = true,
+  defaultEventId,
+  lockEventSelection,
+  onSaved,
 }: {
   events?: EventOption[];
   people?: PersonListItem[];
   triggerLabel?: string;
+  /** Preselects the gift's event, e.g. when opened from that event's page. */
+  defaultEventId?: string;
+  lockEventSelection?: boolean;
+  onSaved?: () => void;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [form, setForm] = useState<DonationFormState>(() =>
-    emptyDonationForm(),
+    emptyDonationForm(defaultEventId),
   );
   // The donations page passes both option lists down from its own query; the
   // sidebar quick action has no such query, so load them on open instead.
@@ -57,7 +63,7 @@ export function NewDonationDialog({
   const [loadedEvents, setLoadedEvents] = useState<EventOption[]>([]);
   const eventOptions = events ?? loadedEvents;
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open) return;
@@ -86,14 +92,14 @@ export function NewDonationDialog({
 
   // Compared against a fresh empty form rather than tracked with a flag, so
   // typing and then clearing a field doesn't count as unsaved work.
-  const baseline = emptyDonationForm();
+  const baseline = emptyDonationForm(defaultEventId);
   const dirty = (Object.keys(baseline) as (keyof DonationFormState)[]).some(
     (key) => form[key] !== baseline[key],
   );
   const guard = useUnsavedChangesGuard(dirty);
 
   function resetForm() {
-    setForm(emptyDonationForm());
+    setForm(emptyDonationForm(defaultEventId));
     setError(null);
   }
 
@@ -107,16 +113,14 @@ export function NewDonationDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createDonationAction(packDonationFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Donation logged.");
-      router.refresh();
+    run(() => createDonationAction(packDonationFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        resetForm();
+        setOpen(false);
+        toast.success("Donation logged.");
+        onSaved?.();
+      },
     });
   }
 
@@ -131,6 +135,7 @@ export function NewDonationDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         withTrigger={withTrigger}
@@ -170,6 +175,7 @@ export function NewDonationDialog({
             people={peopleOptions}
             onPersonCreated={handlePersonCreated}
             idPrefix="new-donation"
+            lockEventSelection={lockEventSelection}
           />
 
           {error && (

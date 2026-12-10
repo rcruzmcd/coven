@@ -269,7 +269,6 @@ export async function isAllowedReturnHost(
   return false;
 }
 
-/** The page that carries the ID token from the platform host to the tenant's. */
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -279,6 +278,18 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Inline because this page is a raw string, not a route with the app's CSS.
+ * Neutral on purpose: it renders on the platform host before the tenant is
+ * trusted, so it carries no tenant branding.
+ */
+const AUTO_POST_STYLE = `:root{color-scheme:light dark}body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;font:15px/1.5 system-ui,-apple-system,sans-serif;background:#fff;color:#3f3f46}@media (prefers-color-scheme:dark){body{background:#18181b;color:#d4d4d8}}main{display:flex;flex-direction:column;align-items:center;gap:16px}.spinner{width:28px;height:28px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;opacity:.7;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}button{font:inherit;padding:8px 16px}`;
+
+/**
+ * The page that carries the ID token from the platform host to the tenant's.
+ * It stays on screen while the tenant verifies the token and redirects, so it
+ * says what is happening rather than showing a blank page.
+ */
 export function autoPostPage(
   action: string,
   fields: Record<string, string>,
@@ -289,5 +300,5 @@ export function autoPostPage(
         `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`,
     )
     .join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signing in…</title></head><body><form method="post" action="${escapeHtml(action)}">${inputs}<noscript><button type="submit">Continue</button></noscript></form><script>document.forms[0].submit()</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signing in…</title><style>${AUTO_POST_STYLE}</style></head><body><main><div class="spinner" aria-hidden="true"></div><p role="status">Signing you in…</p><form method="post" action="${escapeHtml(action)}">${inputs}<noscript><button type="submit">Continue</button></noscript></form></main><script>document.forms[0].submit()</script></body></html>`;
 }

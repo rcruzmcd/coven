@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { cancelMyRegistrationAction } from "./registration-cancel-actions";
 import {
   AlertDialog,
@@ -31,26 +31,27 @@ export function CantMakeItButton({
   eventId: string;
   eventName: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleConfirm() {
     setError(null);
-    startTransition(async () => {
-      const result = await cancelMyRegistrationAction(registrationId, eventId);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      router.refresh();
+    run(() => cancelMyRegistrationAction(registrationId, eventId), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+      },
     });
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) setOpen(next);
+      }}
+    >
       <AlertDialogTrigger
         render={<Button type="button" variant="outline" size="sm" />}
       >

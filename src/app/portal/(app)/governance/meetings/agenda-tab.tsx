@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   getAgendaAction,
   listActiveAgendaTemplatesAction,
@@ -432,7 +433,6 @@ function AgendaForm({
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const router = useRouter();
   const [externalLink, setExternalLink] = useState(agenda?.external_link ?? "");
   const [documentPath, setDocumentPath] = useState(agenda?.document_path ?? "");
   const [bodyText, setBodyText] = useState(agenda?.body_text ?? "");
@@ -455,7 +455,7 @@ function AgendaForm({
     agenda?.next_meeting_topics ?? "",
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   // Captured once on mount so edits can be compared back to the loaded
   // agenda, regardless of later prop changes (e.g. a background refresh).
@@ -562,8 +562,7 @@ function AgendaForm({
         setError(result.error);
         return;
       }
-      router.refresh();
-      onSaved();
+      refreshThen(onSaved);
     });
   }
 
@@ -1099,7 +1098,6 @@ function BoardAgenda({
             previousMinutes={previousMinutes}
             minutesApprovedAt={minutesApprovedAt}
             canManage={canManage}
-            onApproved={() => router.refresh()}
           />
 
           <FieldGroup>

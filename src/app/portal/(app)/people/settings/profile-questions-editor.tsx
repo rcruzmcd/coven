@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  FormEvent,
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-  type ReactNode,
-} from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArchiveRestore, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,7 +15,6 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { runAction } from "@/components/portal/action-toast";
 import { QuestionCard } from "@/components/portal/question-editor";
 import { useUnsavedChangesGuard } from "@/components/portal/unsaved-changes-guard";
 import { useUrlTabState } from "@/components/portal/use-url-tab-state";
@@ -101,7 +94,6 @@ export function ProfileQuestionsEditor({
   /** The Metrics tab's own editor, saved apart from the questions. */
   metrics?: ReactNode;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const phone = usePortalDevice() === "mobile";
   const [tab, setTab] = useUrlTabState<Tab>({
@@ -111,7 +103,7 @@ export function ProfileQuestionsEditor({
   const [saved, setSaved] = useState(() => personQuestionDrafts(questions));
   const [drafts, setDrafts] = useState(saved);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const changes = personQuestionChanges(drafts, saved);
   const dirty = changes > 0;
   useUnsavedChangesGuard(dirty);
@@ -176,19 +168,16 @@ export function ProfileQuestionsEditor({
     setError(problem);
     if (problem) return;
     const submitted = drafts;
-    startTransition(async () => {
-      await runAction<ProfileQuestionsActionResult>(
-        () => savePersonQuestionsAction(personQuestionsPayload(submitted)),
-        {
-          success: "Profile questions saved.",
-          onError: setError,
-          onSuccess: () => {
-            setSaved(submitted);
-            router.refresh();
-          },
+    runWithToast<ProfileQuestionsActionResult>(
+      () => savePersonQuestionsAction(personQuestionsPayload(submitted)),
+      {
+        success: "Profile questions saved.",
+        onError: setError,
+        onSuccess: () => {
+          setSaved(submitted);
         },
-      );
-    });
+      },
+    );
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { formatInstantDate } from "@/lib/format";
 import type { NotificationEmailResult } from "@/lib/notifications/notification-email-core";
 import {
@@ -45,7 +44,6 @@ export function NotificationEmailForm({
   signInEmail: string;
   orgEmailEnabled: boolean;
 }) {
-  const router = useRouter();
   const [value, setValue] = useState(notificationEmail ?? "");
   // Baseline for the dirty check, in state rather than read off the prop, so a
   // save settles the form without waiting for router.refresh() -- the same
@@ -58,33 +56,30 @@ export function NotificationEmailForm({
     pendingEmail ? { email: pendingEmail, expiresAt: pendingExpiresAt } : null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const isDirty = value.trim() !== baseline.trim();
   const inUse = notificationEmail ?? signInEmail;
 
   function submit(run: () => Promise<NotificationEmailResult>, saved: string) {
     setError(null);
-    startTransition(async () => {
-      await runAction(run, {
-        // A pending address is not a save, and saying "saved" would be the one
-        // message that leaves somebody expecting mail somewhere it is not
-        // going yet.
-        success: (result) =>
-          result.outcome === "pending"
-            ? `Check ${result.pendingEmail} for a link to confirm it.`
-            : saved,
-        onError: setError,
-        onSuccess: (result) => {
-          setPending(
-            result.outcome === "pending" && result.pendingEmail
-              ? { email: result.pendingEmail, expiresAt: null }
-              : null,
-          );
-          setBaseline(value);
-          router.refresh();
-        },
-      });
+    runWithToast(run, {
+      // A pending address is not a save, and saying "saved" would be the one
+      // message that leaves somebody expecting mail somewhere it is not
+      // going yet.
+      success: (result) =>
+        result.outcome === "pending"
+          ? `Check ${result.pendingEmail} for a link to confirm it.`
+          : saved,
+      onError: setError,
+      onSuccess: (result) => {
+        setPending(
+          result.outcome === "pending" && result.pendingEmail
+            ? { email: result.pendingEmail, expiresAt: null }
+            : null,
+        );
+        setBaseline(value);
+      },
     });
   }
 

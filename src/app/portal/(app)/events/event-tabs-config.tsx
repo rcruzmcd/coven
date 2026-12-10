@@ -33,6 +33,8 @@ import { AnswerBreakdownTab } from "./answer-breakdown-tab";
 import { DiscountCodesTab } from "./discount-codes-tab";
 import { DonationsTab } from "./donations-tab";
 import { CashDonationsTab } from "./cash-donations-tab";
+import { EventGivingTab } from "./event-giving-tab";
+import { EventGivingDialog } from "./event-giving-dialog";
 import { DistributionsTab } from "./distributions-tab";
 import { IncidentsTab } from "./incidents-tab";
 import { ChecklistTab } from "./checklist-tab";
@@ -56,6 +58,7 @@ import { RecordDistributionModal } from "../home/record-distribution-modal";
 import { AddDonationModal } from "../home/add-donation-modal";
 import { NewExpenseDialog } from "../finance/expenses/new-expense-dialog";
 import { NewRevenueDialog } from "../finance/revenue/new-revenue-dialog";
+import { NewDonationDialog } from "../finance/donations/new-donation-dialog";
 
 export const FORM_ID_PREFIX = "event-details-form";
 
@@ -88,7 +91,8 @@ export type TabValue =
   | "media"
   | "access"
   | "donations"
-  | "cash-donations";
+  | "cash-donations"
+  | "giving";
 
 export type TabRenderContext = {
   event: EventRow;
@@ -104,6 +108,8 @@ export type TabRenderContext = {
 export type ToolbarActionContext = {
   eventId: string;
   eventName: string;
+  /** #1952. For a create action that edits the event's own row. */
+  event: EventRow;
   onSaved: () => void;
 };
 
@@ -138,6 +144,15 @@ export type TabConfigEntry = {
    * same reason: the actions behind these cards use checkAnyPermission.
    */
   access?: readonly PermissionCheck[];
+  /**
+   * What a reader needs, beyond managing the event, before this card's
+   * `toolbarActions` and edit mode are offered. For a card that writes another
+   * section's ledger: Cash donations reads under `finance:view` but records a
+   * gift under `finance:manage`, which neither `events: manage` nor a grant
+   * gives, so without this an event coordinator would be offered a button
+   * that cannot save. Any of the checks passing is enough.
+   */
+  manageAccess?: readonly PermissionCheck[];
   /**
    * The per-event access area this card belongs to (#1688): a guest's grant
    * shows the card when it covers this area. The area of the table the card
@@ -655,8 +670,35 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
     // Finance > Donations' own check: in-kind items have their own card in
     // Goods, readable by inventory too, but a cash gift is finance data.
     access: [{ resource: "finance", level: "view" }],
+    // Recording a gift is Finance > Donations' own check.
+    manageAccess: [{ resource: "finance", level: "manage" }],
     render: (ctx) => (
       <CashDonationsTab eventId={ctx.event.id} mode={ctx.mode} />
+    ),
+    toolbarActions: (ctx) => (
+      <NewDonationDialog
+        events={[{ id: ctx.eventId, name: ctx.eventName }]}
+        defaultEventId={ctx.eventId}
+        lockEventSelection
+        triggerLabel="New donation"
+        onSaved={ctx.onSaved}
+      />
+    ),
+  },
+  {
+    // #1952. The event's own giving link: read under the event's own view,
+    // edited under Finance > Donations' own check, since it is money
+    // configuration (set_event_giving()).
+    value: "giving",
+    area: "revenue",
+    label: "Giving link",
+    keywords: ["fundraiser", "donate", "goal", "support"],
+    group: "money",
+    kind: "plain",
+    manageAccess: [{ resource: "finance", level: "manage" }],
+    render: (ctx) => <EventGivingTab event={ctx.event} />,
+    toolbarActions: (ctx) => (
+      <EventGivingDialog event={ctx.event} onSaved={ctx.onSaved} />
     ),
   },
   {
@@ -912,7 +954,10 @@ export function eventGroups(
         (!entry.shownWhen || options[entry.shownWhen] === true),
     ).map((entry) => ({
       value: entry.value,
-      canManage: roleManages || (granted(entry) && grant?.level === "manage"),
+      canManage:
+        (roleManages || (granted(entry) && grant?.level === "manage")) &&
+        (!entry.manageAccess ||
+          hasAnyPermission(permissions, entry.manageAccess)),
       canManageSettings:
         entry.settingsActions !== undefined &&
         (roleManages || grantManagesDetails),

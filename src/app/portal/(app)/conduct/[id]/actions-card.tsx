@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,12 +39,11 @@ export function CaseActionsCard({
   today: string;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [kind, setKind] = useState("interim");
   const [description, setDescription] = useState("");
   const [takenOn, setTakenOn] = useState(today);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,9 +58,8 @@ export function CaseActionsCard({
         setError(result.error);
         return;
       }
-      setDescription("");
       toast.success("Action recorded.");
-      router.refresh();
+      refreshThen(() => setDescription(""));
     });
   }
 
@@ -80,7 +78,7 @@ export function CaseActionsCard({
         return;
       }
       toast.success("Action lifted.");
-      router.refresh();
+      refreshThen();
     });
   }
 

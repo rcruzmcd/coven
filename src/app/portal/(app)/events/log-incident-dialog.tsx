@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createEventIncidentAction } from "./incidents-actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,6 @@ export function LogIncidentDialog({
   triggerLabel?: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   // Incidents are usually written up after the fact, so the field opens on
   // the event's own start rather than on the moment of typing. "Now" is only
@@ -52,7 +51,7 @@ export function LogIncidentDialog({
   const [severity, setSeverity] = useState("minor");
   const [peopleInvolved, setPeopleInvolved] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function reset() {
     setOccurredAt(defaultOccurredAt());
@@ -79,21 +78,19 @@ export function LogIncidentDialog({
     formData.set("severity", severity);
     formData.set("peopleInvolved", peopleInvolved);
 
-    startTransition(async () => {
-      const result = await createEventIncidentAction(eventId, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Incident logged.");
-      router.refresh();
-      onSaved?.();
+    run(() => createEventIncidentAction(eventId, formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Incident logged.");
+        onSaved?.();
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

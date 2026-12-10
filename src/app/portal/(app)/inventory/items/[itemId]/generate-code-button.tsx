@@ -1,7 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { QrCode } from "lucide-react";
 import { TooltipIconButton } from "@/components/portal/tooltip-icon-button";
 import { Spinner } from "@/components/ui/spinner";
@@ -14,8 +13,7 @@ import { createAssetTagsAction } from "../actions";
  * by a trip through Print labels. The page re-renders with the new code.
  */
 export function GenerateCodeButton({ itemId }: { itemId: string }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function generate() {
     startTransition(async () => {
@@ -25,7 +23,7 @@ export function GenerateCodeButton({ itemId }: { itemId: string }) {
         return;
       }
       toast.success("Tag code created.");
-      router.refresh();
+      refreshThen();
     });
   }
 

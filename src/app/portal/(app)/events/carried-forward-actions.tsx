@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   listCarriedForwardActionsAction,
   setEventRetroActionDoneAction,
@@ -18,14 +18,13 @@ import { runAction } from "@/components/portal/action-toast";
  * staying in the last one's report. Renders nothing when there are none.
  */
 export function CarriedForwardActions({ eventId }: { eventId: string }) {
-  const router = useRouter();
   const { data, loadError, refresh } = useTabData(
     () => listCarriedForwardActionsAction(eventId),
     [eventId],
   );
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const { startTransition, refreshThen } = useActionWithRefresh();
 
   if (loadError) {
     return (
@@ -45,7 +44,7 @@ export function CarriedForwardActions({ eventId }: { eventId: string }) {
         onError: setError,
         onSuccess: () => {
           refresh();
-          router.refresh();
+          refreshThen();
         },
       });
       setPendingId(null);

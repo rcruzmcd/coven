@@ -6,9 +6,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateEventRegistrationAction } from "./actions";
 import type { EventRow } from "./event-badges";
 import { ReadOnlyField } from "@/components/ui/read-only-field";
@@ -28,7 +27,6 @@ import {
   utcIsoToDatetimeLocalInBrowser,
 } from "@/lib/time";
 import { formatCurrency, formatDateTime } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import {
   MINIMUM_AGES,
   minimumAgeLabel,
@@ -176,10 +174,9 @@ export function RegistrationTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<RegistrationTabHandle>;
 }) {
-  const router = useRouter();
   const [form, setForm] = useState(() => formStateFor(event));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   useEffect(() => {
     onPendingChange?.(isPending);
@@ -258,15 +255,12 @@ export function RegistrationTab({
       );
     }
 
-    startTransition(async () => {
-      await runAction(() => updateEventRegistrationAction(event.id, formData), {
-        success: "Registration settings saved.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onSaved();
-        },
-      });
+    runWithToast(() => updateEventRegistrationAction(event.id, formData), {
+      success: "Registration settings saved.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+      },
     });
   }
 

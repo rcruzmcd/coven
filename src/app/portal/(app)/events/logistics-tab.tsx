@@ -6,9 +6,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   getEventLogisticsAction,
   upsertEventLogisticsAction,
@@ -71,14 +70,13 @@ export function LogisticsTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<LogisticsTabHandle>;
 }) {
-  const router = useRouter();
   const { data: logistics, loadError } = useTabData<EventLogistics | null>(
     () => getEventLogisticsAction(eventId),
     [eventId],
   );
   const [form, setForm] = useState<FormState>(() => formStateFor(null));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [prevLogistics, setPrevLogistics] = useState(logistics);
 
   if (logistics !== prevLogistics) {
@@ -128,8 +126,7 @@ export function LogisticsTab({
         setError(result.error);
         return;
       }
-      router.refresh();
-      onSaved();
+      refreshThen(onSaved);
     });
   }
 

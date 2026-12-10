@@ -38,6 +38,8 @@ export async function updateInventoryItemAction(
   }
 
   revalidatePath("/portal/inventory/items");
+  // The item's own page, which is where the edit sheet saves from (#1951).
+  revalidatePath(`/portal/inventory/items/${id}`);
   return { success: true };
 }
 

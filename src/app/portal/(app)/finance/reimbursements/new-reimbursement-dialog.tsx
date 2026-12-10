@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createReimbursementAction } from "./actions";
 import {
   ReimbursementFormFields,
@@ -36,7 +36,6 @@ export function NewReimbursementDialog({
   events: EventOption[];
   defaultEventId?: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
@@ -46,7 +45,7 @@ export function NewReimbursementDialog({
     emptyReimbursementForm(defaultEventId),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof ReimbursementFormState>(
     key: K,
@@ -90,19 +89,20 @@ export function NewReimbursementDialog({
       return;
     }
 
-    startTransition(async () => {
-      const result = await createReimbursementAction(
-        packReimbursementFormData(form, selectedPerson.id),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Reimbursement request submitted.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createReimbursementAction(
+          packReimbursementFormData(form, selectedPerson.id),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          resetForm();
+          setOpen(false);
+          toast.success("Reimbursement request submitted.");
+        },
+      },
+    );
   }
 
   return (
@@ -116,6 +116,7 @@ export function NewReimbursementDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         trigger={
