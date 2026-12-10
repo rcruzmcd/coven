@@ -12302,6 +12302,10 @@ export type Database = {
           tenant_id: string;
         }[];
       };
+      confirm_legal_surface: {
+        Args: { p_approval?: Json; p_document: string; p_surfaces: Json };
+        Returns: string;
+      };
       confirm_notification_email: {
         Args: { p_ip_address: unknown; p_token_hash: string };
         Returns: {

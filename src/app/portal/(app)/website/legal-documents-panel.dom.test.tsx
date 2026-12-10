@@ -15,6 +15,14 @@ const acknowledgeMock = mock(async (_key: string) => ({
 const approvalMock = mock(async (_required: boolean) => ({
   success: true as const,
 }));
+const confirmMock = mock(
+  async (
+    _key: string,
+    _approval?: { reference: string; notes: string } | null,
+  ) => ({
+    success: true as const,
+  }),
+);
 
 mock.module("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
 // Replaced outright rather than spread over the real module: `settings-actions`
@@ -27,6 +35,12 @@ mock.module("./settings-actions", () => ({
   updateLegalApprovalAction: approvalMock,
   updatePageVisibilityAction: saveMock,
   updateLayoutSettingAction: saveMock,
+}));
+
+// Same reasoning: `actions` is a "use server" file that reaches the server
+// Supabase client.
+mock.module("./actions", () => ({
+  confirmLegalDocumentAccurateAction: confirmMock,
 }));
 
 const { LegalDocumentsPanel } = await import("./legal-documents-panel");
@@ -510,5 +524,102 @@ describe("documents the bell counted", () => {
 
     expect(screen.queryByText(/to review/)).toBeNull();
     expect(screen.queryByText("Needs review")).toBeNull();
+  });
+});
+
+// #1965. A drifted document the organization has read and found still accurate
+// can say so without republishing it.
+describe("confirming a drifted document is still accurate", () => {
+  const DRIFTED: LegalDocumentDrift = {
+    status: "checked",
+    publishedAt: "2026-03-04T12:00:00Z",
+    added: ["artworkSubmissions"],
+    removed: [],
+  };
+
+  function renderPrivacy(drift: LegalDocumentDrift, required = false) {
+    renderWithToaster(
+      <LegalDocumentsPanel
+        documents={LEGAL_DOCUMENTS}
+        statuses={LEGAL_DOCUMENTS.map((document) => ({
+          key: document.key,
+          inForce: document.alwaysInForce,
+          ownDocument: document.key === "privacy",
+          drift: document.key === "privacy" ? drift : undefined,
+        }))}
+        gate={{ required, approvers: 3 }}
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    confirmMock.mockClear();
+  });
+
+  test("a drifted row offers it, and confirms without an approval", async () => {
+    renderPrivacy(DRIFTED);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Still accurate" }),
+    );
+    expect(confirmMock).toHaveBeenCalledWith("privacy", null);
+  });
+
+  test("with the gate on, it asks what approved it before confirming", async () => {
+    renderPrivacy(DRIFTED, true);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Still accurate" }),
+    );
+    expect(confirmMock).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("button", {
+      name: "Confirm still accurate",
+    });
+    await userEvent.click(confirm);
+    expect(confirmMock).not.toHaveBeenCalled();
+
+    await userEvent.type(
+      screen.getByLabelText(/What approved this/),
+      "Board meeting",
+    );
+    await userEvent.type(screen.getByLabelText(/What you made of it/), "Fine");
+    await userEvent.click(confirm);
+    expect(confirmMock).toHaveBeenCalledWith("privacy", {
+      reference: "Board meeting",
+      notes: "Fine",
+    });
+  });
+
+  test("a row that has not drifted offers nothing", () => {
+    renderPrivacy({ ...DRIFTED, added: [] });
+
+    expect(screen.queryByRole("button", { name: "Still accurate" })).toBeNull();
+  });
+
+  test("a confirmed row says who confirmed it and when", () => {
+    renderPrivacy({
+      ...DRIFTED,
+      added: [],
+      confirmed: { confirmedAt: "2026-06-01T12:00:00Z", confirmedBy: "Ada" },
+    });
+
+    expect(screen.getByText(/Confirmed still accurate/)).toBeTruthy();
+    expect(screen.getByText("Ada")).toBeTruthy();
+    expect(screen.getByText(/Jun 1, 2026/)).toBeTruthy();
+    expect(screen.queryByText("Needs review")).toBeNull();
+  });
+
+  test("drifting again after a confirmation dates the drift from it", () => {
+    renderPrivacy({
+      ...DRIFTED,
+      confirmed: { confirmedAt: "2026-06-01T12:00:00Z", confirmedBy: "Ada" },
+    });
+
+    expect(
+      screen.getByText(
+        /You confirmed your privacy policy still accurate on Jun 1, 2026/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Still accurate" })).toBeTruthy();
   });
 });

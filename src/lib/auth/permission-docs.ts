@@ -583,7 +583,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   site_content: {
     view: "Open the Website section and read its pages, articles and content packs.",
     manage:
-      "Edit the copy on the public website: page headings, introductions, team bios, legal documents and the articles.",
+      "Edit the copy on the public website: page headings, introductions, team bios, legal documents and the articles -- and confirm a published legal document still describes what the site collects without republishing it.",
     excludes: [
       {
         key: "system_settings",

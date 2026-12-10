@@ -17,6 +17,7 @@ import {
   getLegalPublication,
   getTenantLegalAcknowledgements,
   getTenantLegalPublication,
+  getTenantLegalSurfaces,
 } from "./legal-publication";
 import { PLATFORM_LEGAL_LAST_UPDATED } from "./legal-defaults";
 import { legalAcknowledgementSettingKey } from "./legal-acknowledgement";
@@ -509,6 +510,52 @@ describe("what a tenant has confirmed reading", () => {
       );
 
       expect(state.terms).toEqual({ status: "never" });
+    });
+  });
+});
+
+// #1965. A fingerprint re-recorded without a republish keeps the publish date
+// and says who confirmed it, so the drift line can date itself from the right
+// moment.
+describe("getTenantLegalSurfaces", () => {
+  test("reads a publish's fingerprint with no confirmation", async () => {
+    const surfaces = await getTenantLegalSurfaces(
+      settingsClientReturning([
+        {
+          key: "legal_surface.privacy",
+          value: {
+            surfaces: ["contact"],
+            published_at: "2026-03-04T12:00:00Z",
+          },
+        },
+      ]),
+    );
+    expect(surfaces.privacy).toEqual({
+      surfaces: ["contact"],
+      publishedAt: "2026-03-04T12:00:00Z",
+      confirmed: null,
+    });
+  });
+
+  test("reads a confirmation beside the original publish date", async () => {
+    const surfaces = await getTenantLegalSurfaces(
+      settingsClientReturning([
+        {
+          key: "legal_surface.privacy",
+          value: {
+            surfaces: ["artworkSubmissions", "contact"],
+            published_at: "2026-03-04T12:00:00Z",
+            confirmed_at: "2026-06-01T12:00:00Z",
+            confirmed_by: "11111111-1111-1111-1111-111111111111",
+            confirmed_by_name: " Ada ",
+          },
+        },
+      ]),
+    );
+    expect(surfaces.privacy).toEqual({
+      surfaces: ["artworkSubmissions", "contact"],
+      publishedAt: "2026-03-04T12:00:00Z",
+      confirmed: { confirmedAt: "2026-06-01T12:00:00Z", confirmedBy: "Ada" },
     });
   });
 });
