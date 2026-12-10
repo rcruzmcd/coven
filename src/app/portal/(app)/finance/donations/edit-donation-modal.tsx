@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil, Trash2 } from "lucide-react";
 import { deleteDonationAction, updateDonationAction } from "./actions";
 import {
@@ -123,7 +123,6 @@ export function EditDonationModal({
   events: EventOption[];
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<DonationFormState>(() =>
@@ -131,7 +130,7 @@ export function EditDonationModal({
   );
   const [peopleOptions, setPeopleOptions] = useState<PersonListItem[]>(people);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -152,6 +151,7 @@ export function EditDonationModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -186,33 +186,24 @@ export function EditDonationModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateDonationAction(
-        donation.id,
-        packDonationFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Donation saved.");
-      router.refresh();
+    run(() => updateDonationAction(donation.id, packDonationFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Donation saved.");
+      },
     });
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteDonationAction(donation.id);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setDeleteDialogOpen(false);
-      setOpen(false);
-      toast.success("Donation deleted.");
-      router.refresh();
+    run(() => deleteDonationAction(donation.id), {
+      onError: setError,
+      onSuccess: () => {
+        setDeleteDialogOpen(false);
+        setOpen(false);
+        toast.success("Donation deleted.");
+      },
     });
   }
 
@@ -299,7 +290,7 @@ export function EditDonationModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Donor" htmlFor="edit-donation-donor">
                   {donorLabel(donation)}
@@ -347,7 +338,10 @@ export function EditDonationModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <DonationFormFields

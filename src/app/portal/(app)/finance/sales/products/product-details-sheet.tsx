@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil, Plus } from "lucide-react";
 import {
   createVariantAction,
@@ -79,14 +79,13 @@ export function ProductDetailsSheet({
   product: ProductRow;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<ProductFormState>(() =>
     productFormStateFor(product),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -130,6 +129,7 @@ export function ProductDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -164,33 +164,24 @@ export function ProductDetailsSheet({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateProductAction(
-        product.id,
-        packProductFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Product saved.");
-      router.refresh();
+    run(() => updateProductAction(product.id, packProductFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Product saved.");
+      },
     });
   }
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteProductAction(product.id);
-      setConfirmingDelete(false);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Product deleted.");
-      router.refresh();
+    setConfirmingDelete(false);
+    run(() => deleteProductAction(product.id), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Product deleted.");
+      },
     });
   }
 
@@ -199,38 +190,36 @@ export function ProductDetailsSheet({
     if (!variantForm) return;
     setVariantError(null);
 
-    startTransition(async () => {
-      const formData = packVariantFormData(variantForm);
-      const result = editingVariantId
-        ? await updateVariantAction(editingVariantId, formData)
-        : await createVariantAction(product.id, formData);
-      if ("error" in result) {
-        setVariantError(result.error);
-        return;
-      }
-      closeVariantForm();
-      toast.success(editingVariantId ? "Variant saved." : "Variant added.");
-      router.refresh();
-    });
+    const formData = packVariantFormData(variantForm);
+    run(
+      () =>
+        editingVariantId
+          ? updateVariantAction(editingVariantId, formData)
+          : createVariantAction(product.id, formData),
+      {
+        onError: setVariantError,
+        onSuccess: () => {
+          closeVariantForm();
+          toast.success(editingVariantId ? "Variant saved." : "Variant added.");
+        },
+      },
+    );
   }
 
   function handleSetStock(variant: VariantRow) {
     setVariantError(null);
     const draft = stockDrafts[variant.id] ?? String(variant.stock_on_hand);
 
-    startTransition(async () => {
-      const result = await setVariantStockAction(variant.id, Number(draft));
-      if ("error" in result) {
-        setVariantError(result.error);
-        return;
-      }
-      setStockDrafts((prev) => {
-        const next = { ...prev };
-        delete next[variant.id];
-        return next;
-      });
-      toast.success("Stock updated.");
-      router.refresh();
+    run(() => setVariantStockAction(variant.id, Number(draft)), {
+      onError: setVariantError,
+      onSuccess: () => {
+        setStockDrafts((prev) => {
+          const next = { ...prev };
+          delete next[variant.id];
+          return next;
+        });
+        toast.success("Stock updated.");
+      },
     });
   }
 
@@ -239,15 +228,10 @@ export function ProductDetailsSheet({
     const target = deletingVariant;
     setVariantError(null);
 
-    startTransition(async () => {
-      const result = await deleteVariantAction(target.id);
-      setDeletingVariant(null);
-      if ("error" in result) {
-        setVariantError(result.error);
-        return;
-      }
-      toast.success("Variant deleted.");
-      router.refresh();
+    setDeletingVariant(null);
+    run(() => deleteVariantAction(target.id), {
+      onError: setVariantError,
+      onSuccess: () => toast.success("Variant deleted."),
     });
   }
 
@@ -335,7 +319,10 @@ export function ProductDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-4">
+            <div
+              className="flex-1 space-y-6 overflow-y-auto px-4 pb-4"
+              inert={isPending}
+            >
               <FieldGroup>
                 <ReadOnlyField label="Product" htmlFor="product-name-view">
                   {product.name}
@@ -550,7 +537,10 @@ export function ProductDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <ProductFormFields
                     form={form}
