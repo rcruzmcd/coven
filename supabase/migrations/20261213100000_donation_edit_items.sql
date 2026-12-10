@@ -52,18 +52,22 @@ alter table public.inventory_item_tag_assignments
 -- 2. A removed item is hidden, and only update_donation_with_items removes one
 -- ---------------------------------------------------------------------------
 
+-- Each restrictive policy repeats the tenant predicate: it adds nothing to the
+-- permissive policies' isolation, but tenant_isolation_gaps() requires every
+-- policy on a tenant table to name tenant_id.
+
 create policy "inventory_items hide removed" on public.inventory_items
   as restrictive for select to authenticated
-  using (status <> 'removed');
+  using (tenant_id = (select public.current_tenant_id()) and status <> 'removed');
 
 create policy "inventory_items insert not removed" on public.inventory_items
   as restrictive for insert to authenticated
-  with check (status <> 'removed');
+  with check (tenant_id = (select public.current_tenant_id()) and status <> 'removed');
 
 create policy "inventory_items update not removed" on public.inventory_items
   as restrictive for update to authenticated
-  using (status <> 'removed')
-  with check (status <> 'removed');
+  using (tenant_id = (select public.current_tenant_id()) and status <> 'removed')
+  with check (tenant_id = (select public.current_tenant_id()) and status <> 'removed');
 
 -- Security definer so the movements policy can ask without the caller's own
 -- item policy deciding the answer (a reader of movements may not read items).
@@ -85,7 +89,7 @@ grant execute on function public.inventory_item_is_removed(uuid) to authenticate
 
 create policy "inventory_movements hide removed items" on public.inventory_movements
   as restrictive for select to authenticated
-  using (not public.inventory_item_is_removed(inventory_item_id));
+  using (tenant_id = (select public.current_tenant_id()) and not public.inventory_item_is_removed(inventory_item_id));
 
 -- ---------------------------------------------------------------------------
 -- 3. One item, created the way intake creates it
