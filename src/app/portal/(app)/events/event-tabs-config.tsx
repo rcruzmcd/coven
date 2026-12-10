@@ -56,6 +56,7 @@ import { RecordDistributionModal } from "../home/record-distribution-modal";
 import { AddDonationModal } from "../home/add-donation-modal";
 import { NewExpenseDialog } from "../finance/expenses/new-expense-dialog";
 import { NewRevenueDialog } from "../finance/revenue/new-revenue-dialog";
+import { NewDonationDialog } from "../finance/donations/new-donation-dialog";
 
 export const FORM_ID_PREFIX = "event-details-form";
 
@@ -138,6 +139,15 @@ export type TabConfigEntry = {
    * same reason: the actions behind these cards use checkAnyPermission.
    */
   access?: readonly PermissionCheck[];
+  /**
+   * What a reader needs, beyond managing the event, before this card's
+   * `toolbarActions` and edit mode are offered. For a card that writes another
+   * section's ledger: Cash donations reads under `finance:view` but records a
+   * gift under `finance:manage`, which neither `events: manage` nor a grant
+   * gives, so without this an event coordinator would be offered a button
+   * that cannot save. Any of the checks passing is enough.
+   */
+  manageAccess?: readonly PermissionCheck[];
   /**
    * The per-event access area this card belongs to (#1688): a guest's grant
    * shows the card when it covers this area. The area of the table the card
@@ -655,8 +665,19 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
     // Finance > Donations' own check: in-kind items have their own card in
     // Goods, readable by inventory too, but a cash gift is finance data.
     access: [{ resource: "finance", level: "view" }],
+    // Recording a gift is Finance > Donations' own check.
+    manageAccess: [{ resource: "finance", level: "manage" }],
     render: (ctx) => (
       <CashDonationsTab eventId={ctx.event.id} mode={ctx.mode} />
+    ),
+    toolbarActions: (ctx) => (
+      <NewDonationDialog
+        events={[{ id: ctx.eventId, name: ctx.eventName }]}
+        defaultEventId={ctx.eventId}
+        lockEventSelection
+        triggerLabel="New donation"
+        onSaved={ctx.onSaved}
+      />
     ),
   },
   {
@@ -912,7 +933,10 @@ export function eventGroups(
         (!entry.shownWhen || options[entry.shownWhen] === true),
     ).map((entry) => ({
       value: entry.value,
-      canManage: roleManages || (granted(entry) && grant?.level === "manage"),
+      canManage:
+        (roleManages || (granted(entry) && grant?.level === "manage")) &&
+        (!entry.manageAccess ||
+          hasAnyPermission(permissions, entry.manageAccess)),
       canManageSettings:
         entry.settingsActions !== undefined &&
         (roleManages || grantManagesDetails),
