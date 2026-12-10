@@ -32,6 +32,11 @@ export type EventMonetaryDonations = {
   rows: EventMonetaryDonationRow[];
   /** Finance > Donations is the ledger, which takes `finance:manage`. */
   canOpenLedger: boolean;
+  /**
+   * The event's giving goal and end date (#1955), for raised vs. goal on the
+   * card. Null fields when the event has none.
+   */
+  giving: { goal: number | null; endsOn: string | null };
 };
 
 /**
@@ -47,12 +52,19 @@ export async function listEventMonetaryDonationsAction(
   const permissionError = await checkPermission(supabase, "finance", "view");
   if (permissionError) return permissionError;
 
-  const { data, error } = await supabase
-    .from("monetary_donations")
-    .select(`${DONATION_COLUMNS}, event_sponsors(id)`)
-    .eq("event_id", eventId)
-    .order("received_date", { ascending: false })
-    .order("id", { ascending: true });
+  const [{ data, error }, { data: event }] = await Promise.all([
+    supabase
+      .from("monetary_donations")
+      .select(`${DONATION_COLUMNS}, event_sponsors(id)`)
+      .eq("event_id", eventId)
+      .order("received_date", { ascending: false })
+      .order("id", { ascending: true }),
+    supabase
+      .from("events")
+      .select("giving_goal, giving_ends_on")
+      .eq("id", eventId)
+      .maybeSingle(),
+  ]);
 
   if (error) {
     return {
@@ -64,6 +76,12 @@ export async function listEventMonetaryDonationsAction(
     data: {
       rows: (data ?? []) as unknown as EventMonetaryDonationRow[],
       canOpenLedger: hasPermission(permissions, "finance", "manage"),
+      // A goal is context, not the card's data: an unreadable event row
+      // leaves the gifts listed without one rather than failing the card.
+      giving: {
+        goal: event?.giving_goal == null ? null : Number(event.giving_goal),
+        endsOn: event?.giving_ends_on ?? null,
+      },
     },
   };
 }

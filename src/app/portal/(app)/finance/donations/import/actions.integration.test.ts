@@ -10,6 +10,7 @@ import {
   SEEDED_USERS,
   adminClient,
   anonClient,
+  createPublishedEvent,
   serviceRoleClient,
   signInAs,
 } from "../../../../../../../test/integration-setup";
@@ -207,6 +208,47 @@ describe("an imported gift's figures are frozen", () => {
   });
 });
 
+describe("assigning the whole file to one event (#1954)", () => {
+  let event: Awaited<ReturnType<typeof createPublishedEvent>>;
+  beforeAll(async () => {
+    event = await createPublishedEvent();
+  });
+  afterAll(async () => {
+    await adminClient
+      .from("monetary_donations")
+      .delete()
+      .like("external_reference", `it_${run}_ev%`);
+    await event.cleanup();
+  });
+
+  test("inserted rows carry the event; a skipped duplicate keeps its own", async () => {
+    currentSupabase = await signInAs(SEEDED_USERS.finance);
+    // ref(1) was imported above with no event, so this file holds one
+    // duplicate and one new gift.
+    const result = await importDonationsAction(
+      csv([
+        `${ref(1)},100.00,5.45,94.55,2026-03-04T17:00:00Z,`,
+        `it_${run}_ev1,40.00,1.46,38.54,2026-03-05T17:00:00Z,`,
+      ]),
+      MAPPING,
+      "Donorbox",
+      event.id,
+    );
+    expect(result).toMatchObject({ inserted: 1, duplicates: 1 });
+
+    const { data, error } = await adminClient
+      .from("monetary_donations")
+      .select("external_reference, event_id")
+      .in("external_reference", [ref(1), `it_${run}_ev1`])
+      .order("external_reference");
+    if (error) throw error;
+    expect(data).toEqual([
+      { external_reference: ref(1), event_id: null },
+      { external_reference: `it_${run}_ev1`, event_id: event.id },
+    ]);
+  });
+});
+
 describe("cross-tenant isolation", () => {
   const service = serviceRoleClient();
   let otherTenantId: string | null = null;
@@ -278,6 +320,39 @@ describe("cross-tenant isolation", () => {
     if (after.error) throw after.error;
     expect(Number(after.data.amount)).toBe(7);
     expect(after.data.processor_label).toBeNull();
+  });
+
+  test("an event of another tenant is refused, and nothing is written (#1954)", async () => {
+    if (!otherTenantId) throw new Error("the tenant above was not provisioned");
+    const theirEvent = await service
+      .from("events")
+      .insert({
+        tenant_id: otherTenantId,
+        name: `Other tenant event ${run}`,
+        starts_at: new Date().toISOString(),
+        timezone: "America/Chicago",
+        created_by: SEEDED_USER_IDS.admin,
+      })
+      .select("id")
+      .single();
+    if (theirEvent.error) throw theirEvent.error;
+
+    currentSupabase = await signInAs(SEEDED_USERS.finance);
+    const result = await importDonationsAction(
+      csv([`it_${run}_xt,10.00,0.59,9.41,2026-03-06T17:00:00Z,`]),
+      MAPPING,
+      "Donorbox",
+      theirEvent.data.id,
+    );
+    expect(result).toEqual({
+      error:
+        "That event no longer exists. Choose another, or import without one.",
+    });
+    const { data } = await adminClient
+      .from("monetary_donations")
+      .select("id")
+      .eq("external_reference", `it_${run}_xt`);
+    expect(data).toEqual([]);
   });
 });
 

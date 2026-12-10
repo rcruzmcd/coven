@@ -49,6 +49,8 @@ const IMPORT_ERROR_MESSAGES: Record<string, string> = {
   IMPORT_RECEIVED_AT_INVALID: "One row's date isn't one we can read.",
   IMPORT_MAPPING_INVALID:
     "Those columns could not be saved. Choose them again.",
+  EVENT_NOT_FOUND:
+    "That event no longer exists. Choose another, or import without one.",
 };
 
 /**
@@ -71,6 +73,11 @@ export async function importDonationsAction(
   csvText: string,
   mapping: DonationImportMapping,
   processorLabel: string,
+  /**
+   * #1954: the event every inserted row belongs to, or null for none. Rows
+   * skipped as duplicates keep whatever event they already had.
+   */
+  eventId: string | null = null,
 ): Promise<DonationImportResult> {
   const supabase = await createSupabaseServerClient();
   const permissionError = await checkPermission(supabase, "finance", "manage");
@@ -112,6 +119,7 @@ export async function importDonationsAction(
       notes: row.data.notes,
     })),
     p_processor_label: processorLabel.trim(),
+    p_event_id: eventId || undefined,
   });
 
   if (error) {
@@ -143,6 +151,7 @@ export async function importDonationsAction(
   revalidatePath("/portal/finance/donations");
   revalidatePath("/portal/finance/donations/import");
   revalidatePath("/portal/finance/reports");
+  if (eventId) revalidatePath(`/portal/events/${eventId}`);
 
   return {
     success: true,
