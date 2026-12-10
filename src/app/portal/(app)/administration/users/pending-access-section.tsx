@@ -199,6 +199,7 @@ export function PendingAccessSection({
       {
         key: "kind",
         label: "Kind",
+        hideBelow: "sm",
         sortValue: (row) =>
           row.kind === "role" ? "Role" : `Event: ${row.invite.event_name}`,
         cellClassName: "max-w-xs",
