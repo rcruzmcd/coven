@@ -50,6 +50,10 @@ mock.module("../../administration/users/actions", () => ({
   assignRoleAction: assignRoleMock,
 }));
 
+// A save refreshes the route before the surface settles (#1951), one more
+// render than a slow CI runner fits in the default 1s.
+const SETTLE = { timeout: 4_000 };
+
 const { AccountCard } = await import("./account-card");
 
 const websiteAccount: PersonAccount = {
@@ -324,10 +328,10 @@ describe("AccountCard portal access", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Create invite link" }),
+      await screen.findByRole("button", { name: "Create invite link" }, SETTLE),
     );
     expect(createInviteMock).toHaveBeenCalledWith("grant-new");
-    expect(await screen.findByLabelText("Invite link")).toHaveValue(
+    expect(await screen.findByLabelText("Invite link", {}, SETTLE)).toHaveValue(
       "https://example.test/invite",
     );
   });
