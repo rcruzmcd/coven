@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDown, UserCheck } from "lucide-react";
 import { setQueueItemClaimAction } from "@/app/portal/(app)/queue-claim-actions";
 import {
@@ -22,7 +21,7 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { PortalFormSurface } from "@/components/portal/portal-form-surface";
-import { useActionToast, runAction } from "@/components/portal/action-toast";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 
 export type Claimant = {
   id: string;
@@ -66,8 +65,7 @@ export function ClaimRowActions({
   resolved: boolean;
   staff: ClaimStaffMember[];
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [assignOpen, setAssignOpen] = useState(false);
 
   const isMine = claimant !== null && claimant.id === myPersonId;
@@ -77,10 +75,10 @@ export function ClaimRowActions({
   if (!showClaim && !showUnclaim && !showAssign) return null;
 
   function claim(assignee: "self" | null) {
-    run(() => setQueueItemClaimAction({ queue, id: itemId, assignee }), {
-      success: assignee ? "Claimed." : "Unclaimed.",
-      onSuccess: () => router.refresh(),
-    });
+    runWithToast(
+      () => setQueueItemClaimAction({ queue, id: itemId, assignee }),
+      { success: assignee ? "Claimed." : "Unclaimed." },
+    );
   }
 
   return (
@@ -139,7 +137,6 @@ export function ClaimRowActions({
           itemLabel={itemLabel}
           claimant={claimant}
           staff={staff}
-          onAssigned={() => router.refresh()}
         />
       ) : null}
     </>
@@ -154,7 +151,6 @@ function AssignDialog({
   itemLabel,
   claimant,
   staff,
-  onAssigned,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -163,11 +159,10 @@ function AssignDialog({
   itemLabel: string;
   claimant: Claimant;
   staff: ClaimStaffMember[];
-  onAssigned: () => void;
 }) {
   const [person, setPerson] = useState<PickedPerson | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, setIsPending] = useState(false);
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleOpenChange(nextOpen: boolean) {
     onOpenChange(nextOpen);
@@ -177,29 +172,25 @@ function AssignDialog({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!person) {
       setError("Choose who to assign this to.");
       return;
     }
-    setIsPending(true);
-    const outcome = await runAction(
+    runWithToast(
       () => setQueueItemClaimAction({ queue, id: itemId, assignee: person.id }),
       {
         success: `Assigned to ${personDisplayName(person)}.`,
         onError: setError,
+        onSuccess: () => handleOpenChange(false),
       },
     );
-    setIsPending(false);
-    if (outcome.ok) {
-      handleOpenChange(false);
-      onAssigned();
-    }
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       title="Assign to…"

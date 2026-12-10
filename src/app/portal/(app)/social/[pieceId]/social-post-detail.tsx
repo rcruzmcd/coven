@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useState, useTransition } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -206,13 +207,12 @@ function usePostCardForm(
   subject: string,
   fields: readonly (keyof PostFormState)[],
 ) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() =>
     postFormStateFor(piece, piece.lead_time_days),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const update: PostFormUpdate = (key, value) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -245,21 +245,18 @@ function usePostCardForm(
     for (const key of fields) {
       (next as Record<string, unknown>)[key] = form[key];
     }
-    startTransition(async () => {
-      await runAction(
-        () => updateContentPieceAction(piece.id, buildPostFormData(next, tags)),
-        {
-          success: `${subject} saved.`,
-          description: (result) => result.warning,
-          onError: setError,
-          onSuccess: () => {
-            setEditing(false);
-            onSaved?.();
-            router.refresh();
-          },
+    runWithToast(
+      () => updateContentPieceAction(piece.id, buildPostFormData(next, tags)),
+      {
+        success: `${subject} saved.`,
+        description: (result) => result.warning,
+        onError: setError,
+        onSuccess: () => {
+          setEditing(false);
+          onSaved?.();
         },
-      );
-    });
+      },
+    );
   }
 
   return {
@@ -572,30 +569,26 @@ function StatusCard({
 }
 
 function StatusControl({ piece }: { piece: SocialPieceRow }) {
-  const router = useRouter();
   const [status, setStatus] = useState(piece.content_status);
   const [skipReason, setSkipReason] = useState(piece.skip_reason ?? "");
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const dirty =
     status !== piece.content_status ||
     (status === "skipped" && skipReason.trim() !== (piece.skip_reason ?? ""));
 
   function save() {
-    startTransition(async () => {
-      await runAction(
-        () =>
-          updateContentPieceStatusAction(
-            piece.id,
-            status,
-            status === "skipped" ? skipReason : null,
-          ),
-        {
-          success: "Status updated.",
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast(
+      () =>
+        updateContentPieceStatusAction(
+          piece.id,
+          status,
+          status === "skipped" ? skipReason : null,
+        ),
+      {
+        success: "Status updated.",
+      },
+    );
   }
 
   return (
