@@ -494,6 +494,8 @@ export function PrizesSection({
             </div>
             <PrizeWinnerSection
               prize={prize}
+              people={people}
+              onPersonCreated={onPersonCreated}
               editing={editingWinnerId === prize.id}
               canEdit={canEdit}
               onEdit={() => onEditWinner(prize.id)}

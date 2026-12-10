@@ -16,6 +16,7 @@ export type GiveawayWinner = {
   giveaway_prize_id: string;
   winner_name: string;
   winner_contact: string | null;
+  winner_person_id: string | null;
   distribution_status: string;
   distributed_at: string | null;
   notes: string | null;
@@ -109,7 +110,7 @@ export async function getEventGiveawayAction(
   const { data, error } = await supabase
     .from("giveaways")
     .select(
-      "id, event_id, name, tickets_sold, revenue_amount, drawing_date, notes, giveaway_prizes(id, giveaway_id, prize_name, donor_person_id, donor:people(id, name, email, phone), estimated_value, notes, source_inventory_item_id, source_monetary_donation_id, bucket_id, giveaway_winners(id, giveaway_prize_id, winner_name, winner_contact, distribution_status, distributed_at, notes))",
+      "id, event_id, name, tickets_sold, revenue_amount, drawing_date, notes, giveaway_prizes(id, giveaway_id, prize_name, donor_person_id, donor:people(id, name, email, phone), estimated_value, notes, source_inventory_item_id, source_monetary_donation_id, bucket_id, giveaway_winners(id, giveaway_prize_id, winner_name, winner_contact, winner_person_id, distribution_status, distributed_at, notes))",
     )
     .eq("event_id", eventId)
     .order("created_at", {
@@ -389,6 +390,7 @@ export async function upsertGiveawayWinnerAction(
   const {
     winnerName,
     winnerContact,
+    winnerPersonId,
     distributionStatus,
     distributedAt,
     notes,
@@ -403,12 +405,16 @@ export async function upsertGiveawayWinnerAction(
     p_prize_id: prizeId,
     p_winner_name: winnerName,
     p_winner_contact: winnerContact,
+    p_winner_person_id: winnerPersonId,
     p_distribution_status: distributionStatus,
     p_distributed_at: distributedAt,
     p_notes: notes,
   });
 
   if (error) {
+    if (error.message.includes("No such person")) {
+      return { error: "That person could not be found. Pick them again." };
+    }
     return { error: "Could not save the winner. Please try again." };
   }
 

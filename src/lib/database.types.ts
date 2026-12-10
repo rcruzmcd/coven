@@ -15155,6 +15155,7 @@ export type Database = {
           p_prize_id: string;
           p_winner_contact?: string;
           p_winner_name: string;
+          p_winner_person_id?: string;
         };
         Returns: string;
       };

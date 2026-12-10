@@ -14,6 +14,7 @@ import {
   anonClient,
   createDonation,
   createMonetaryDonation,
+  createPerson,
   createPublishedEvent,
   getInventoryItemStatus,
   signInAs,
@@ -371,6 +372,70 @@ describe("giveaway actions (integration)", () => {
 
     await deleteGiveawayPrizeAction(prize.id);
     await donation.cleanup();
+    await event.cleanup();
+  });
+
+  // winner_person_id existed but nothing could set it, so a winner was never a
+  // People record and an awarded item's movement had no recipient.
+  test("a winner picked from People is linked, and becomes the item's recipient", async () => {
+    const event = await createPublishedEvent();
+    const donation = await seedEventDonation(event.id);
+    const person = await createPerson();
+    const giveawayId = await seedGiveaway(event.id);
+    currentSupabase = await signInAs(SEEDED_USERS.admin);
+
+    await createGiveawayPrizeAction(
+      giveawayId,
+      null,
+      prizeForm(),
+      donation.itemId,
+    );
+    const [prize] = await prizesFor(event.id);
+
+    const form = winnerForm();
+    form.set("winnerPersonId", person.id);
+    expect(await upsertGiveawayWinnerAction(prize.id, form)).toEqual({
+      success: true,
+    });
+
+    const [saved] = await prizesFor(event.id);
+    expect(saved.giveaway_winners?.winner_person_id).toBe(person.id);
+
+    const { data: movements } = await adminClient
+      .from("inventory_movements")
+      .select("recipient_person_id")
+      .eq("inventory_item_id", donation.itemId)
+      .eq("movement_type", "distributed");
+    expect(movements?.[0].recipient_person_id).toBe(person.id);
+
+    // Clearing the pick leaves a free-text winner.
+    const unlinked = winnerForm();
+    unlinked.set("distributionStatus", "pending");
+    await upsertGiveawayWinnerAction(prize.id, unlinked);
+    const [cleared] = await prizesFor(event.id);
+    expect(cleared.giveaway_winners?.winner_person_id).toBeNull();
+
+    await deleteGiveawayPrizeAction(prize.id);
+    await donation.cleanup();
+    await person.cleanup();
+    await event.cleanup();
+  });
+
+  test("a winner cannot be linked to a person outside the tenant", async () => {
+    const event = await createPublishedEvent();
+    const giveawayId = await seedGiveaway(event.id);
+    currentSupabase = await signInAs(SEEDED_USERS.admin);
+
+    await createGiveawayPrizeAction(giveawayId, null, prizeForm());
+    const [prize] = await prizesFor(event.id);
+
+    const form = winnerForm();
+    form.set("winnerPersonId", crypto.randomUUID());
+    expect(await upsertGiveawayWinnerAction(prize.id, form)).toEqual({
+      error: "That person could not be found. Pick them again.",
+    });
+
+    await deleteGiveawayPrizeAction(prize.id);
     await event.cleanup();
   });
 
