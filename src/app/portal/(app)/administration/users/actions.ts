@@ -7,17 +7,21 @@ import { checkPermission } from "@/lib/auth/permissions";
 import { checkUser } from "@/lib/auth/current-user";
 import { friendlyError } from "@/lib/db-errors";
 import { getRequestOrigin } from "@/lib/request-origin";
+import { getEventAccessAreaOptions } from "@/lib/auth/event-access";
 import type {
   PendingGrant,
   PortalRoleOption,
   PortalUser,
   SupportGrant,
+  TenantEventAccess,
+  TenantEventAccessEntry,
 } from "./users-shared";
 
 export type {
   PortalUser,
   PortalRoleOption,
   SupportGrant,
+  TenantEventAccess,
 } from "./users-shared";
 
 /**
@@ -89,6 +93,35 @@ export async function listUsersAction(): Promise<
     return { error: "Could not load users. Please try again." };
   }
   return { data: (data ?? []) as PortalUser[] };
+}
+
+/**
+ * Every per-event access grant and invite in the organization (#1992), for the
+ * Users table's Event access badge and the Pending access list. Changing one
+ * stays on the event's Access card; removing one goes through
+ * revokeEventAccessAction.
+ */
+export async function listTenantEventAccessAction(): Promise<
+  { data: TenantEventAccess } | { error: string }
+> {
+  const supabase = await createSupabaseServerClient();
+  const permissionError = await checkPermission(
+    supabase,
+    "administration",
+    "manage",
+  );
+  if (permissionError) return permissionError;
+
+  const [{ data, error }, areas] = await Promise.all([
+    supabase.rpc("list_tenant_event_access"),
+    getEventAccessAreaOptions(supabase),
+  ]);
+  if (error || !areas) {
+    return { error: "Could not load event access. Please try again." };
+  }
+  return {
+    data: { entries: (data ?? []) as TenantEventAccessEntry[], areas },
+  };
 }
 
 export async function updateUserPreferredNameAction(

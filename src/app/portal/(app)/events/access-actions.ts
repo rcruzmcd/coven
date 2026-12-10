@@ -37,6 +37,9 @@ const ADMIN_ONLY =
 
 const DEMO_MESSAGE = "Event access is turned off in the demo.";
 
+/** Administration > Users lists every grant and invite (#1992). */
+const USERS_PATH = "/portal/administration/users";
+
 function eventPath(eventId: string): string {
   return `/portal/events/${eventId}`;
 }
@@ -118,7 +121,7 @@ export async function grantEventAccessAction(
   eventId: string,
   who: { userId: string } | { email: string },
   rawInput: EventAccessInput,
-): Promise<Result & { emailed?: boolean }> {
+): Promise<Result & { emailed?: boolean; linkable?: boolean }> {
   const input = cleanInput(rawInput);
   if (!input) return { error: "Pick a level and at least one area." };
 
@@ -168,6 +171,8 @@ export async function grantEventAccessAction(
   let grantId: string;
   let to: string;
   let inviteLink: string | null = null;
+  // Set for an invite only: whether a sign-in link could be minted for it.
+  let linkable: boolean | undefined;
 
   if (account) {
     const { data, error } = await supabase
@@ -207,23 +212,33 @@ export async function grantEventAccessAction(
       .select("id")
       .single();
     if (error) {
-      // 42501: the address rule (#759) in the insert policy.
       return {
         error:
           error.code === "23505"
             ? "That address is already invited to this event."
-            : error.code === "42501"
-              ? "That address already has an account that is not this organization's, so it can't be invited here."
-              : eventAccessErrorMessage(
-                  error.message,
-                  "Could not send the invitation. Please try again.",
-                ),
+            : eventAccessErrorMessage(
+                error.message,
+                "Could not send the invitation. Please try again.",
+              ),
       };
     }
     grantId = data.id;
     to = email;
 
-    const minted = await mintInviteLink(email, await getRequestOrigin());
+    // #759, as createInviteLinkAction asks it: a link to an address that
+    // already has an account outside this organization's members would be a
+    // session as that account. The invite is staged regardless (#1992, as
+    // #1990 for roles) and is claimed when they sign in with the account they
+    // have -- often this organization's own public-site account.
+    const { data: ours, error: oursError } = await supabase.rpc(
+      "email_is_this_tenants_to_invite",
+      { p_email: email },
+    );
+    linkable = !oursError && ours === true;
+  }
+
+  if (linkable) {
+    const minted = await mintInviteLink(to, await getRequestOrigin());
     if ("error" in minted) {
       revalidatePath(eventPath(eventId));
       return {
@@ -257,7 +272,8 @@ export async function grantEventAccessAction(
   });
 
   revalidatePath(eventPath(eventId));
-  return { success: true, emailed: outcome === "sent" };
+  revalidatePath(USERS_PATH);
+  return { success: true, emailed: outcome === "sent", linkable };
 }
 
 export async function updateEventAccessAction(
@@ -304,6 +320,7 @@ export async function updateEventAccessAction(
   }
 
   revalidatePath(eventPath(data[0].event_id));
+  revalidatePath(USERS_PATH);
   return { success: true };
 }
 
@@ -333,5 +350,6 @@ export async function revokeEventAccessAction(
     return { error: "Could not remove this access. Please try again." };
   }
   if (data && data.length > 0) revalidatePath(eventPath(data[0].event_id));
+  revalidatePath(USERS_PATH);
   return { success: true };
 }

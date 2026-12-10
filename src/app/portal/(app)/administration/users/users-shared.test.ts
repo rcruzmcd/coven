@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  eventGrantsByUser,
+  matchesUserAccessFilter,
   pendingGrantStatus,
   pendingGrantsForEmail,
   type PendingGrant,
+  type TenantEventAccessEntry,
 } from "./users-shared";
 
 function grant(overrides: Partial<PendingGrant> = {}): PendingGrant {
@@ -65,5 +68,65 @@ describe("pendingGrantsForEmail", () => {
   test("a record with no email has none", () => {
     expect(pendingGrantsForEmail(null, [grant()])).toEqual([]);
     expect(pendingGrantsForEmail("  ", [grant()])).toEqual([]);
+  });
+});
+
+function access(
+  overrides: Partial<TenantEventAccessEntry> = {},
+): TenantEventAccessEntry {
+  return {
+    kind: "grant",
+    id: "a1",
+    event_id: "e1",
+    event_name: "Spring fair",
+    event_starts_at: "2027-04-01T15:00:00.000Z",
+    user_id: "u1",
+    email: "guest@example.test",
+    name: null,
+    level: "view",
+    areas: ["details"],
+    granted_by_name: null,
+    created_at: "2026-11-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("eventGrantsByUser", () => {
+  test("groups grants by account and leaves invites out", () => {
+    const byUser = eventGrantsByUser([
+      access({ id: "a1", user_id: "u1" }),
+      access({ id: "a2", user_id: "u1", event_id: "e2" }),
+      access({ id: "a3", user_id: "u2" }),
+      access({ id: "i1", kind: "invite", user_id: null }),
+    ]);
+    expect(byUser.get("u1")?.map((entry) => entry.id)).toEqual(["a1", "a2"]);
+    expect(byUser.get("u2")?.map((entry) => entry.id)).toEqual(["a3"]);
+    expect(byUser.size).toBe(2);
+  });
+});
+
+describe("matchesUserAccessFilter", () => {
+  const withRole = { roles: ["volunteer"] };
+  const noRole = { roles: [] };
+
+  test("all matches everyone", () => {
+    expect(matchesUserAccessFilter(noRole, 0, "all")).toBe(true);
+  });
+
+  test("has roles ignores event grants", () => {
+    expect(matchesUserAccessFilter(withRole, 2, "roles")).toBe(true);
+    expect(matchesUserAccessFilter(noRole, 2, "roles")).toBe(false);
+  });
+
+  test("event access only is grants and no role", () => {
+    expect(matchesUserAccessFilter(noRole, 1, "event_only")).toBe(true);
+    expect(matchesUserAccessFilter(withRole, 1, "event_only")).toBe(false);
+    expect(matchesUserAccessFilter(noRole, 0, "event_only")).toBe(false);
+  });
+
+  test("no access is neither", () => {
+    expect(matchesUserAccessFilter(noRole, 0, "none")).toBe(true);
+    expect(matchesUserAccessFilter(noRole, 1, "none")).toBe(false);
+    expect(matchesUserAccessFilter(withRole, 0, "none")).toBe(false);
   });
 });

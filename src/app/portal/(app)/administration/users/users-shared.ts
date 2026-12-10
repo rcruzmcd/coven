@@ -1,4 +1,8 @@
 import { personDisplayName } from "@/lib/format";
+import type {
+  EventAccessArea,
+  EventAccessAreaOption,
+} from "@/lib/auth/event-access";
 
 export type PortalUser = {
   user_id: string;
@@ -112,4 +116,76 @@ export function portalUserDisplayName(portalUser: PortalUser): string {
     name: portalUser.person_name ?? portalUser.full_name,
     email: portalUser.email,
   });
+}
+
+/**
+ * One row of `list_tenant_event_access()` (#1992): a per-event access grant on
+ * an account, or an invite to an address, with the event it is on.
+ */
+export type TenantEventAccessEntry = {
+  kind: "grant" | "invite";
+  id: string;
+  event_id: string;
+  event_name: string;
+  event_starts_at: string;
+  /** The grantee; null for an invite. */
+  user_id: string | null;
+  email: string | null;
+  name: string | null;
+  level: "view" | "manage";
+  areas: EventAccessArea[];
+  granted_by_name: string | null;
+  created_at: string;
+};
+
+export type TenantEventAccess = {
+  entries: TenantEventAccessEntry[];
+  /** The platform's areas, each marked offered or not, to strike withdrawn ones. */
+  areas: EventAccessAreaOption[];
+};
+
+/** Each account's per-event grants, keyed by user id. Invites are left out. */
+export function eventGrantsByUser(
+  entries: readonly TenantEventAccessEntry[],
+): Map<string, TenantEventAccessEntry[]> {
+  const byUser = new Map<string, TenantEventAccessEntry[]>();
+  for (const entry of entries) {
+    if (entry.kind !== "grant" || !entry.user_id) continue;
+    const list = byUser.get(entry.user_id);
+    if (list) list.push(entry);
+    else byUser.set(entry.user_id, [entry]);
+  }
+  return byUser;
+}
+
+/** The Users table's Access filter (#1992). */
+export const USER_ACCESS_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "roles", label: "Has roles" },
+  { value: "event_only", label: "Event access only" },
+  { value: "none", label: "No access" },
+] as const;
+
+export type UserAccessFilter = (typeof USER_ACCESS_FILTERS)[number]["value"];
+
+/**
+ * Whether an account belongs under a filter. "Event access only" is the
+ * organization's guests: per-event grants and no role. "No access" is neither.
+ */
+export function matchesUserAccessFilter(
+  user: Pick<PortalUser, "roles">,
+  eventGrantCount: number,
+  filter: UserAccessFilter,
+): boolean {
+  const hasRoles = user.roles.length > 0;
+  switch (filter) {
+    case "all":
+      return true;
+    case "roles":
+      return hasRoles;
+    case "event_only":
+      return !hasRoles && eventGrantCount > 0;
+    case "none":
+      return !hasRoles && eventGrantCount === 0;
+  }
 }
