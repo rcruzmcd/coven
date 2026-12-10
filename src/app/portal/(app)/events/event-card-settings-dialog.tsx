@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Settings2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import {
   PortalFormSurface,
   PortalFormSurfaceClose,
 } from "@/components/portal/portal-form-surface";
-import { runAction } from "@/components/portal/action-toast";
 import type { CreateEventResult } from "./actions";
 
 /**
@@ -42,10 +41,9 @@ export function EventCardSettingsDialog({
   onSaved?: () => void;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -59,21 +57,19 @@ export function EventCardSettingsDialog({
     formEvent.preventDefault();
     setError(null);
     const formData = buildFormData();
-    startTransition(async () => {
-      await runAction(() => save(formData), {
-        success,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-          onSaved?.();
-        },
-      });
+    runWithToast(() => save(formData), {
+      success,
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        onSaved?.();
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

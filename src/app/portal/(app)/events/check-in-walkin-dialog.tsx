@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createWalkInCheckInAction } from "./registrants-actions";
 import { PersonPicker, type PickedPerson } from "../people/person-picker";
 import { listPeopleAction, type PersonListItem } from "../people/actions";
@@ -56,7 +56,6 @@ export function CheckInWalkInDialog({
   initialName?: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [people, setPeople] = useState<PersonListItem[]>([]);
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
@@ -71,7 +70,7 @@ export function CheckInWalkInDialog({
   const [answerDraft, setAnswerDraft] = useState<AnswerDraft>({});
   const registrationQuestions = useRegistrationQuestions(eventId, open);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open) return;
@@ -129,28 +128,30 @@ export function CheckInWalkInDialog({
       return;
     }
 
-    startTransition(async () => {
-      const result = await createWalkInCheckInAction(
-        eventId,
-        selectedPerson,
-        size,
-        answered ? optionCounts : null,
-        answers,
-        createdContact.contactFor(selectedPerson.id),
-      );
-      if ("error" in result) {
-        setError(result.error.message);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Walk-in checked in.");
-      router.refresh();
-      onSaved?.();
-    });
+    run(
+      () =>
+        createWalkInCheckInAction(
+          eventId,
+          selectedPerson,
+          size,
+          answered ? optionCounts : null,
+          answers,
+          createdContact.contactFor(selectedPerson.id),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          handleOpenChange(false);
+          toast.success("Walk-in checked in.");
+          onSaved?.();
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       withTrigger={withTrigger}

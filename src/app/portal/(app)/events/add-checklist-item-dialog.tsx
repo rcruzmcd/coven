@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createEventChecklistItemAction } from "./checklist-actions";
 import { useEventDateDefaults } from "./event-date-defaults";
 import { useEventSharedData } from "./event-shared-data";
@@ -23,7 +23,6 @@ export function AddChecklistItemDialog({
   triggerLabel?: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const { people } = useEventSharedData();
   // A new item is due on the event's day unless someone says otherwise.
   const { date: eventDate } = useEventDateDefaults();
@@ -32,7 +31,7 @@ export function AddChecklistItemDialog({
   const [owner, setOwner] = useState<PickedPerson | null>(null);
   const [dueDate, setDueDate] = useState(eventDate);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -53,21 +52,19 @@ export function AddChecklistItemDialog({
     formData.set("ownerPersonId", owner?.id ?? "");
     formData.set("dueDate", dueDate);
 
-    startTransition(async () => {
-      const result = await createEventChecklistItemAction(eventId, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Checklist item added.");
-      router.refresh();
-      onSaved?.();
+    run(() => createEventChecklistItemAction(eventId, formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Checklist item added.");
+        onSaved?.();
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
