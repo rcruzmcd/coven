@@ -1,15 +1,9 @@
 "use client";
 
 import { CardEditButton } from "@/components/portal/card-edit-button";
-import {
-  FormEvent,
-  ReactNode,
-  useEffect,
-  useState,
-  useTransition,
-} from "react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { updateMeetingAction } from "../actions";
 import {
@@ -45,7 +39,6 @@ import {
   personDisplayName,
 } from "@/lib/format";
 import { utcIsoToDatetimeLocalInBrowser } from "@/lib/time";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 const MEETING_TYPES = [
@@ -97,11 +90,10 @@ function buildFormData(form: FormState) {
 // `subject` names the card in its own receipt -- "Meeting details saved."
 // reads as a confirmation where a bare "Saved." reads as noise.
 function useMeetingCardForm(meeting: MeetingRow, subject: string) {
-  const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(meeting));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -124,18 +116,12 @@ function useMeetingCardForm(meeting: MeetingRow, subject: string) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      await runAction(
-        () => updateMeetingAction(meeting.id, buildFormData(form)),
-        {
-          success: `${subject} saved.`,
-          onError: setError,
-          onSuccess: () => {
-            setMode("view");
-            router.refresh();
-          },
-        },
-      );
+    runWithToast(() => updateMeetingAction(meeting.id, buildFormData(form)), {
+      success: `${subject} saved.`,
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+      },
     });
   }
 

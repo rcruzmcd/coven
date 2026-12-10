@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateGiveawayRulesAnswerAction } from "./settings-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,7 +9,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { runAction } from "@/components/portal/action-toast";
 import type { GiveawayRulesAnswerField } from "@/lib/giveaway-rules";
 import type { SettingActionResult } from "@/lib/settings/write-app-setting";
 
@@ -55,30 +54,26 @@ function AnswerRow({
   field: GiveawayRulesAnswerField;
   value: string;
 }) {
-  const router = useRouter();
   const [draft, setDraft] = useState(value);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const id = `giveaway-rules-${field.key}`;
   const dirty = draft.trim() !== value.trim();
 
   function handleSave() {
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () =>
-          updateGiveawayRulesAnswerAction(
-            field.key,
-            draft
-              .split("\n")
-              .map((line) => line.trim())
-              .filter(Boolean),
-          ),
-        {
-          success: `Saved: ${field.label}.`,
-          error: "Could not save this answer. Please try again.",
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () =>
+        updateGiveawayRulesAnswerAction(
+          field.key,
+          draft
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean),
+        ),
+      {
+        success: `Saved: ${field.label}.`,
+        error: "Could not save this answer. Please try again.",
+      },
+    );
   }
 
   return (

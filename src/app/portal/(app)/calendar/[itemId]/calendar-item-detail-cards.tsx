@@ -1,8 +1,8 @@
 "use client";
 
 import { CardEditButton } from "@/components/portal/card-edit-button";
-import { FormEvent, ReactNode, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, ReactNode, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 
 import {
   datetimeLocalToUtcIsoInBrowser,
@@ -50,7 +50,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 import { formatDateTime } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 // Seeded in the browser's zone so the prefill and the save agree (#1063).
@@ -119,12 +118,11 @@ function buildFormData(form: FormState) {
 // `subject` names the card in its own receipt, so the toast says which of
 // the three cards on this page actually saved.
 function useCalendarItemCardForm(item: CalendarItemRow, subject: string) {
-  const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(item));
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -159,19 +157,13 @@ function useCalendarItemCardForm(item: CalendarItemRow, subject: string) {
     setError(null);
     setWarning(null);
 
-    startTransition(async () => {
-      await runAction(
-        () => updateCalendarItemAction(item.id, buildFormData(form)),
-        {
-          success: `${subject} saved.`,
-          onError: setError,
-          onSuccess: (result) => {
-            if (result.warning) setWarning(result.warning);
-            setMode("view");
-            router.refresh();
-          },
-        },
-      );
+    runWithToast(() => updateCalendarItemAction(item.id, buildFormData(form)), {
+      success: `${subject} saved.`,
+      onError: setError,
+      onSuccess: (result) => {
+        if (result.warning) setWarning(result.warning);
+        setMode("view");
+      },
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,6 @@ import {
   type PortalDataTableColumn,
 } from "@/components/portal/data-table";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { GoogleDriveButton } from "@/components/portal/google-drive-button";
 import {
   formatCalendarDate,
@@ -74,8 +73,7 @@ export function DonationImportPanel({
    */
   events?: ImportEventOption[];
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [csvText, setCsvText] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<DonationImportMapping>(savedMapping);
@@ -145,44 +143,41 @@ export function DonationImportPanel({
 
   function handleSubmit() {
     setSubmitError(null);
-    startTransition(async () => {
-      await runAction(
-        () =>
-          importDonationsAction(
-            csvText,
-            mapping,
-            processorLabel,
-            eventId || null,
-          ),
-        {
-          success: (result) =>
-            `${result.inserted} donation${result.inserted === 1 ? "" : "s"} imported.`,
-          // Both counts, always, when either is non-zero: "3 imported" with no
-          // word about the other 17 rows is the sentence that gets a treasurer
-          // reconciling the same file twice.
-          description: (result) => {
-            const parts: string[] = [];
-            if (result.duplicates > 0) {
-              parts.push(`${result.duplicates} already recorded`);
-            }
-            if (result.invalid > 0) {
-              parts.push(
-                `${result.invalid} row${result.invalid === 1 ? "" : "s"} skipped`,
-              );
-            }
-            return parts.length > 0 ? `${parts.join(", ")}.` : undefined;
-          },
-          onError: setSubmitError,
-          onSuccess: () => {
-            setCsvText("");
-            setHeaders([]);
-            setParsed(false);
-            setEventId("");
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        importDonationsAction(
+          csvText,
+          mapping,
+          processorLabel,
+          eventId || null,
+        ),
+      {
+        success: (result) =>
+          `${result.inserted} donation${result.inserted === 1 ? "" : "s"} imported.`,
+        // Both counts, always, when either is non-zero: "3 imported" with no
+        // word about the other 17 rows is the sentence that gets a treasurer
+        // reconciling the same file twice.
+        description: (result) => {
+          const parts: string[] = [];
+          if (result.duplicates > 0) {
+            parts.push(`${result.duplicates} already recorded`);
+          }
+          if (result.invalid > 0) {
+            parts.push(
+              `${result.invalid} row${result.invalid === 1 ? "" : "s"} skipped`,
+            );
+          }
+          return parts.length > 0 ? `${parts.join(", ")}.` : undefined;
         },
-      );
-    });
+        onError: setSubmitError,
+        onSuccess: () => {
+          setCsvText("");
+          setHeaders([]);
+          setParsed(false);
+          setEventId("");
+        },
+      },
+    );
   }
 
   const previewRows = useMemo<PreviewRow[]>(

@@ -73,13 +73,11 @@ export function AgendaOpening({
   previousMinutes,
   minutesApprovedAt,
   canManage,
-  onApproved,
 }: {
   meetingId: string;
   previousMinutes: PreviousMeetingMinutes | null | undefined;
   minutesApprovedAt: string | null;
   canManage: boolean;
-  onApproved: () => void;
 }) {
   return (
     <div>
@@ -93,7 +91,6 @@ export function AgendaOpening({
                 previousMeeting={previousMinutes}
                 approvedAt={minutesApprovedAt}
                 canApprove={canManage}
-                onApproved={onApproved}
               />
             ) : (
               item

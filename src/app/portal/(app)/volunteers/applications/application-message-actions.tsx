@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { MessagePersonDialog } from "@/components/portal/message-person-dialog";
 import {
   resendVolunteerApplicationConfirmationAction,
@@ -38,22 +37,19 @@ export function VolunteerApplicationMessageActions({
   /** Set when messaging is impossible: no address, or org email switched off. */
   disabledReason?: string;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isResending, startResend] = useTransition();
+  const { isPending: isResending, runWithToast: runResend } =
+    useActionWithRefresh();
 
   function handleResend() {
     setError(null);
-    startResend(async () => {
-      await runAction(
-        () => resendVolunteerApplicationConfirmationAction(applicationId),
-        {
-          success: "Confirmation resent.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runResend(
+      () => resendVolunteerApplicationConfirmationAction(applicationId),
+      {
+        success: "Confirmation resent.",
+        onError: setError,
+      },
+    );
   }
 
   return (

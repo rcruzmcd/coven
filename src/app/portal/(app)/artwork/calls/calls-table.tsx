@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Pencil } from "lucide-react";
-import { useActionToast } from "@/components/portal/action-toast";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
 import {
   PortalDataTable,
@@ -52,18 +51,16 @@ export function ArtworkCallsTable({
   calls: ArtworkCall[];
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   const handleDelete = useCallback(
     (call: ArtworkCall) => {
       run(() => deleteArtworkCallAction(call.id), {
         success: `Deleted “${call.title}”.`,
         error: "Could not delete this call. Please try again.",
-        onSuccess: () => router.refresh(),
       });
     },
-    [run, router],
+    [run],
   );
 
   const columns = useMemo<PortalDataTableColumn<ArtworkCall>[]>(

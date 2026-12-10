@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -49,7 +49,6 @@ import { portalUserDisplayName } from "./users-shared";
 import { PreferredNameCell } from "./preferred-name-cell";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 
 function statusBadge(portalUser: PortalUser) {
@@ -68,7 +67,6 @@ export function UsersTable({
   currentUserId: string | null;
   availableRoles: PortalRoleOption[];
 }) {
-  const router = useRouter();
   // list_portal_users() returns role *names*, so the tenant's own wording for
   // each has to come from the role list the page already queried (#910).
   const roleLabels = useMemo(
@@ -76,7 +74,7 @@ export function UsersTable({
     [availableRoles],
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [addingFor, setAddingFor] = useState<string | null>(null);
   const [pendingRole, setPendingRole] = useState<string>("");
   const [deactivateTarget, setDeactivateTarget] = useState<PortalUser | null>(
@@ -104,19 +102,16 @@ export function UsersTable({
       success: string,
     ) => {
       setError(null);
-      startTransition(async () => {
-        await runAction(action, {
-          success,
-          onError: setError,
-          onSuccess: () => {
-            setAddingFor(null);
-            setPendingRole("");
-            router.refresh();
-          },
-        });
+      runWithToast(action, {
+        success,
+        onError: setError,
+        onSuccess: () => {
+          setAddingFor(null);
+          setPendingRole("");
+        },
       });
     },
-    [router],
+    [runWithToast],
   );
 
   function handleRevokeRole() {
@@ -133,18 +128,15 @@ export function UsersTable({
     if (!deactivateTarget) return;
     setError(null);
     const target = deactivateTarget;
-    startTransition(async () => {
-      await runAction(() => deactivateUserAction(target.user_id), {
-        success: `${portalUserDisplayName(target)} deactivated.`,
-        onError: (message) => {
-          setDeactivateTarget(null);
-          setError(message);
-        },
-        onSuccess: () => {
-          setDeactivateTarget(null);
-          router.refresh();
-        },
-      });
+    runWithToast(() => deactivateUserAction(target.user_id), {
+      success: `${portalUserDisplayName(target)} deactivated.`,
+      onError: (message) => {
+        setDeactivateTarget(null);
+        setError(message);
+      },
+      onSuccess: () => {
+        setDeactivateTarget(null);
+      },
     });
   }
 

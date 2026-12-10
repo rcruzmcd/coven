@@ -135,9 +135,14 @@ describe("EditInventorySheet", () => {
     expect(
       await screen.findByText("Could not save the item."),
     ).toBeInTheDocument();
-    // The message lands a beat before the transition ends.
+    // The message lands a beat before the transition ends, and a slow CI
+    // runner can take longer than the default 1s to end it.
     expect(
-      await screen.findByRole("button", { name: "Save changes" }),
+      await screen.findByRole(
+        "button",
+        { name: "Save changes" },
+        { timeout: 4_000 },
+      ),
     ).not.toBeDisabled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("page: old")).toBeInTheDocument();

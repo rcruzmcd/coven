@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Pencil } from "lucide-react";
 import {
   createActionItemAction,
@@ -63,13 +64,12 @@ function AddActionItemForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [selectedOwner, setSelectedOwner] = useState<PickedPerson | null>(null);
   const [form, setForm] = useState<ActionItemFormState>(() =>
     emptyActionItemForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof ActionItemFormState>(
     key: K,
@@ -87,15 +87,12 @@ function AddActionItemForm({
     }
 
     const owner = selectedOwner;
-    startTransition(async () => {
-      await runAction(() => onSubmit(owner.id, packActionItemFormData(form)), {
-        success: "Action item added.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel();
-        },
-      });
+    runWithToast(() => onSubmit(owner.id, packActionItemFormData(form)), {
+      success: "Action item added.",
+      onError: setError,
+      onSuccess: () => {
+        onCancel();
+      },
     });
   }
 

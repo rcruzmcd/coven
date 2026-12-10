@@ -1,37 +1,32 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { generateMissingCalendarSeriesInstancesAction } from "../recurrence-actions";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 
 export function GenerateMissingButton({ targetYear }: { targetYear: number }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [error, setError] = useState<string | null>(null);
 
   function handleGenerateAll() {
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () => generateMissingCalendarSeriesInstancesAction(targetYear),
-        {
-          success: ({ generatedCount: count }) => {
-            if (count === undefined)
-              return `Missing ${targetYear} items generated.`;
-            return count === 0
-              ? `Nothing to generate — ${targetYear} is already complete.`
-              : `${count} item${count === 1 ? "" : "s"} generated for ${targetYear}.`;
-          },
-          onError: setError,
-          onSuccess: () => router.refresh(),
+    runWithToast(
+      () => generateMissingCalendarSeriesInstancesAction(targetYear),
+      {
+        success: ({ generatedCount: count }) => {
+          if (count === undefined)
+            return `Missing ${targetYear} items generated.`;
+          return count === 0
+            ? `Nothing to generate — ${targetYear} is already complete.`
+            : `${count} item${count === 1 ? "" : "s"} generated for ${targetYear}.`;
         },
-      );
-    });
+        onError: setError,
+      },
+    );
   }
 
   return (

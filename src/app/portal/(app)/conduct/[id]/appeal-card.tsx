@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,13 +39,12 @@ export function AppealCard({
   today: string;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [filedOn, setFiledOn] = useState(today);
   const [grounds, setGrounds] = useState("");
   const [decisionDate, setDecisionDate] = useState(today);
   const [outcome, setOutcome] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +59,7 @@ export function AppealCard({
         return;
       }
       toast.success("Appeal recorded.");
-      router.refresh();
+      refreshThen();
     });
   }
 
@@ -82,7 +81,7 @@ export function AppealCard({
         return;
       }
       toast.success("Appeal decision recorded.");
-      router.refresh();
+      refreshThen();
     });
   }
 

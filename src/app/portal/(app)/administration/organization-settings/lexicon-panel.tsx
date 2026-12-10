@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import {
   LEXICON_TERMS,
   MAX_LEXICON_TERM_LENGTH,
@@ -40,28 +39,21 @@ import { updateLexiconAction, type SettingActionResult } from "./actions";
  * chosen itself.
  */
 export function LexiconPanel({ stored }: { stored: Lexicon }) {
-  const router = useRouter();
   const [terms, setTerms] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       LEXICON_TERMS.map((term) => [term.key, stored[term.key] ?? ""]),
     ),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateLexiconAction(formData),
-        {
-          success: "Wording updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
+    runWithToast<SettingActionResult>(() => updateLexiconAction(formData), {
+      success: "Wording updated.",
+      onError: setError,
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -17,7 +17,6 @@ import {
 } from "./calendar-import-row";
 import { bulkImportCalendarItemsAction } from "./actions";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { GoogleDriveButton } from "@/components/portal/google-drive-button";
 
 export function CsvImportPanel({
@@ -30,8 +29,7 @@ export function CsvImportPanel({
    */
   categoryKeys: string[];
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [source, setSource] = useState("");
   const [csvText, setCsvText] = useState("");
   const [rows, setRows] = useState<
@@ -69,29 +67,26 @@ export function CsvImportPanel({
   function handleSubmit() {
     setSubmitError(null);
     const skipped = rows.length - validRows.length;
-    startTransition(async () => {
-      await runAction(
-        () =>
-          bulkImportCalendarItemsAction(
-            source,
-            validRows.map((row) => row.data),
-          ),
-        {
-          success: (result) =>
-            `Imported ${result.insertedCount} item${result.insertedCount === 1 ? "" : "s"} as drafts.`,
-          description:
-            skipped > 0
-              ? `${skipped} row${skipped === 1 ? "" : "s"} skipped for errors.`
-              : undefined,
-          onError: setSubmitError,
-          onSuccess: () => {
-            setRows([]);
-            setCsvText("");
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        bulkImportCalendarItemsAction(
+          source,
+          validRows.map((row) => row.data),
+        ),
+      {
+        success: (result) =>
+          `Imported ${result.insertedCount} item${result.insertedCount === 1 ? "" : "s"} as drafts.`,
+        description:
+          skipped > 0
+            ? `${skipped} row${skipped === 1 ? "" : "s"} skipped for errors.`
+            : undefined,
+        onError: setSubmitError,
+        onSuccess: () => {
+          setRows([]);
+          setCsvText("");
         },
-      );
-    });
+      },
+    );
   }
 
   const canSubmit =

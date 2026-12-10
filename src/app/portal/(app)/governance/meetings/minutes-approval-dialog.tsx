@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Check } from "lucide-react";
 import {
   Dialog,
@@ -112,16 +113,14 @@ export function MinutesApprovalDialog({
   previousMeeting,
   approvedAt,
   canApprove,
-  onApproved,
 }: {
   meetingId: string;
   previousMeeting: PreviousMeetingMinutes;
   approvedAt: string | null;
   canApprove: boolean;
-  onApproved: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleApprove() {
     setError(null);
@@ -133,7 +132,8 @@ export function MinutesApprovalDialog({
         setError(result.error.message);
         return;
       }
-      onApproved();
+      // Approving stays pending until the refreshed agenda shows it (#1951).
+      refreshThen();
     });
   }
 

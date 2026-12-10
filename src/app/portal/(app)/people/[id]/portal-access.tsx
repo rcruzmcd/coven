@@ -2,6 +2,7 @@
 
 import { FormEvent, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   assignRoleAction,
   createInviteLinkAction,
@@ -347,14 +348,14 @@ function StagedGrants({
   personName: string | null;
   roleLabels: RoleLabels;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PendingGrant | null>(null);
   const [invite, setInvite] = useState<{
     recipient: string;
     link: string;
   } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast, startTransition, refreshThen } =
+    useActionWithRefresh();
 
   function mintLink(grant: PendingGrant) {
     setError(null);
@@ -368,7 +369,7 @@ function StagedGrants({
         recipient: grant.name ?? personName ?? grant.email,
         link: result.link,
       });
-      router.refresh();
+      refreshThen();
     });
   }
 
@@ -376,18 +377,15 @@ function StagedGrants({
     if (!revokeTarget) return;
     const target = revokeTarget;
     setError(null);
-    startTransition(async () => {
-      await runAction(() => revokePendingGrantAction(target.id), {
-        success: `Pending access for ${target.email} revoked.`,
-        onError: (message) => {
-          setRevokeTarget(null);
-          setError(message);
-        },
-        onSuccess: () => {
-          setRevokeTarget(null);
-          router.refresh();
-        },
-      });
+    runWithToast(() => revokePendingGrantAction(target.id), {
+      success: `Pending access for ${target.email} revoked.`,
+      onError: (message) => {
+        setRevokeTarget(null);
+        setError(message);
+      },
+      onSuccess: () => {
+        setRevokeTarget(null);
+      },
     });
   }
 
@@ -493,26 +491,22 @@ function AssignRoleToAccount({
   personName: string | null;
   roles: PortalRoleOption[];
 }) {
-  const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const who = personName ?? account.email ?? "This account";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(() => assignRoleAction(account.user_id, role), {
-        success: `${who} can now open the portal.`,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => assignRoleAction(account.user_id, role), {
+      success: `${who} can now open the portal.`,
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+      },
     });
   }
 

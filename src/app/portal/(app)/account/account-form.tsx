@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PronounsField } from "@/components/pronouns-field";
 import { updateMyPreferredNameAction, updateMyPronounsAction } from "./actions";
-import { runAction } from "@/components/portal/action-toast";
 
 export function AccountForm({
   preferredName,
@@ -26,7 +25,6 @@ export function AccountForm({
   /** Shown as the placeholder: the name used when no preferred name is set. */
   fallbackName: string;
 }) {
-  const router = useRouter();
   const [values, setValues] = useState({
     preferredName: preferredName ?? "",
     pronouns: pronouns ?? "",
@@ -36,7 +34,7 @@ export function AccountForm({
   // waiting for router.refresh() to feed new props back down.
   const [baseline, setBaseline] = useState(values);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const preferredNameChanged =
     values.preferredName.trim() !== baseline.preferredName.trim();
@@ -56,31 +54,28 @@ export function AccountForm({
           ? "Pronouns saved."
           : "Preferred name saved.";
 
-    startTransition(async () => {
-      await runAction(
-        async (): Promise<{ error: string } | { success: true }> => {
-          if (preferredNameChanged) {
-            const result = await updateMyPreferredNameAction(
-              values.preferredName,
-            );
-            if ("error" in result) return result;
-          }
-          if (pronounsChanged) {
-            const result = await updateMyPronounsAction(values.pronouns);
-            if ("error" in result) return result;
-          }
-          return { success: true };
+    runWithToast(
+      async (): Promise<{ error: string } | { success: true }> => {
+        if (preferredNameChanged) {
+          const result = await updateMyPreferredNameAction(
+            values.preferredName,
+          );
+          if ("error" in result) return result;
+        }
+        if (pronounsChanged) {
+          const result = await updateMyPronounsAction(values.pronouns);
+          if ("error" in result) return result;
+        }
+        return { success: true };
+      },
+      {
+        success,
+        onError: setError,
+        onSuccess: () => {
+          setBaseline(values);
         },
-        {
-          success,
-          onError: setError,
-          onSuccess: () => {
-            setBaseline(values);
-            router.refresh();
-          },
-        },
-      );
-    });
+      },
+    );
   }
 
   return (

@@ -1,9 +1,9 @@
 "use client";
 
 import { useFocusWhenClosed } from "@/hooks/use-focus-when-closed";
-import { FormEvent, useRef, useState, useTransition } from "react";
+import { FormEvent, useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import {
   deletePersonAnswersAction,
@@ -18,7 +18,6 @@ import {
 } from "../person-form-fields";
 import { PersonPicker, type PickedPerson } from "../person-picker";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
-import { runAction } from "@/components/portal/action-toast";
 import { isOrganization, type PersonRow } from "../people-shared";
 import { ImagePreviewBox, useImagePreview } from "../../website/image-preview";
 import { formatAddress } from "@/lib/postal-address";
@@ -135,7 +134,6 @@ export function ProfileCard({
   profileAnswers?: readonly PersonAnswerRow[];
   canManageAnswers?: boolean;
 }) {
-  const router = useRouter();
   const formId = `person-profile-form-${person.id}`;
   const [mode, setMode] = useState<"view" | "edit">("view");
   const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -154,17 +152,15 @@ export function ProfileCard({
     id: string;
     name: string | null;
   } | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [isDeletingAnswers, startDeleteAnswersTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
+  const { isPending: isDeletingAnswers, runWithToast: runDeleteAnswers } =
+    useActionWithRefresh();
 
   function deleteAnswers() {
-    startDeleteAnswersTransition(async () => {
-      await runAction(() => deletePersonAnswersAction(person.id), {
-        success: "Profile answers deleted.",
-        description: "The deletion is recorded under Data Retention.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runDeleteAnswers(() => deletePersonAnswersAction(person.id), {
+      success: "Profile answers deleted.",
+      description: "The deletion is recorded under Data Retention.",
+      onError: setError,
     });
   }
 
@@ -204,8 +200,7 @@ export function ProfileCard({
         return;
       }
       toast.success("Profile saved.");
-      setMode("view");
-      router.refresh();
+      refreshThen(() => setMode("view"));
     });
   }
 
@@ -298,7 +293,6 @@ export function ProfileCard({
               answers={profileAnswers}
               canManage={canManageAnswers}
               onSave={(answers) => setPersonAnswersAction(person.id, answers)}
-              onSaved={() => router.refresh()}
             />
             {/* /privacy keeps profile answers "until you ask us to delete
                 your profile", so somebody has to be able to action that

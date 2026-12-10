@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Plus, Trash2 } from "lucide-react";
 import {
   updateGearRequestSettingsAction,
@@ -46,7 +46,6 @@ export function GearRequestSettingsPanel({
   settings: GearRequestSettings;
   collectionLabel: string;
 }) {
-  const router = useRouter();
   const [shippingEnabled, setShippingEnabled] = useState(
     settings.shippingEnabled,
   );
@@ -60,7 +59,7 @@ export function GearRequestSettingsPanel({
     settings.shippingInstructions,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function updateMethod(index: number, patch: Partial<PaymentMethod>) {
     setPaymentMethods((methods) =>
@@ -104,7 +103,7 @@ export function GearRequestSettingsPanel({
         {
           success: "Delivery settings saved.",
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
       if (outcome.ok) setPaymentMethods(methods);

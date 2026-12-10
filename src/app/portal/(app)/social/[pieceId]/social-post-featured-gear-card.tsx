@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Package, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useActionToast } from "@/components/portal/action-toast";
 import {
   gearItemDetails,
   hasGearDetails,
@@ -62,8 +61,7 @@ export function SocialPostFeaturedGearCard({
   captionEdited: boolean;
   details: GearPostDetails;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [choosing, setChoosing] = useState(false);
   const [confirming, setConfirming] = useState<PendingSwap | null>(null);
   const canSwap = canManage && !published;
@@ -77,7 +75,6 @@ export function SocialPostFeaturedGearCard({
           : "Its photo couldn't be copied; add one to the post by hand.",
       onSuccess: () => {
         setChoosing(false);
-        router.refresh();
       },
     });
   }

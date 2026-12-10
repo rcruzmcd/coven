@@ -6,9 +6,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateEventPlanningAction } from "./actions";
 import type { EventRow } from "./event-badges";
 import { PersonPicker } from "../people/person-picker";
@@ -18,7 +17,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 
 function formStateFor(event: EventRow) {
   return {
@@ -67,10 +65,9 @@ export function PlanningTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<PlanningTabHandle>;
 }) {
-  const router = useRouter();
   const [form, setForm] = useState(() => formStateFor(event));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   useEffect(() => {
     onPendingChange?.(isPending);
@@ -95,15 +92,12 @@ export function PlanningTab({
     formData.set("eventLeadId", form.eventLead?.id ?? "");
     formData.set("budgetAmount", form.budgetAmount);
 
-    startTransition(async () => {
-      await runAction(() => updateEventPlanningAction(event.id, formData), {
-        success: "Planning details saved.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onSaved();
-        },
-      });
+    runWithToast(() => updateEventPlanningAction(event.id, formData), {
+      success: "Planning details saved.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+      },
     });
   }
 

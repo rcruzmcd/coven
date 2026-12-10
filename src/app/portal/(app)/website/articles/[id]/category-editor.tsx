@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ExternalLink, Plus } from "lucide-react";
@@ -24,7 +25,6 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
-import { useActionToast } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import {
   DiscardChangesDialog,
@@ -123,7 +123,7 @@ export function CategoryEditor({
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [slug, setSlug] = useState(category.slug);
   const [body, setBody] = useState<ArticleCategoryBody>(category.body);
   const [drafts, setDrafts] = useState<ArticleDraft[]>(() =>
@@ -157,7 +157,6 @@ export function CategoryEditor({
       {
         success: "Draft saved.",
         description: "Publish the category to put it on the public site.",
-        onSuccess: () => router.refresh(),
       },
     );
   }
@@ -423,7 +422,6 @@ export function CategoryEditor({
               onClick={() =>
                 run(() => publishArticleCategoryAction(category.id), {
                   success: `${body.title || category.slug} published.`,
-                  onSuccess: () => router.refresh(),
                 })
               }
             >
@@ -436,7 +434,6 @@ export function CategoryEditor({
               onClick={() =>
                 run(() => discardArticleDraftsAction(category.id), {
                   success: "Draft discarded.",
-                  onSuccess: () => router.refresh(),
                 })
               }
             >

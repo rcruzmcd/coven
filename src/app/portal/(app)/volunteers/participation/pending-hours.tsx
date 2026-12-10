@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useActionToast } from "@/components/portal/action-toast";
 import { formatCalendarDate, personDisplayName } from "@/lib/format";
 import type { ClaimStaffMember } from "@/lib/portal/queue-claim-context";
 import {
@@ -45,8 +44,7 @@ function PendingRow({
   myPersonId,
   staff,
 }: { entry: PendingVolunteerHours } & ClaimProps) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [hours, setHours] = useState(String(entry.hours));
 
   const name = personDisplayName(entry.person);
@@ -62,7 +60,6 @@ function PendingRow({
         success: confirm
           ? `${hours}h confirmed for ${name}.`
           : `Hours from ${name} were not confirmed.`,
-        onSuccess: () => router.refresh(),
       },
     );
   }

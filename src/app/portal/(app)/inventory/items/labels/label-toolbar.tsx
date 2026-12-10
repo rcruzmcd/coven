@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -225,8 +226,7 @@ export function LabelToolbar({
 
 /** Gives the listed items codes, then redraws the page with their labels. */
 export function CreateCodesButton({ itemIds }: { itemIds: string[] }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   return (
     <Button
@@ -239,7 +239,7 @@ export function CreateCodesButton({ itemIds }: { itemIds: string[] }) {
           await runAction(() => createAssetTagsAction(itemIds), {
             success: (result) =>
               `${result.created} code${result.created === 1 ? "" : "s"} created.`,
-            onSuccess: () => router.refresh(),
+            onSuccess: () => refreshThen(),
           });
         })
       }

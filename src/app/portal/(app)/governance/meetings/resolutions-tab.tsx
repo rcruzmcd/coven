@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Pencil } from "lucide-react";
 import {
   createResolutionAction,
@@ -59,7 +60,6 @@ function AddResolutionForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [selectedMover, setSelectedMover] = useState<PickedPerson | null>(null);
   const [selectedSeconder, setSelectedSeconder] = useState<PickedPerson | null>(
     null,
@@ -68,7 +68,7 @@ function AddResolutionForm({
     emptyResolutionForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof ResolutionFormState>(
     key: K,
@@ -86,24 +86,21 @@ function AddResolutionForm({
     }
 
     const mover = selectedMover;
-    startTransition(async () => {
-      await runAction(
-        () =>
-          onSubmit(
-            mover.id,
-            selectedSeconder?.id ?? null,
-            packResolutionFormData(form),
-          ),
-        {
-          success: "Resolution added.",
-          onError: setError,
-          onSuccess: () => {
-            router.refresh();
-            onCancel();
-          },
+    runWithToast(
+      () =>
+        onSubmit(
+          mover.id,
+          selectedSeconder?.id ?? null,
+          packResolutionFormData(form),
+        ),
+      {
+        success: "Resolution added.",
+        onError: setError,
+        onSuccess: () => {
+          onCancel();
         },
-      );
-    });
+      },
+    );
   }
 
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useActionToast } from "@/components/portal/action-toast";
 import {
   runRetentionDryRunAction,
   setRetentionPolicyModeAction,
@@ -39,13 +38,11 @@ export function RetentionPoliciesPanel({
 }: {
   policies: RetentionPolicyRow[];
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   function changeMode(policy: RetentionPolicyRow, mode: string) {
     run(() => setRetentionPolicyModeAction(policy.policy_key, mode), {
       success: `${policy.label}: ${MODE_LABEL[mode as RetentionPolicyRow["mode"]].toLowerCase()}.`,
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -69,7 +66,6 @@ export function RetentionPoliciesPanel({
               run(runRetentionDryRunAction, {
                 success: "Preview run finished.",
                 description: "Its counts are in the run history below.",
-                onSuccess: () => router.refresh(),
               })
             }
           >

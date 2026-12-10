@@ -28,6 +28,10 @@ mock.module("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
 }));
 
+// A save refreshes the route before the surface settles (#1951), one more
+// render than a slow CI runner fits in the default 1s.
+const SETTLE = { timeout: 4_000 };
+
 const { ProfileCard } = await import("./profile-card");
 
 const person: PersonRow = {
@@ -132,7 +136,7 @@ describe("ProfileCard", () => {
 
     expect(updatePersonActionMock).toHaveBeenCalledTimes(1);
     expect(
-      await screen.findByRole("button", { name: "Edit profile" }),
+      await screen.findByRole("button", { name: "Edit profile" }, SETTLE),
     ).toBeInTheDocument();
   });
 

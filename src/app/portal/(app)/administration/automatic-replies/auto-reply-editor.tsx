@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  FormEvent,
-  useOptimistic,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { FormEvent, useOptimistic, useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { MailWarning } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -124,7 +118,6 @@ export function AutoReplyEditor({
   /** The org-wide kill switch, which outranks every switch on this page. */
   emailEnabled: boolean;
 }) {
-  const router = useRouter();
   const [active, setActive] = useUrlTabState<string>({
     param: "reply",
     fallback: AUTO_REPLIES[0].kind,
@@ -148,7 +141,7 @@ export function AutoReplyEditor({
     new Set(),
   );
   const [pendingKind, setPendingKind] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   // The boxes themselves, so a token chip can insert at the caret rather than
   // at the end. Written in a ref callback and read only in event handlers.
   const fields = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement>>(
@@ -223,12 +216,9 @@ export function AutoReplyEditor({
 
     setError(null);
     setProblemSlots(new Set());
-    startTransition(async () => {
-      await runAction(() => saveAutoReplyCopyAction(definition.kind, payload), {
-        success: `${definition.label} saved.`,
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => saveAutoReplyCopyAction(definition.kind, payload), {
+      success: `${definition.label} saved.`,
+      onError: setError,
     });
   }
 
@@ -412,10 +402,9 @@ function EnabledCard({
   label: string;
   enabled: boolean;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useOptimistic(enabled);
   const [confirming, setConfirming] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const labelId = `auto-reply-enabled-${kind}`;
 
   function apply(next: boolean) {
@@ -425,7 +414,7 @@ function EnabledCard({
         success: next
           ? `${label} is on.`
           : `${label} is off. Nobody will be sent one.`,
-        onSuccess: () => router.refresh(),
+        onSuccess: () => refreshThen(),
       });
     });
   }

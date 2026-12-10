@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ClipboardList, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -107,12 +107,11 @@ export function RegistrationSettingsSheet({
  * still be found. Empty, every place in the US ranks the same.
  */
 function ServiceAreaSetting({ initial }: { initial: PlaceOption[] }) {
-  const router = useRouter();
   const [places, setPlaces] = useState(initial);
   // Cleared after each pick, so the box is ready for the next one.
   const [pickerKey, setPickerKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function save(next: PlaceOption[], success: string) {
     const previous = places;
@@ -121,7 +120,7 @@ function ServiceAreaSetting({ initial }: { initial: PlaceOption[] }) {
     startTransition(async () => {
       const outcome = await runAction<RegistrationSettingsResult>(
         () => updateServiceAreaAction(next.map((place) => place.id)),
-        { success, onError: setError, onSuccess: () => router.refresh() },
+        { success, onError: setError, onSuccess: () => refreshThen() },
       );
       if (!outcome.ok) setPlaces(previous);
     });
@@ -219,10 +218,9 @@ function SettingSwitch({
   successOff: string;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: boolean) {
     setError(null);
@@ -233,7 +231,7 @@ function SettingSwitch({
         {
           success: next ? successOn : successOff,
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
       if (!outcome.ok) setChecked(!next);

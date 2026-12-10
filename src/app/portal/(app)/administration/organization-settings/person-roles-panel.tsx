@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import {
   MAX_PERSON_ROLE_LABEL_LENGTH,
   PERSON_ROLES,
@@ -50,7 +49,6 @@ const FORMS = ["singular", "plural"] as const;
  * Donor" button above a page titled "Donors".
  */
 export function PersonRolesPanel({ stored }: { stored: StoredLabels }) {
-  const router = useRouter();
   const [labels, setLabels] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       PERSON_ROLES.flatMap((role) =>
@@ -62,22 +60,19 @@ export function PersonRolesPanel({ stored }: { stored: StoredLabels }) {
     ),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updatePersonRoleLabelsAction(formData),
-        {
-          success: "Wording updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () => updatePersonRoleLabelsAction(formData),
+      {
+        success: "Wording updated.",
+        onError: setError,
+      },
+    );
   }
 
   return (

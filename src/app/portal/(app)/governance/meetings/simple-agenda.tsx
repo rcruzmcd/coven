@@ -8,8 +8,8 @@ import {
   useState,
   useTransition,
 } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { upsertAgendaAction, type Agenda } from "./agenda-actions";
 import type { AgendaItem, AgendaItemSource } from "./agenda-form";
@@ -71,7 +71,6 @@ export function SimpleAgenda({
   readOnly,
   fillsFromEvent,
 }: AgendaBodyProps) {
-  const router = useRouter();
   const canRefreshFromEvent = fillsFromEvent && !readOnly;
   const { data: createdItems } = useTabData<ActionItem[]>(
     () => listActionItemsAction(meetingId),
@@ -151,7 +150,6 @@ export function SimpleAgenda({
             previousMinutes={previousMinutes}
             minutesApprovedAt={minutesApprovedAt}
             canManage={canManage}
-            onApproved={() => router.refresh()}
           />
 
           {(agenda.external_link || agenda.document_path) && (
@@ -304,7 +302,6 @@ function SimpleAgendaForm({
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const router = useRouter();
   const [externalLink, setExternalLink] = useState(agenda?.external_link ?? "");
   const [documentPath, setDocumentPath] = useState(agenda?.document_path ?? "");
   // A new agenda opens with one empty row to type into, rather than a lone
@@ -313,7 +310,7 @@ function SimpleAgendaForm({
     agenda?.items.length ? agenda.items : [blankItem()],
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   // Captured once on mount, as AgendaForm does, so a background refresh does
   // not move the line edits are compared against.
@@ -364,8 +361,7 @@ function SimpleAgendaForm({
         setError(result.error);
         return;
       }
-      router.refresh();
-      onSaved();
+      refreshThen(onSaved);
     });
   }
 

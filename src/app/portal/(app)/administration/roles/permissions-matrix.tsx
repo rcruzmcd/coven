@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { Fragment, useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   ChevronDown,
   ChevronRight,
@@ -44,7 +44,6 @@ import { roleDisplayName } from "@/lib/format";
 import { updateRolePermissionsAction } from "./actions";
 import type { RoleRow } from "./role-details-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 export type MatrixResource = {
   id: string;
@@ -99,9 +98,8 @@ export function PermissionsMatrix({
   rolePermissions: RolePermission[];
   moduleLabels: Record<string, string>;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isSaving, startSaveTransition] = useTransition();
+  const { isPending: isSaving, runWithToast: runSave } = useActionWithRefresh();
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(
     roles[0]?.id ?? null,
   );
@@ -218,27 +216,24 @@ export function PermissionsMatrix({
   function handleConfirmSave() {
     setError(null);
     const count = changedCells.length;
-    startSaveTransition(async () => {
-      await runAction(
-        () =>
-          updateRolePermissionsAction(
-            changedCells.map((c) => ({
-              role_id: c.roleId,
-              resource_id: c.resourceId,
-              level: c.to,
-            })),
-          ),
-        {
-          success: `${count} permission change${count === 1 ? "" : "s"} saved.`,
-          onError: setError,
-          onSuccess: () => {
-            setPendingEdits(new Map());
-            setSaveDialogOpen(false);
-            router.refresh();
-          },
+    runSave(
+      () =>
+        updateRolePermissionsAction(
+          changedCells.map((c) => ({
+            role_id: c.roleId,
+            resource_id: c.resourceId,
+            level: c.to,
+          })),
+        ),
+      {
+        success: `${count} permission change${count === 1 ? "" : "s"} saved.`,
+        onError: setError,
+        onSuccess: () => {
+          setPendingEdits(new Map());
+          setSaveDialogOpen(false);
         },
-      );
-    });
+      },
+    );
   }
 
   const selectedRole = selectedRoleId ? roleById.get(selectedRoleId) : null;

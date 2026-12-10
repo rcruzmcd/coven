@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
@@ -32,9 +32,8 @@ function PreferenceRow({
   announce?: (kind: NotificationKind, enabled: boolean) => void;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useOptimistic(enabled);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: boolean) {
     onError(null);
@@ -53,7 +52,7 @@ function PreferenceRow({
         return;
       }
       announce?.(kind, next);
-      router.refresh();
+      refreshThen();
     });
   }
 

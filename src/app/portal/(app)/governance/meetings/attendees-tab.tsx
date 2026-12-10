@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   createMeetingAttendeeAction,
   deleteMeetingAttendeeAction,
@@ -40,13 +41,12 @@ function AddAttendeeForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
     null,
   );
   const [attended, setAttended] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,15 +57,12 @@ function AddAttendeeForm({
     }
 
     const person = selectedPerson;
-    startTransition(async () => {
-      await runAction(() => onSubmit(person.id, attended), {
-        success: `${personDisplayName(person)} added to the attendee list.`,
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel();
-        },
-      });
+    runWithToast(() => onSubmit(person.id, attended), {
+      success: `${personDisplayName(person)} added to the attendee list.`,
+      onError: setError,
+      onSuccess: () => {
+        onCancel();
+      },
     });
   }
 

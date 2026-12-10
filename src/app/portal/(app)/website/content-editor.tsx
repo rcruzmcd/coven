@@ -1,8 +1,9 @@
 "use client";
 
 import type { Json } from "@/lib/supabase/types";
-import { FormEvent, MouseEvent, useState, useTransition } from "react";
+import { FormEvent, MouseEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { EyeOff, Info } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -108,7 +109,8 @@ export function ContentEditor({
   // Bumped whenever a value is replaced from outside the field that owns it,
   // so the keyed list and document editors reseed from the new value.
   const [resetToken, setResetToken] = useState(0);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast, startTransition, refreshThen } =
+    useActionWithRefresh();
 
   const initial = new Map(slots.map(({ slot, value }) => [slot.key, value]));
 
@@ -186,12 +188,9 @@ export function ContentEditor({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(() => saveSiteContentDraftAction(draftWrites(changed)), {
-        success: `${page.label} draft saved. Publish it when you are ready.`,
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => saveSiteContentDraftAction(draftWrites(changed)), {
+      success: `${page.label} draft saved. Publish it when you are ready.`,
+      onError: setError,
     });
   }
 
@@ -217,10 +216,7 @@ export function ContentEditor({
             ? "Published."
             : `${keys.length} changes published.`,
         onError: setError,
-        onSuccess: () => {
-          setPublishing(null);
-          router.refresh();
-        },
+        onSuccess: () => refreshThen(() => setPublishing(null)),
       });
     });
   }
@@ -231,12 +227,9 @@ export function ContentEditor({
     setValues(initialValues(slots));
     setResetToken((token) => token + 1);
     if (staged.length === 0) return;
-    startTransition(async () => {
-      await runAction(() => discardSiteContentDraftAction(staged), {
-        success: "Unpublished changes discarded.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => discardSiteContentDraftAction(staged), {
+      success: "Unpublished changes discarded.",
+      onError: setError,
     });
   }
 

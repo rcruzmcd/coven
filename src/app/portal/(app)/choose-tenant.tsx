@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,7 @@ import { switchTenantAction } from "./tenant-switcher-actions";
  */
 export function ChooseTenant({ tenants }: { tenants: Tenant[] }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -47,7 +48,7 @@ export function ChooseTenant({ tenants }: { tenants: Tenant[] }) {
         setPendingId(null);
         return;
       }
-      router.refresh();
+      refreshThen();
     });
   }
 

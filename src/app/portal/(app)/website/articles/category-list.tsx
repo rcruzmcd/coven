@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, EyeOff, Plus } from "lucide-react";
@@ -18,7 +19,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
-import { useActionToast } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import { articleSlugify } from "@/lib/articles";
 import { formatDateTime } from "@/lib/format";
@@ -73,7 +73,7 @@ export function CategoryList({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   // Reordering is a draft like any other edit, so the server is the only place
   // the new order lives: no local copy of `categories` to fall out of step
@@ -86,7 +86,6 @@ export function CategoryList({
     run(() => reorderArticleCategoriesAction(next.map((entry) => entry.id)), {
       success: "Order saved as a draft.",
       description: "Publish each category you moved to change the site.",
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -288,7 +287,6 @@ export function CategoryList({
                             success: category.unpublished
                               ? "Category removed."
                               : "Removal staged. Publish to take it off the site.",
-                            onSuccess: () => router.refresh(),
                           })
                         }
                       />
@@ -309,7 +307,6 @@ export function CategoryList({
                             success: category.pendingRemoval
                               ? "Category removed from the public site."
                               : `${category.body.title || category.slug} published.`,
-                            onSuccess: () => router.refresh(),
                           })
                         }
                       >
@@ -325,7 +322,6 @@ export function CategoryList({
                         onClick={() =>
                           run(() => discardArticleDraftsAction(category.id), {
                             success: "Draft discarded.",
-                            onSuccess: () => router.refresh(),
                           })
                         }
                       >

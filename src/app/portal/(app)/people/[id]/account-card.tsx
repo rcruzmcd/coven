@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { Check, Pencil, X } from "lucide-react";
 import {
@@ -31,7 +31,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/portal/empty-state";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import {
   formatInstantDate,
   formatRoleLabel,
@@ -99,9 +98,8 @@ export function AccountCard({
   /** Unclaimed grants staged for `personEmail`. */
   pendingGrants?: PendingGrant[];
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [confirmingUnlink, setConfirmingUnlink] = useState(false);
 
   function link(userId: string) {
@@ -112,7 +110,7 @@ export function AccountCard({
         setError(result.error);
         return;
       }
-      router.refresh();
+      refreshThen();
     });
   }
 
@@ -125,8 +123,7 @@ export function AccountCard({
         setError(result.error);
         return;
       }
-      setConfirmingUnlink(false);
-      router.refresh();
+      refreshThen(() => setConfirmingUnlink(false));
     });
   }
 
@@ -340,11 +337,10 @@ function NotificationEmailRow({
   pending: string | null;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   // Save, Cancel and Escape all unmount the control that had focus; the
   // pencil that opened the editor takes it back (#1863).
   const editRef = useRef<HTMLButtonElement>(null);
@@ -358,26 +354,20 @@ function NotificationEmailRow({
 
   function save() {
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () => updatePersonNotificationEmailAction(personId, draft),
-        {
-          // An admin can ask on somebody's behalf but cannot finish for them:
-          // the link goes to the address being claimed (#1049), so the receipt
-          // has to say that rather than report a switch that has not happened.
-          success: (result) =>
-            result.outcome === "pending"
-              ? `A confirmation link was sent to ${result.pendingEmail}. Nothing goes there until it is followed.`
-              : draft.trim()
-                ? `Notifications will go to ${draft.trim()}.`
-                : "Notifications will go to the sign-in address.",
-          onError: setError,
-          onSuccess: () => {
-            setIsEditing(false);
-            router.refresh();
-          },
-        },
-      );
+    runWithToast(() => updatePersonNotificationEmailAction(personId, draft), {
+      // An admin can ask on somebody's behalf but cannot finish for them:
+      // the link goes to the address being claimed (#1049), so the receipt
+      // has to say that rather than report a switch that has not happened.
+      success: (result) =>
+        result.outcome === "pending"
+          ? `A confirmation link was sent to ${result.pendingEmail}. Nothing goes there until it is followed.`
+          : draft.trim()
+            ? `Notifications will go to ${draft.trim()}.`
+            : "Notifications will go to the sign-in address.",
+      onError: setError,
+      onSuccess: () => {
+        setIsEditing(false);
+      },
     });
   }
 
