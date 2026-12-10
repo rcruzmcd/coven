@@ -746,6 +746,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
         href: "/portal/governance/nonprofit-status",
         group: "Standing obligations",
         access: [{ resource: "governance", level: "manage" }],
+        // Its own module (#1988), so a tenant can turn the checklist off and
+        // keep the rest of Governance.
+        alsoRequires: [{ resource: "nonprofit_status", level: "manage" }],
       },
       {
         value: "partnerships",

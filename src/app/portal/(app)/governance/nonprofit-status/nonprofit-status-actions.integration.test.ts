@@ -11,6 +11,9 @@ import {
   adminClient,
   anonClient,
   createPerson,
+  seededTenantId,
+  serviceRoleClient,
+  signIn,
   signInAs,
 } from "../../../../../../test/integration-setup";
 
@@ -296,5 +299,61 @@ describe("nonprofit status milestone actions (integration)", () => {
 
   test("a deactivated (former) account cannot manage milestones", async () => {
     await expectNoAccess(SEEDED_USERS.former);
+  });
+});
+
+describe("with the nonprofit_status module off (#1988)", () => {
+  async function setModule(enabled: boolean) {
+    const { error } = await serviceRoleClient()
+      .from("tenant_modules")
+      .upsert(
+        {
+          tenant_id: await seededTenantId(),
+          module_key: "nonprofit_status",
+          enabled,
+        },
+        { onConflict: "tenant_id,module_key" },
+      );
+    if (error) throw new Error(`nonprofit_status module: ${error.message}`);
+  }
+
+  test("an admin keeps Governance but cannot read or write milestones", async () => {
+    const description = uniqueDescription();
+    const owner = await createPerson();
+    currentSupabase = await signInAs(SEEDED_USERS.admin);
+    expect(
+      await createMilestoneAction(owner.id, milestoneForm(description)),
+    ).toEqual({ success: true });
+
+    await setModule(false);
+    try {
+      // A fresh client, not signInAs()'s shared one: the permission map is
+      // memoized per client, and that one read it with the module on.
+      currentSupabase = await signIn(SEEDED_USERS.admin);
+      const { data, error } = await currentSupabase
+        .from("nonprofit_status_milestones")
+        .select("id");
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+
+      const { data: governance } = await currentSupabase.rpc("has_permission", {
+        p_resource_key: "governance",
+        p_min_level: "manage",
+      });
+      expect(governance).toBe(true);
+
+      expect(
+        await createMilestoneAction(
+          owner.id,
+          milestoneForm(uniqueDescription()),
+        ),
+      ).toEqual(DENIED);
+    } finally {
+      await setModule(true);
+    }
+
+    expect(await milestoneFor(description)).not.toBeNull();
+    await cleanupMilestone(description);
+    await owner.cleanup();
   });
 });

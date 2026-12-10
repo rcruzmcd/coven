@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseTaskFilters } from "@/lib/portal/task-list";
 import { resolveTaskFilterContext } from "@/lib/portal/task-filter-context";
@@ -26,7 +27,11 @@ export default async function NonprofitStatusPage({
   // Owner and due only (#1659); the checklist shows every status itself.
   const filters = parseTaskFilters(await searchParams, []);
   const permissions = await getCurrentUserPermissions(supabase);
-  const canManage = hasPermission(permissions, "governance", "manage");
+  // Its own module (#1988), behind Governance's gate: a tenant with the
+  // module off, or a reader without the grant, gets no page. The sidebar hides
+  // the link through nav.ts's `alsoRequires`.
+  if (!hasPermission(permissions, "nonprofit_status", "view")) notFound();
+  const canManage = hasPermission(permissions, "nonprofit_status", "manage");
 
   const [filterContext, { data: milestones }, { data: people }] =
     await Promise.all([

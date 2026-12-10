@@ -473,16 +473,37 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   governance: {
     view: "Read governance records where a page offers them: meeting agendas and the approved minutes, and the governance figures on the dashboard. Also what opens a document uploaded to a governance record: the private file is signed only for someone holding at least View in the same organization.",
     manage:
-      "Open the Governance section and work all of it -- board members, meetings, agendas, minutes, decisions and action items, resolutions, bylaws, policies, conflict-of-interest disclosures, grants, partnerships, annual requirements and nonprofit status.",
+      "Open the Governance section and work all of it -- board members, meetings, agendas, minutes, decisions and action items, resolutions, bylaws, policies, conflict-of-interest disclosures, grants, partnerships and annual requirements.",
     excludes: [
       {
         key: "finance_reports",
         covers: "the financial figures a meeting's context pack pulls in",
       },
+      {
+        key: "nonprofit_status",
+        covers:
+          "the nonprofit formation milestones, on their page, on the dashboard and in a meeting's context pack",
+      },
     ],
     notes: [
       "The section's own gate asks for Manage, so View is the reader's grant for agendas and approved minutes rather than a way into the section.",
       "Does not reach conduct reports. Administering board records and reading a report that may name a board member are deliberately different grants.",
+    ],
+  },
+
+  nonprofit_status: {
+    view: "See the nonprofit formation milestones where Governance shows them beside other work: the dashboard's governance figures, Governance's open work and a meeting's context pack.",
+    manage:
+      "Open Governance -> Nonprofit Status and add, edit, re-status and delete milestones.",
+    excludes: [
+      {
+        key: "governance",
+        covers:
+          "the rest of the Governance section, whose gate this page also sits behind",
+      },
+    ],
+    notes: [
+      "Its own module (#1988), so a tenant that is not a nonprofit, or has finished forming one, can turn the checklist off without losing Governance. Seeded to mirror each role's Governance level.",
     ],
   },
 
