@@ -164,16 +164,30 @@ describe("eventGroups", () => {
     for (const group of eventGroups(eventsOnly)) {
       expect(group.tabs.length).toBeGreaterThan(0);
     }
-    // Money holds only Finance cards, so it drops out rather than standing
-    // empty; every other group keeps an ungated card.
+    // Every group keeps an ungated card. In Money that is the Giving link
+    // (#1952), read under the event's own view.
     expect(eventGroups(eventsOnly).map((group) => group.key)).toEqual([
       "overview",
       "guests",
       "team",
       "goods",
       "operations",
+      "money",
       "results",
     ]);
+    const money = eventGroups(eventsOnly).find((g) => g.key === "money");
+    expect(money?.tabs.map((tab) => tab.value)).toEqual(["giving"]);
+  });
+
+  test("the Giving link is edited under finance:manage, not events:manage alone", () => {
+    const giving = (permissions: PermissionMap) =>
+      eventGroups(permissions)
+        .flatMap((group) => group.tabs)
+        .find((tab) => tab.value === "giving");
+    expect(giving({ events: "manage" })?.canManage).toBe(false);
+    expect(giving({ events: "manage", finance: "manage" })?.canManage).toBe(
+      true,
+    );
   });
 
   test("lists the catalog in group order", () => {

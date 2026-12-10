@@ -4744,6 +4744,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;
@@ -4795,6 +4800,11 @@ export type Database = {
           feedback_notes?: string | null;
           flier_url?: string | null;
           flyer_media_id?: string | null;
+          giving_ends_on?: string | null;
+          giving_goal?: number | null;
+          giving_provider_label?: string | null;
+          giving_url?: string | null;
+          giving_visibility?: string;
           group_chat_enabled?: boolean;
           group_chat_label?: string | null;
           id?: string;
@@ -4846,6 +4856,11 @@ export type Database = {
           feedback_notes?: string | null;
           flier_url?: string | null;
           flyer_media_id?: string | null;
+          giving_ends_on?: string | null;
+          giving_goal?: number | null;
+          giving_provider_label?: string | null;
+          giving_url?: string | null;
+          giving_visibility?: string;
           group_chat_enabled?: boolean;
           group_chat_label?: string | null;
           id?: string;
@@ -11562,6 +11577,10 @@ export type Database = {
           description: string | null;
           ends_at: string | null;
           flier_url: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
           id: string | null;
           location: string | null;
           minimum_age: number | null;
@@ -11572,44 +11591,6 @@ export type Database = {
           shows_photo_notice: boolean | null;
           starts_at: string | null;
           timezone: string | null;
-        };
-        Insert: {
-          asks_profile_questions?: boolean | null;
-          capacity?: number | null;
-          carpool_cost_notice?: Json | null;
-          carpools_enabled?: boolean | null;
-          description?: string | null;
-          ends_at?: string | null;
-          flier_url?: string | null;
-          id?: string | null;
-          location?: string | null;
-          minimum_age?: number | null;
-          name?: string | null;
-          registration_deadline?: string | null;
-          registration_enabled?: boolean | null;
-          requires_waiver?: boolean | null;
-          shows_photo_notice?: boolean | null;
-          starts_at?: string | null;
-          timezone?: string | null;
-        };
-        Update: {
-          asks_profile_questions?: boolean | null;
-          capacity?: number | null;
-          carpool_cost_notice?: Json | null;
-          carpools_enabled?: boolean | null;
-          description?: string | null;
-          ends_at?: string | null;
-          flier_url?: string | null;
-          id?: string | null;
-          location?: string | null;
-          minimum_age?: number | null;
-          name?: string | null;
-          registration_deadline?: string | null;
-          registration_enabled?: boolean | null;
-          requires_waiver?: boolean | null;
-          shows_photo_notice?: boolean | null;
-          starts_at?: string | null;
-          timezone?: string | null;
         };
         Relationships: [];
       };
@@ -12972,6 +12953,7 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean };
       is_on_event_staff: { Args: { p_event_id: string }; Returns: boolean };
       is_platform_operator: { Args: never; Returns: boolean };
+      is_valid_giving_url: { Args: { p_url: string }; Returns: boolean };
       issue_distribution_acknowledgement_token: {
         Args: { p_event_id: string; p_token_hash: string };
         Returns: string;
@@ -14162,6 +14144,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;
@@ -14636,6 +14623,17 @@ export type Database = {
         Args: { p_car_id: string; p_registration_ids: string[] };
         Returns: number;
       };
+      set_event_giving: {
+        Args: {
+          p_ends_on?: string;
+          p_event_id: string;
+          p_goal?: number;
+          p_provider_label: string;
+          p_url: string;
+          p_visibility: string;
+        };
+        Returns: undefined;
+      };
       set_event_media_public: {
         Args: { p_ids: string[]; p_public: boolean };
         Returns: number;
@@ -14971,6 +14969,11 @@ export type Database = {
           feedback_notes: string | null;
           flier_url: string | null;
           flyer_media_id: string | null;
+          giving_ends_on: string | null;
+          giving_goal: number | null;
+          giving_provider_label: string | null;
+          giving_url: string | null;
+          giving_visibility: string;
           group_chat_enabled: boolean;
           group_chat_label: string | null;
           id: string;

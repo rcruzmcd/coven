@@ -226,7 +226,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   finance: {
     view: "Open the Finance section and see its landing figures, read the in-kind items donated at an event on its Donations card, and read the cash gifts linked to an event on its Cash donations card. Enough to reach the section, not to work the ledger: Finance → Donations itself takes Manage.",
     manage:
-      "Work the donation ledger, the expense ledger and event revenue: record, edit and delete entries, record a donation from the dashboard's quick actions (tagging its items as intake does) or from an event's Cash donations card, already tied to that event, import a giving provider's CSV export into the donation ledger, and set the giving path the public site points at — which giving page it opens, and the amounts it offers.",
+      "Work the donation ledger, the expense ledger and event revenue: record, edit and delete entries, record a donation from the dashboard's quick actions (tagging its items as intake does) or from an event's Cash donations card, already tied to that event, import a giving provider's CSV export into the donation ledger, set the giving path the public site points at — which giving page it opens, and the amounts it offers — and set an event's own giving link, goal, end date and whether its public page shows it.",
     excludes: [
       {
         key: "finance_approvals",
@@ -249,7 +249,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
     ],
     notes: [
       "The name is wider than the grant. Six adjacent resources carve pieces out of it, and this is the split that most often surprises an administrator.",
-      "It is also the gate on the giving path (#1389), which is configured in Finance > Donations rather than in Administration because it shapes one feature. Nothing about it moves money: the setting is the address of the page your provider hosts, and your organization is the one being paid.",
+      "It is also the gate on the giving path (#1389), which is configured in Finance > Donations rather than in Administration because it shapes one feature, and on each event's Giving link card (#1952), which anyone who can see the event can read but only this level can edit — managing the event is not enough. Nothing about it moves money: the setting is the address of the page your provider hosts, and your organization is the one being paid.",
     ],
   },
   finance_reports: {

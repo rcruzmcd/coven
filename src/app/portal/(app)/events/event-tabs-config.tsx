@@ -33,6 +33,8 @@ import { AnswerBreakdownTab } from "./answer-breakdown-tab";
 import { DiscountCodesTab } from "./discount-codes-tab";
 import { DonationsTab } from "./donations-tab";
 import { CashDonationsTab } from "./cash-donations-tab";
+import { EventGivingTab } from "./event-giving-tab";
+import { EventGivingDialog } from "./event-giving-dialog";
 import { DistributionsTab } from "./distributions-tab";
 import { IncidentsTab } from "./incidents-tab";
 import { ChecklistTab } from "./checklist-tab";
@@ -89,7 +91,8 @@ export type TabValue =
   | "media"
   | "access"
   | "donations"
-  | "cash-donations";
+  | "cash-donations"
+  | "giving";
 
 export type TabRenderContext = {
   event: EventRow;
@@ -105,6 +108,8 @@ export type TabRenderContext = {
 export type ToolbarActionContext = {
   eventId: string;
   eventName: string;
+  /** #1952. For a create action that edits the event's own row. */
+  event: EventRow;
   onSaved: () => void;
 };
 
@@ -678,6 +683,22 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
         triggerLabel="New donation"
         onSaved={ctx.onSaved}
       />
+    ),
+  },
+  {
+    // #1952. The event's own giving link: read under the event's own view,
+    // edited under Finance > Donations' own check, since it is money
+    // configuration (set_event_giving()).
+    value: "giving",
+    area: "revenue",
+    label: "Giving link",
+    keywords: ["fundraiser", "donate", "goal", "support"],
+    group: "money",
+    kind: "plain",
+    manageAccess: [{ resource: "finance", level: "manage" }],
+    render: (ctx) => <EventGivingTab event={ctx.event} />,
+    toolbarActions: (ctx) => (
+      <EventGivingDialog event={ctx.event} onSaved={ctx.onSaved} />
     ),
   },
   {
