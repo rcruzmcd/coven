@@ -29,14 +29,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -48,6 +40,10 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { runAction } from "@/components/portal/action-toast";
+import {
+  PortalFormSurface,
+  PortalFormSurfaceClose,
+} from "@/components/portal/portal-form-surface";
 import {
   formatInstantDate,
   formatRoleLabel,
@@ -230,7 +226,8 @@ function StageGrant({
     });
   }
 
-  function mintLink() {
+  function mintLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!stagedId) return;
     setError(null);
     startTransition(async () => {
@@ -259,99 +256,81 @@ function StageGrant({
         </Button>
       </div>
 
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent>
-          {stagedId ? (
+      <PortalFormSurface
+        pending={isPending}
+        open={open}
+        onOpenChange={close}
+        title={stagedId ? "Access staged" : "Give portal access"}
+        description={
+          stagedId
+            ? `${personEmail} gets this role the first time they sign in, and their account is linked to this record. Create an invite link to send them, or come back to it from this card.`
+            : "Stages a role for this email. It is granted when they first sign in, the same as Pending access in Administration › Users."
+        }
+        onSubmit={stagedId ? mintLink : stage}
+        footer={
+          stagedId ? (
             <>
-              <DialogHeader>
-                <DialogTitle>Access staged</DialogTitle>
-                <DialogDescription>
-                  {personEmail} gets this role the first time they sign in, and
-                  their account is linked to this record. Create an invite link
-                  to send them, or come back to it from this card.
-                </DialogDescription>
-              </DialogHeader>
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isPending}
-                  onClick={() => close(false)}
-                >
-                  Done
-                </Button>
-                <Button type="button" disabled={isPending} onClick={mintLink}>
-                  {isPending ? (
-                    <>
-                      <Spinner /> Creating...
-                    </>
-                  ) : (
-                    "Create invite link"
-                  )}
-                </Button>
-              </DialogFooter>
+              <PortalFormSurfaceClose
+                render={<Button type="button" variant="outline" />}
+              >
+                Done
+              </PortalFormSurfaceClose>
+              <Button type="submit" disabled={isPending}>
+                {isPending ? (
+                  <>
+                    <Spinner /> Creating...
+                  </>
+                ) : (
+                  "Create invite link"
+                )}
+              </Button>
             </>
           ) : (
-            <form onSubmit={stage} className="flex flex-col gap-4">
-              <DialogHeader>
-                <DialogTitle>Give portal access</DialogTitle>
-                <DialogDescription>
-                  Stages a role for this email. It is granted when they first
-                  sign in, the same as Pending access in Administration › Users.
-                </DialogDescription>
-              </DialogHeader>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
-                  <Input id={`${id}-email`} value={personEmail} readOnly />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-                  <RoleSelect
-                    id={`${id}-role`}
-                    roles={roles}
-                    value={role}
-                    onChange={setRole}
-                    disabled={isPending}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-name`}>
-                    Name (optional)
-                  </FieldLabel>
-                  <Input
-                    id={`${id}-name`}
-                    value={name}
-                    disabled={isPending}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </Field>
-              </FieldGroup>
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+            <Button type="submit" disabled={!role || isPending}>
+              {isPending ? (
+                <>
+                  <Spinner /> Staging...
+                </>
+              ) : (
+                "Stage access"
               )}
-              <DialogFooter>
-                <Button type="submit" disabled={!role || isPending}>
-                  {isPending ? (
-                    <>
-                      <Spinner /> Staging...
-                    </>
-                  ) : (
-                    "Stage access"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+            </Button>
+          )
+        }
+      >
+        {!stagedId && (
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+              <Input id={`${id}-email`} value={personEmail} readOnly />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
+              <RoleSelect
+                id={`${id}-role`}
+                roles={roles}
+                value={role}
+                onChange={setRole}
+                disabled={isPending}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-name`}>Name (optional)</FieldLabel>
+              <Input
+                id={`${id}-name`}
+                value={name}
+                disabled={isPending}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+          </FieldGroup>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </PortalFormSurface>
 
       <InviteLinkDialog invite={invite} onClose={() => setInvite(null)} />
     </>
@@ -554,45 +533,41 @@ function AssignRoleToAccount({
         </Button>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <form onSubmit={submit} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>Give portal access</DialogTitle>
-              <DialogDescription>
-                {account.email ?? "This account"} already signs in to the
-                website, so the role applies straight away. No invite is needed.
-              </DialogDescription>
-            </DialogHeader>
-            <Field>
-              <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-              <RoleSelect
-                id={`${id}-role`}
-                roles={roles}
-                value={role}
-                onChange={setRole}
-                disabled={isPending}
-              />
-            </Field>
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
+      <PortalFormSurface
+        pending={isPending}
+        open={open}
+        onOpenChange={setOpen}
+        title="Give portal access"
+        description={`${account.email ?? "This account"} already signs in to the website, so the role applies straight away. No invite is needed.`}
+        onSubmit={submit}
+        footer={
+          <Button type="submit" disabled={!role || isPending}>
+            {isPending ? (
+              <>
+                <Spinner /> Granting...
+              </>
+            ) : (
+              "Give access"
             )}
-            <DialogFooter>
-              <Button type="submit" disabled={!role || isPending}>
-                {isPending ? (
-                  <>
-                    <Spinner /> Granting...
-                  </>
-                ) : (
-                  "Give access"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </Button>
+        }
+      >
+        <Field>
+          <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
+          <RoleSelect
+            id={`${id}-role`}
+            roles={roles}
+            value={role}
+            onChange={setRole}
+            disabled={isPending}
+          />
+        </Field>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </PortalFormSurface>
     </>
   );
 }

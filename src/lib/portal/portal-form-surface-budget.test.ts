@@ -36,7 +36,7 @@ const EXEMPT: Record<string, string> = {
   "administration/roles/permissions-matrix.tsx":
     "The confirmation in front of Save permission changes. It restates the " +
     "grants about to change; there is nothing to type.",
-  "administration/users/pending-access-section.tsx":
+  "administration/users/pending-grant-ui.tsx":
     "Shows a minted invite link to copy. Read-only, and the only control is " +
     "Copy.",
   "events/event-reminder-settings.tsx":
