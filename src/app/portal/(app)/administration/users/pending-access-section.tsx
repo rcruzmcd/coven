@@ -70,7 +70,10 @@ export function PendingAccessSection({
     setError(null);
     const stagedEmail = email;
     runWithToast(() => createPendingGrantAction(email, role, name), {
-      success: `Access staged for ${stagedEmail}.`,
+      success: (result) =>
+        result.linkable
+          ? `Access staged for ${stagedEmail}.`
+          : `Access staged for ${stagedEmail}. They already have an account, so ask them to sign in with it.`,
       onError: setError,
       onSuccess: () => {
         setEmail("");
