@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { CategorySelect } from "@/components/portal/category-select";
 import { PhotoUploadField } from "@/components/portal/photo-upload-field";
@@ -100,11 +100,10 @@ export function EditInventorySheet({
   item: InventoryItem;
   categories: InventoryCategory[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(() => formStateFor(item));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const formId = `edit-inventory-form-${item.id}`;
   const dirty = isDirty(form, item);
@@ -117,6 +116,8 @@ export function EditInventorySheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    // A save in flight holds the sheet open until the page has refreshed.
+    if (isPending) return;
     if (!nextOpen && dirty) {
       setConfirmingDiscard(true);
       return;
@@ -159,15 +160,12 @@ export function EditInventorySheet({
     formData.set("photoUrl", form.photoUrl);
     formData.set("notes", form.notes);
 
-    startTransition(async () => {
-      const result = await updateInventoryItemAction(item.id, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Inventory item saved.");
-      router.refresh();
+    run(() => updateInventoryItemAction(item.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        toast.success("Inventory item saved.");
+      },
     });
   }
 
@@ -211,7 +209,7 @@ export function EditInventorySheet({
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <RequiredFieldsNote />
                 <Field>
