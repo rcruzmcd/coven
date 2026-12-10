@@ -12026,6 +12026,15 @@ export type Database = {
         Args: { p_acknowledged: boolean; p_text: string };
         Returns: string;
       };
+      add_donation_item: {
+        Args: {
+          p_donation_id: string;
+          p_giveaway_id: string;
+          p_item: Json;
+          p_received_reason: string;
+        };
+        Returns: Record<string, unknown>;
+      };
       add_gear_request_item: {
         Args: { p_inventory_item_id: string; p_request_id: string };
         Returns: undefined;
@@ -12641,6 +12650,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      event_tiered_giveaway_id: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
       expired_event_media: {
         Args: { p_now?: string };
         Returns: {
@@ -12899,6 +12912,10 @@ export type Database = {
         Args: {
           p_item: Database["public"]["Tables"]["inventory_items"]["Row"];
         };
+        Returns: boolean;
+      };
+      inventory_item_is_removed: {
+        Args: { p_item_id: string };
         Returns: boolean;
       };
       inventory_numbered_tag_number: {
@@ -15121,6 +15138,24 @@ export type Database = {
         Returns: undefined;
       };
       unretire_inventory_tag: { Args: { p_tag_id: string }; Returns: string };
+      update_donation_with_items: {
+        Args: {
+          p_additions?: Json;
+          p_donated_at: string;
+          p_donation_id: string;
+          p_event_id: string;
+          p_notes: string;
+          p_removals?: Json;
+          p_updates?: Json;
+        };
+        Returns: {
+          added_asset_tags: string[];
+          added_item_ids: string[];
+          giveaway_id: string;
+          tickets_changed: boolean;
+          untiered_item_ids: string[];
+        }[];
+      };
       update_event_sponsor: {
         Args: {
           p_contribution_value: number;
