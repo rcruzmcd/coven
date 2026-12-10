@@ -3,7 +3,7 @@
 import { StatusBadge } from "@/components/portal/status-badge";
 
 import { useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -37,7 +37,6 @@ import type { PersonListItem } from "../../people/actions";
 import { Spinner } from "@/components/ui/spinner";
 import { formatCalendarDate, personDisplayName } from "@/lib/format";
 import { EmptyState } from "@/components/portal/empty-state";
-import { useActionToast } from "@/components/portal/action-toast";
 import { TaskFilterBar } from "@/components/portal/task-table";
 import {
   matchesTaskOwnerAndDue,
@@ -88,15 +87,13 @@ const STATUS_LABELS: Record<MilestoneStatus, string> = {
 };
 
 function MilestoneStatusSelect({ milestone }: { milestone: Milestone }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   function handleChange(value: MilestoneStatus | null) {
     if (!value) return;
     run(() => updateMilestoneStatusAction(milestone.id, value), {
       success: `${milestone.description} — ${STATUS_LABELS[value]}.`,
       error: "Could not update the milestone. Please try again.",
-      onSuccess: () => router.refresh(),
     });
   }
 

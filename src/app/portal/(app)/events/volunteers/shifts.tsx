@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Pencil } from "lucide-react";
 import { type EventShift } from "../shifts-actions";
 import {
@@ -36,7 +36,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { formatDateTime } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import { useEventDateDefaults } from "../event-date-defaults";
 import { utcIsoToDatetimeLocalInBrowser } from "@/lib/time";
@@ -60,7 +59,6 @@ export function ShiftForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [label, setLabel] = useState(initialShift?.label ?? "");
   // A new shift covers the event, so it opens on the event's own start and end
   // -- the common shift is the whole event, and a shorter one is a trim of
@@ -86,7 +84,7 @@ export function ShiftForm({
     initialShift?.volunteer_role_type_id ?? NONE_VALUE,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,18 +103,15 @@ export function ShiftForm({
       volunteerRoleTypeId === NONE_VALUE ? "" : volunteerRoleTypeId,
     );
 
-    startTransition(async () => {
-      await runAction(() => onSubmit(formData), {
-        // The same form creates and edits; `initialShift` says which.
-        success: initialShift
-          ? `Shift "${label}" updated.`
-          : `Shift "${label}" added.`,
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel();
-        },
-      });
+    runWithToast(() => onSubmit(formData), {
+      // The same form creates and edits; `initialShift` says which.
+      success: initialShift
+        ? `Shift "${label}" updated.`
+        : `Shift "${label}" added.`,
+      onError: setError,
+      onSuccess: () => {
+        onCancel();
+      },
     });
   }
 

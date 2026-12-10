@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -29,7 +29,6 @@ import {
   type PortalDataTableColumn,
 } from "@/components/portal/data-table";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { Spinner } from "@/components/ui/spinner";
 import {
   formatDateTime,
@@ -66,14 +65,13 @@ export function SupportAccessSection({
   availableRoles: PortalRoleOption[];
   canManage: boolean;
 }) {
-  const router = useRouter();
   // A grant carries role *names*; their wording is the tenant's (#910).
   const roleLabels = useMemo(
     () => roleLabelMap(availableRoles),
     [availableRoles],
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [email, setEmail] = useState("");
   const [reason, setReason] = useState("");
   const [days, setDays] = useState("7");
@@ -84,38 +82,32 @@ export function SupportAccessSection({
     event.preventDefault();
     setError(null);
     const grantedEmail = email;
-    startTransition(async () => {
-      await runAction(
-        () => grantSupportAccessAction(email, reason, Number(days), role),
-        {
-          success: `Support access granted to ${grantedEmail}.`,
-          onError: setError,
-          onSuccess: () => {
-            setEmail("");
-            setReason("");
-            router.refresh();
-          },
+    runWithToast(
+      () => grantSupportAccessAction(email, reason, Number(days), role),
+      {
+        success: `Support access granted to ${grantedEmail}.`,
+        onError: setError,
+        onSuccess: () => {
+          setEmail("");
+          setReason("");
         },
-      );
-    });
+      },
+    );
   }
 
   function handleRevoke() {
     if (!revokeTarget) return;
     setError(null);
     const target = revokeTarget;
-    startTransition(async () => {
-      await runAction(() => revokeSupportAccessAction(target.id), {
-        success: `Support access for ${target.email ?? "this account"} ended.`,
-        onError: (message) => {
-          setRevokeTarget(null);
-          setError(message);
-        },
-        onSuccess: () => {
-          setRevokeTarget(null);
-          router.refresh();
-        },
-      });
+    runWithToast(() => revokeSupportAccessAction(target.id), {
+      success: `Support access for ${target.email ?? "this account"} ended.`,
+      onError: (message) => {
+        setRevokeTarget(null);
+        setError(message);
+      },
+      onSuccess: () => {
+        setRevokeTarget(null);
+      },
     });
   }
 

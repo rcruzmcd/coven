@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { askToAcknowledgeAsIsAction } from "../actions";
 
 /**
@@ -23,18 +22,14 @@ export function AskAsIsButton({
   asked: boolean;
   disabledReason?: string;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleClick() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => askToAcknowledgeAsIsAction(requestId), {
-        success: "Sent. The requester has their own link for 30 days.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => askToAcknowledgeAsIsAction(requestId), {
+      success: "Sent. The requester has their own link for 30 days.",
+      onError: setError,
     });
   }
 

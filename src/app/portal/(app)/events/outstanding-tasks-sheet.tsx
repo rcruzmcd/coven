@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
-import { useActionToast } from "@/components/portal/action-toast";
 import { TaskTable } from "@/components/portal/task-table";
 import {
   EVENT_OPEN_WORK_KIND_LABELS,
@@ -116,13 +115,11 @@ function setDone(row: EventOpenWorkRow, done: boolean) {
  * the viewer may edit get here; the table renders a plain badge otherwise.
  */
 function CheckOff({ row }: { row: EventOpenWorkRow }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   function handleChange(checked: boolean) {
     run(() => setDone(row, checked), {
       success: checked ? `${row.title} — done.` : `${row.title} — reopened.`,
       error: "Could not update the task. Please try again.",
-      onSuccess: () => router.refresh(),
     });
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
@@ -53,7 +54,7 @@ export function ProfileAnswers({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AnswerDraft>({});
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   const current = new Set(questions.map((question) => question.id));
   const stored = answerRowsToAnswers(answers);
@@ -88,10 +89,13 @@ export function ProfileAnswers({
         success: "Profile answers saved.",
         onError: setError,
       });
-      if (outcome.ok) {
-        setEditing(false);
-        onSaved?.();
-      }
+      // The read view comes back with the refreshed answers, not the old
+      // props (#1951).
+      if (outcome.ok)
+        refreshThen(() => {
+          setEditing(false);
+          onSaved?.();
+        });
     });
   }
 

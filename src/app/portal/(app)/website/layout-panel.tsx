@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateLayoutSettingAction } from "./settings-actions";
 import type { SettingActionResult } from "@/lib/settings/write-app-setting";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -49,12 +49,11 @@ function LayoutRow({
   value: LayoutValue;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   // Same reasoning as PageVisibilityPanel: `useOptimistic` rather than plain
   // state, so the picker drops back to the server's own value when the
   // transition ends and can never keep showing a change the server refused.
   const [selected, setSelected] = useOptimistic(value);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: LayoutValue) {
     onError(null);
@@ -66,11 +65,10 @@ function LayoutRow({
         {
           success: `${slot.label} is now ${optionLabel(slot, next)}.`,
           onError,
-          onSuccess: () => {
-            // Keeps the transition open until the server tree is refetched, so
-            // the optimistic value hands off directly to the re-read one.
-            router.refresh();
-          },
+          // refreshThen keeps the transition open until the server tree is
+          // refetched, so the optimistic value hands off directly to the
+          // re-read one (#1951).
+          onSuccess: () => refreshThen(),
         },
       );
     });

@@ -2,6 +2,7 @@
 
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Printer } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -31,10 +32,9 @@ import {
  * until then; the page stops offering it after, since the database refuses.
  */
 export function PrefixForm({ current }: { current: string | null }) {
-  const router = useRouter();
   const [prefix, setPrefix] = useState(current ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +46,7 @@ export function PrefixForm({ current }: { current: string | null }) {
         return;
       }
       toast.success(`Prefix set to ${result.prefix}.`);
-      router.refresh();
+      refreshThen();
     });
   }
 
@@ -222,10 +222,9 @@ export function PrintRangeForm({ last }: { last: number }) {
  * random codes; the ones that exist keep working.
  */
 export function NumberedOnlyForm({ current }: { current: boolean }) {
-  const router = useRouter();
   const [on, setOn] = useState(current);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: boolean) {
     setError(null);
@@ -242,7 +241,7 @@ export function NumberedOnlyForm({ current }: { current: boolean }) {
           ? "Items are labelled with numbered codes only."
           : "Intake gives an item a code when nothing is scanned.",
       );
-      router.refresh();
+      refreshThen();
     });
   }
 

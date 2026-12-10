@@ -1,12 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { PackagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { useActionToast } from "@/components/portal/action-toast";
 import { formatDateTime } from "@/lib/format";
 import type { AvailableContentPack } from "@/lib/content-packs";
 import { adoptContentPackAction } from "./packs/actions";
@@ -26,8 +25,7 @@ export function PackCatalog({
   packs: readonly AvailableContentPack[];
   canAdopt: boolean;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   // Nothing on offer is the ordinary state, and an empty "Content packs"
   // heading explaining a feature nobody can use is worse than no heading.
@@ -86,7 +84,6 @@ export function PackCatalog({
                         } and ${result.articles} ${
                           result.articles === 1 ? "article" : "articles"
                         }. Read them, then publish each category.`,
-                      onSuccess: () => router.refresh(),
                     })
                   }
                 >

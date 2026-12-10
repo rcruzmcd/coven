@@ -6,9 +6,8 @@ import {
   useEffect,
   useImperativeHandle,
   useState,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateEventRegistrantEmailsAction } from "./actions";
 import type { EventRow } from "./event-badges";
 import { CONFIRMATION_NOTE_MAX_LENGTH } from "./event-form";
@@ -28,7 +27,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { runAction } from "@/components/portal/action-toast";
 import {
   DEFAULT_REMINDER_INTRO,
   REMINDER_DAYS_DEFAULT,
@@ -87,10 +85,9 @@ export function RegistrantEmailsTab({
   onDirtyChange?: (dirty: boolean) => void;
   ref?: Ref<RegistrantEmailsTabHandle>;
 }) {
-  const router = useRouter();
   const [form, setForm] = useState(() => formStateFor(event));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   useEffect(() => {
     onPendingChange?.(isPending);
@@ -121,18 +118,12 @@ export function RegistrantEmailsTab({
     formData.set("reminderDaysBefore", form.reminderDaysBefore);
     formData.set("reminderIntro", form.reminderIntro);
 
-    startTransition(async () => {
-      await runAction(
-        () => updateEventRegistrantEmailsAction(event.id, formData),
-        {
-          success: "Registrant emails saved.",
-          onError: setError,
-          onSuccess: () => {
-            router.refresh();
-            onSaved();
-          },
-        },
-      );
+    runWithToast(() => updateEventRegistrantEmailsAction(event.id, formData), {
+      success: "Registrant emails saved.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+      },
     });
   }
 

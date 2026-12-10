@@ -1,26 +1,21 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Button } from "@/components/ui/button";
 import { generateNextYearInstanceAction } from "../recurrence-actions";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 
 export function GenerateSeriesButton({ itemId }: { itemId: string }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [error, setError] = useState<string | null>(null);
 
   function handleGenerate() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => generateNextYearInstanceAction(itemId), {
-        success: "Next year's instance generated.",
-        onError: setError,
-        onSuccess: () => router.refresh(),
-      });
+    runWithToast(() => generateNextYearInstanceAction(itemId), {
+      success: "Next year's instance generated.",
+      onError: setError,
     });
   }
 

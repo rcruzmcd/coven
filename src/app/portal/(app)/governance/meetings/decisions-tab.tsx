@@ -4,6 +4,7 @@ import { MarkdownText } from "@/components/portal/markdown-text";
 import { MarkdownTextarea } from "@/components/portal/markdown-textarea";
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   createDecisionAction,
   deleteDecisionAction,
@@ -40,13 +41,12 @@ function AddDecisionForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const router = useRouter();
   const [topic, setTopic] = useState("");
   const [description, setDescription] = useState("");
   const [voteResult, setVoteResult] = useState("");
   const [decisionDate, setDecisionDate] = useState(defaultDate);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,15 +58,12 @@ function AddDecisionForm({
     formData.set("voteResult", voteResult);
     formData.set("decisionDate", decisionDate);
 
-    startTransition(async () => {
-      await runAction(() => onSubmit(formData), {
-        success: "Decision recorded.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onSaved();
-        },
-      });
+    runWithToast(() => onSubmit(formData), {
+      success: "Decision recorded.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+      },
     });
   }
 

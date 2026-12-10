@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updateEventAttendanceAction } from "./actions";
 import type { EventRow } from "./event-badges";
 import { ReadOnlyField } from "@/components/ui/read-only-field";
@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { StatTile } from "../home/stat-tile";
 import type { EventImpactDerived } from "@/lib/portal/impact-metrics";
 
@@ -47,11 +46,10 @@ function AttendanceForm({
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [count, setCount] = useState(event.attendance_count?.toString() ?? "");
   const [notes, setNotes] = useState(event.attendance_notes ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
@@ -61,15 +59,12 @@ function AttendanceForm({
     formData.set("attendanceCount", count);
     formData.set("attendanceNotes", notes);
 
-    startTransition(async () => {
-      await runAction(() => updateEventAttendanceAction(event.id, formData), {
-        success: "Attendance saved.",
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onSaved();
-        },
-      });
+    runWithToast(() => updateEventAttendanceAction(event.id, formData), {
+      success: "Attendance saved.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved();
+      },
     });
   }
 

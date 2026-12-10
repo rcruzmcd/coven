@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { type EventShift } from "../shifts-actions";
 import { type RoleType } from "../../volunteers/roles/actions";
 import { PersonPicker, type PickedPerson } from "../../people/person-picker";
@@ -20,7 +20,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatShiftRange, NONE_VALUE } from "./shifts";
 import { Spinner } from "@/components/ui/spinner";
 import { personDisplayName } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 
 export function AddVolunteerForm({
   people,
@@ -43,7 +42,6 @@ export function AddVolunteerForm({
   ) => Promise<{ error: string } | { success: true }>;
   onCancel: () => void;
 }) {
-  const router = useRouter();
   const [selectedPerson, setSelectedPerson] = useState<PickedPerson | null>(
     null,
   );
@@ -51,7 +49,7 @@ export function AddVolunteerForm({
   const [roleTypeId, setRoleTypeId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,15 +65,12 @@ export function AddVolunteerForm({
     formData.set("shiftId", shiftId ?? "");
 
     const person = selectedPerson;
-    startTransition(async () => {
-      await runAction(() => onSubmit(person.id, formData), {
-        success: `${personDisplayName(person)} signed up.`,
-        onError: setError,
-        onSuccess: () => {
-          router.refresh();
-          onCancel();
-        },
-      });
+    runWithToast(() => onSubmit(person.id, formData), {
+      success: `${personDisplayName(person)} signed up.`,
+      onError: setError,
+      onSuccess: () => {
+        onCancel();
+      },
     });
   }
 

@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  FormEvent,
-  useCallback,
-  useMemo,
-  useState,
-  useTransition,
-} from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -43,7 +37,6 @@ import {
 } from "./actions";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 import { InviteLinkDialog, PendingGrantStatusBadge } from "./pending-grant-ui";
 import { pendingGrantStatus } from "./users-shared";
@@ -55,14 +48,14 @@ export function PendingAccessSection({
   grants: PendingGrant[];
   availableRoles: PortalRoleOption[];
 }) {
-  const router = useRouter();
   // A grant carries the role's *name*; its wording is the tenant's (#910).
   const roleLabels = useMemo(
     () => roleLabelMap(availableRoles),
     [availableRoles],
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast, startTransition, refreshThen } =
+    useActionWithRefresh();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
@@ -76,17 +69,14 @@ export function PendingAccessSection({
     event.preventDefault();
     setError(null);
     const stagedEmail = email;
-    startTransition(async () => {
-      await runAction(() => createPendingGrantAction(email, role, name), {
-        success: `Access staged for ${stagedEmail}.`,
-        onError: setError,
-        onSuccess: () => {
-          setEmail("");
-          setName("");
-          setRole("");
-          router.refresh();
-        },
-      });
+    runWithToast(() => createPendingGrantAction(email, role, name), {
+      success: `Access staged for ${stagedEmail}.`,
+      onError: setError,
+      onSuccess: () => {
+        setEmail("");
+        setName("");
+        setRole("");
+      },
     });
   }
 
@@ -94,18 +84,15 @@ export function PendingAccessSection({
     if (!revokeTarget) return;
     setError(null);
     const target = revokeTarget;
-    startTransition(async () => {
-      await runAction(() => revokePendingGrantAction(target.id), {
-        success: `Pending access for ${target.email} revoked.`,
-        onError: (message) => {
-          setRevokeTarget(null);
-          setError(message);
-        },
-        onSuccess: () => {
-          setRevokeTarget(null);
-          router.refresh();
-        },
-      });
+    runWithToast(() => revokePendingGrantAction(target.id), {
+      success: `Pending access for ${target.email} revoked.`,
+      onError: (message) => {
+        setRevokeTarget(null);
+        setError(message);
+      },
+      onSuccess: () => {
+        setRevokeTarget(null);
+      },
     });
   }
 
@@ -124,10 +111,10 @@ export function PendingAccessSection({
           recipient: grant.name ?? grant.email,
           link: result.link,
         });
-        router.refresh();
+        refreshThen();
       });
     },
-    [router],
+    [refreshThen, startTransition],
   );
 
   const columns = useMemo<PortalDataTableColumn<PendingGrant>[]>(

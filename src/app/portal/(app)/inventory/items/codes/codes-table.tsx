@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Ban, Nfc, Printer } from "lucide-react";
 import { EmptyState } from "@/components/portal/empty-state";
-import { runAction } from "@/components/portal/action-toast";
 import { ViewerTime } from "@/components/viewer-time";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,10 +104,9 @@ export function CodesTable({
   /** Numbered codes only (#1543): no blank labels to point at. */
   numberedOnly?: boolean;
 }) {
-  const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   // Ids from another page or filter can linger in the set; only the rows on
   // screen count, intersected here rather than synced in an effect.
@@ -140,15 +138,12 @@ export function CodesTable({
   }
 
   function markWritten() {
-    startTransition(async () => {
-      await runAction(() => setNfcWrittenAction(target), {
-        success: (result) =>
-          `${formatCount(result.updated, "code")} marked as written to NFC.`,
-        onSuccess: () => {
-          clear();
-          router.refresh();
-        },
-      });
+    runWithToast(() => setNfcWrittenAction(target), {
+      success: (result) =>
+        `${formatCount(result.updated, "code")} marked as written to NFC.`,
+      onSuccess: () => {
+        clear();
+      },
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Hash, Unlink } from "lucide-react";
 import { TagScanner } from "@/components/portal/tag-scanner";
 import { TooltipIconButton } from "@/components/portal/tooltip-icon-button";
@@ -60,12 +60,11 @@ export function AssignNumberedCodeButton({
   tagCode?: string | null;
   numberedOnly?: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const [retireTagCode, setRetireTagCode] = useState(numberedOnly);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function reset(next: boolean) {
     setOpen(next);
@@ -97,8 +96,7 @@ export function AssignNumberedCodeButton({
       }
       toast.success(assignedMessage(result));
       if (result.retireError) toast.error(result.retireError);
-      reset(false);
-      router.refresh();
+      refreshThen(() => reset(false));
     });
   }
 
@@ -110,7 +108,12 @@ export function AssignNumberedCodeButton({
       >
         <Hash />
       </TooltipIconButton>
-      <Dialog open={open} onOpenChange={reset}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) reset(next);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -195,8 +198,7 @@ export function UnassignNumberedCodeButton({
   itemId: string;
   code: string;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function unassign() {
     startTransition(async () => {
@@ -206,7 +208,7 @@ export function UnassignNumberedCodeButton({
         return;
       }
       toast.success(`${code} is free. Take the tag off this item.`);
-      router.refresh();
+      refreshThen();
     });
   }
 

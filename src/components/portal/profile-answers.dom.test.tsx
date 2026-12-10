@@ -4,6 +4,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PersonQuestion } from "@/lib/person-questions";
 
+const actualNavigation = await import("next/navigation");
+mock.module("next/navigation", () => ({
+  ...actualNavigation,
+  useRouter: () => ({ refresh() {} }),
+}));
 mock.module("@/components/ui/toast", () => ({
   toast: { error: mock(() => ""), success: mock(() => ""), close: mock() },
   Toaster: () => null,

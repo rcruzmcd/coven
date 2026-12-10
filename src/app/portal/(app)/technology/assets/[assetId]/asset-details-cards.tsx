@@ -1,8 +1,8 @@
 "use client";
 
 import { CardEditButton } from "@/components/portal/card-edit-button";
-import { FormEvent, ReactNode, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, ReactNode, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 
 import { updateAssetAction } from "../../actions";
 import {
@@ -42,7 +42,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { personDisplayName } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 function formStateFor(asset: AssetDetail): AssetFormState {
@@ -70,11 +69,10 @@ function formStateFor(asset: AssetDetail): AssetFormState {
 // `subject` names the card in its own receipt, so the toast says which of
 // the cards on this page saved.
 function useAssetCardForm(asset: AssetDetail, subject: string) {
-  const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<AssetFormState>(() => formStateFor(asset));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function update<K extends keyof AssetFormState>(
     key: K,
@@ -99,18 +97,12 @@ function useAssetCardForm(asset: AssetDetail, subject: string) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () => updateAssetAction(asset.id, packAssetFormData(form)),
-        {
-          success: `${subject} saved.`,
-          onError: setError,
-          onSuccess: () => {
-            setMode("view");
-            router.refresh();
-          },
-        },
-      );
+    runWithToast(() => updateAssetAction(asset.id, packAssetFormData(form)), {
+      success: `${subject} saved.`,
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+      },
     });
   }
 

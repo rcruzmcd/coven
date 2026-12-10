@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Minus, Plus, Receipt, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -77,7 +77,6 @@ export function SalesRegister({
   /** The org's rate (percent) from app_settings, prefilled and editable per sale. */
   defaultTaxRate?: number;
 }) {
-  const router = useRouter();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [eventId, setEventId] = useState<string>(
     () =>
@@ -106,7 +105,7 @@ export function SalesRegister({
   const [editingPriceOf, setEditingPriceOf] = useState<string | null>(null);
   const [priceInput, setPriceInput] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   // A cart is unsaved work: no sale exists until Record. Only the page-leave
   // half of the guard applies here -- the register is a page, so there is no
@@ -180,7 +179,7 @@ export function SalesRegister({
       setNotes("");
       setEditingPriceOf(null);
       // Refetches the stock the tiles read, which this sale just moved.
-      router.refresh();
+      refreshThen();
     });
   }
 

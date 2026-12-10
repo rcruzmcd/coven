@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +17,6 @@ import { PortalBreadcrumbs } from "@/components/portal/breadcrumbs";
 import { ConfirmDeleteButton } from "@/components/portal/confirm-delete-button";
 import { GoogleDriveButton } from "@/components/portal/google-drive-button";
 import { StatusBadge } from "@/components/portal/status-badge";
-import { useActionToast } from "@/components/portal/action-toast";
 import {
   DiscardChangesDialog,
   useUnsavedChangesGuard,
@@ -106,7 +106,7 @@ export function IssueEditor({
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [details, setDetails] = useState<IssueDetails>(() => detailsOf(issue));
   const [pages, setPages] = useState<EditorPage[]>(() => [...initialPages]);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -185,7 +185,6 @@ export function IssueEditor({
       description: published
         ? "The public page shows the change now."
         : "It is still a draft. Publish it to put it on the site.",
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -195,7 +194,6 @@ export function IssueEditor({
         status === "published"
           ? `${details.title} published.`
           : `${details.title} is a draft again.`,
-      onSuccess: () => router.refresh(),
     });
   }
 

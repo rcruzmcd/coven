@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -22,7 +22,6 @@ import type { PersonListItem } from "../../people/actions";
 import { Spinner } from "@/components/ui/spinner";
 import { formatCalendarDate, personDisplayName } from "@/lib/format";
 import { EmptyState } from "@/components/portal/empty-state";
-import { useActionToast } from "@/components/portal/action-toast";
 import { TaskFilterBar } from "@/components/portal/task-table";
 import {
   matchesTaskOwnerAndDue,
@@ -58,15 +57,13 @@ function RequirementStatusSelect({
 }: {
   requirement: AnnualRequirement;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
 
   function handleChange(value: RequirementStatus | null) {
     if (!value) return;
     run(() => updateAnnualRequirementStatusAction(requirement.id, value), {
       success: `${requirement.name} — ${STATUS_LABELS[value]}.`,
       error: "Could not update the requirement. Please try again.",
-      onSuccess: () => router.refresh(),
     });
   }
 

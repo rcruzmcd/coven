@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,9 +40,8 @@ export function CaseProgressCard({
   today: string;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [acknowledgeDate, setAcknowledgeDate] = useState(today);
   const [decisionDate, setDecisionDate] = useState(today);
   const [outcome, setOutcome] = useState("");
@@ -59,7 +58,7 @@ export function CaseProgressCard({
         return;
       }
       toast.success(success);
-      router.refresh();
+      refreshThen();
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Trash2 } from "lucide-react";
 import {
   AlertDialog,
@@ -20,7 +20,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useActionToast } from "@/components/portal/action-toast";
 import { formatCalendarDate } from "@/lib/format";
 import {
   isExpired,
@@ -48,8 +47,7 @@ export function ScreeningList({
   today: string;
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const { isPending, run } = useActionToast();
+  const { isPending, runWithToast: run } = useActionWithRefresh();
   const [pendingRemoval, setPendingRemoval] =
     useState<PersonScreeningRow | null>(null);
 
@@ -59,7 +57,6 @@ export function ScreeningList({
     setPendingRemoval(null);
     run(() => removePersonScreeningAction(target.id, personId), {
       success: "Screening outcome removed.",
-      onSuccess: () => router.refresh(),
     });
   }
 

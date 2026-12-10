@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export function ClaimReview({
   /** Claim / Unclaim / Assign to… (#1671), beside the decision. */
   claimActions?: ReactNode;
 }) {
-  const router = useRouter();
+  const { refreshThen } = useActionWithRefresh();
   // Never preselected, not even a lone verified-email match. Approving hands
   // over a person's history, so it is always an act rather than a default --
   // and the name tier is exactly where a preselected radio would get clicked
@@ -65,12 +65,13 @@ export function ClaimReview({
       personId: approve ? picked : null,
       note,
     });
-    setBusy(null);
     if ("error" in result) {
+      setBusy(null);
       setError(result.error);
       return;
     }
-    router.refresh();
+    // The decision stays busy until the refreshed claim replaces it (#1951).
+    refreshThen(() => setBusy(null));
   }
 
   return (

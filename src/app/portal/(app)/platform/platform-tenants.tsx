@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +28,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useActionToast } from "@/components/portal/action-toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import {
   provisionTenantAction,
@@ -79,7 +79,7 @@ export function PlatformTenants({
   offeredPacks: readonly { key: string; name: string }[];
 }) {
   const router = useRouter();
-  const { run, isPending } = useActionToast();
+  const { runWithToast: run, isPending } = useActionWithRefresh();
   const [provisioning, setProvisioning] = useState(false);
   const [invite, setInvite] = useState<string | null>(null);
   const [editing, setEditing] = useState<PlatformTenant | null>(null);
@@ -125,7 +125,6 @@ export function PlatformTenants({
         onError: setFormError,
         onSuccess: (result) => {
           setInvite(result.link);
-          router.refresh();
         },
       },
     );
@@ -140,7 +139,6 @@ export function PlatformTenants({
       onError: setFormError,
       onSuccess: () => {
         setEditing(null);
-        router.refresh();
       },
     });
   }
@@ -213,7 +211,6 @@ export function PlatformTenants({
                                     STATUS_LABEL[status]?.toLowerCase() ??
                                     status
                                   }.`,
-                                  onSuccess: () => router.refresh(),
                                 },
                               )
                             : undefined

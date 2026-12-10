@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition, type ComponentProps } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type ComponentProps } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye } from "lucide-react";
 import { updateVolunteerApplicationStatusAction } from "./actions";
 import {
@@ -112,13 +112,12 @@ export function VolunteerApplicationDetailsSheet({
    */
   withTrigger?: boolean;
 }) {
-  const router = useRouter();
   const { open, onOpenChange } = useDeepLinkedSheet(
     APPLICATION_PARAM,
     defaultOpen,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleStatusChange(status: string | null) {
     if (!status) return;
@@ -133,7 +132,7 @@ export function VolunteerApplicationDetailsSheet({
         return;
       }
       toast.success("Application updated.");
-      router.refresh();
+      refreshThen();
     });
   }
 

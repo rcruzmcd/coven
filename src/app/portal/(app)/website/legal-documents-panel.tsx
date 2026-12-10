@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { PublicSiteLink } from "@/components/portal/public-site-link";
 import { CircleAlert, ExternalLink } from "lucide-react";
 import {
@@ -278,8 +278,7 @@ function StillAccurateControl({
   approvalRequired: boolean;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const [asking, setAsking] = useState(false);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
@@ -288,20 +287,17 @@ function StillAccurateControl({
 
   function confirm() {
     onError(null);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () =>
-          confirmLegalDocumentAccurateAction(
-            document.key,
-            approvalRequired ? approval : null,
-          ),
-        {
-          success: `Recorded that your ${legalDocumentNoun(document)} is still accurate.`,
-          onError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () =>
+        confirmLegalDocumentAccurateAction(
+          document.key,
+          approvalRequired ? approval : null,
+        ),
+      {
+        success: `Recorded that your ${legalDocumentNoun(document)} is still accurate.`,
+        onError,
+      },
+    );
   }
 
   const button = (
@@ -568,9 +564,8 @@ function ApprovalGateCard({
   gate: LegalApprovalGate;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   const [checked, setChecked] = useOptimistic(gate.required);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const enoughApprovers = gate.approvers >= MINIMUM_APPROVERS;
 
   function handleChange(next: boolean) {
@@ -585,7 +580,7 @@ function ApprovalGateCard({
             ? "Legal documents now need a second approver."
             : "Legal documents no longer need a second approver.",
           onError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
     });
@@ -698,13 +693,13 @@ function LegalDocumentRow({
   approvalRequired: boolean;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   // Same reasoning as PageVisibilityRow: `useOptimistic` rather than plain
   // state, so the switch drops back to the server's own value the moment the
   // transition ends and can never keep showing a change the server refused.
   const [checked, setChecked] = useOptimistic(status.inForce);
-  const [isPending, startTransition] = useTransition();
-  const [isConfirming, startConfirming] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
+  const { isPending: isConfirming, runWithToast: runConfirming } =
+    useActionWithRefresh();
   // Held in force only matters while it *is* in force: a document nothing has
   // adopted yet has nothing depending on it, and the module that would depend
   // on it cannot be turned on until it is.
@@ -727,16 +722,13 @@ function LegalDocumentRow({
   function handleConfirm() {
     onError(null);
 
-    startConfirming(async () => {
-      await runAction<SettingActionResult>(
-        () => acknowledgeLegalDocumentAction(document.key),
-        {
-          success: `Recorded that you have read the ${legalDocumentNoun(document)}.`,
-          onError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runConfirming<SettingActionResult>(
+      () => acknowledgeLegalDocumentAction(document.key),
+      {
+        success: `Recorded that you have read the ${legalDocumentNoun(document)}.`,
+        onError,
+      },
+    );
   }
 
   function handleChange(next: boolean) {
@@ -749,7 +741,7 @@ function LegalDocumentRow({
         {
           success: `${document.label} is ${next ? "now in force" : "no longer served"}.`,
           onError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
     });

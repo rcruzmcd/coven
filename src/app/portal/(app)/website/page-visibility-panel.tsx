@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { updatePageVisibilityAction } from "./settings-actions";
 import type { SettingActionResult } from "@/lib/settings/write-app-setting";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -85,7 +85,6 @@ function PageVisibilityRow({
   visible: boolean;
   onError: (message: string | null) => void;
 }) {
-  const router = useRouter();
   // Mirrors the switch immediately so the toggle doesn't feel stuck while the
   // Server Action round-trips. `useOptimistic` rather than plain state on
   // purpose: it drops back to the server's own value the moment the transition
@@ -94,7 +93,7 @@ function PageVisibilityRow({
   // a read that was failing server-side still looked like a successful save --
   // right up until a later navigation remounted the row and it "reverted".
   const [checked, setChecked] = useOptimistic(visible);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: boolean) {
     onError(null);
@@ -106,11 +105,10 @@ function PageVisibilityRow({
         {
           success: `${slot.label} is now ${next ? "visible" : "hidden"}.`,
           onError,
-          onSuccess: () => {
-            // Keeps the transition open until the server tree is refetched, so
-            // the optimistic value hands off directly to the re-read one.
-            router.refresh();
-          },
+          // refreshThen keeps the transition open until the server tree is
+          // refetched, so the optimistic value hands off directly to the
+          // re-read one (#1951).
+          onSuccess: () => refreshThen(),
         },
       );
     });

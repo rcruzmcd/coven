@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  FormEvent,
-  type ReactNode,
-  useOptimistic,
-  useState,
-  useTransition,
-} from "react";
+import { FormEvent, type ReactNode, useOptimistic, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   updateEmailNotificationsEnabledAction,
   updateOpsReportRecipientsAction,
@@ -77,13 +71,12 @@ export function NotificationsPanel({
   replyTo: string | null;
   fromAddress: string | null;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   // Same reasoning as PageVisibilityRow: useOptimistic drops back to the
   // server's value when the transition ends, so the switch can never keep
   // showing a change the server did not make.
   const [checked, setChecked] = useOptimistic(emailEnabled);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function handleChange(next: boolean) {
     setError(null);
@@ -97,7 +90,7 @@ export function NotificationsPanel({
             ? "Outbound email is on."
             : "Outbound email is off for this organization.",
           onError: setError,
-          onSuccess: () => router.refresh(),
+          onSuccess: () => refreshThen(),
         },
       );
     });
@@ -473,11 +466,10 @@ function SenderIdentityCard({
   replyTo: string | null;
   fromAddress: string | null;
 }) {
-  const router = useRouter();
   const [replyToValue, setReplyToValue] = useState(replyTo ?? "");
   const [fromValue, setFromValue] = useState(fromAddress ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const sender = fromValue.trim() || platformFrom || "";
 
@@ -486,16 +478,13 @@ function SenderIdentityCard({
     setError(null);
 
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateSenderIdentityAction(formData),
-        {
-          success: "Sender details updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () => updateSenderIdentityAction(formData),
+      {
+        success: "Sender details updated.",
+        onError: setError,
+      },
+    );
   }
 
   return (
@@ -597,26 +586,22 @@ function SenderIdentityCard({
  * inbox they do not own. Leaving the field empty switches the report off.
  */
 function OpsReportRecipientsCard({ recipients }: { recipients: string[] }) {
-  const router = useRouter();
   const [value, setValue] = useState(recipients.join("\n"));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
     const formData = new FormData(event.currentTarget);
-    startTransition(async () => {
-      await runAction<SettingActionResult>(
-        () => updateOpsReportRecipientsAction(formData),
-        {
-          success: "Daily ops report recipients updated.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<SettingActionResult>(
+      () => updateOpsReportRecipientsAction(formData),
+      {
+        success: "Daily ops report recipients updated.",
+        onError: setError,
+      },
+    );
   }
 
   return (

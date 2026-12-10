@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { answerColumnLabel } from "@/lib/registration-answer-columns";
 import {
   MAX_METRICS,
@@ -63,11 +62,10 @@ export function ProfileMetricsEditor({
   /** Saved questions, current and archived. */
   questions: PersonQuestion[];
 }) {
-  const router = useRouter();
   const [saved] = useState(() => metricDrafts(metrics));
   const [drafts, setDrafts] = useState(saved);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const dirty = !sameMetrics(drafts, saved);
   const hasChoice = questions.some(
     (question) =>
@@ -84,16 +82,13 @@ export function ProfileMetricsEditor({
     const problem = metricsDraftError(questions, drafts);
     setError(problem);
     if (problem) return;
-    startTransition(async () => {
-      await runAction<ProfileQuestionsActionResult>(
-        () => savePersonAnswerMetricsAction(metricsPayload(drafts)),
-        {
-          success: "Figures saved.",
-          onError: setError,
-          onSuccess: () => router.refresh(),
-        },
-      );
-    });
+    runWithToast<ProfileQuestionsActionResult>(
+      () => savePersonAnswerMetricsAction(metricsPayload(drafts)),
+      {
+        success: "Figures saved.",
+        onError: setError,
+      },
+    );
   }
 
   return (
