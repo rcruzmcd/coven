@@ -13,6 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,13 +41,44 @@ import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/portal/empty-state";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 import { InviteLinkDialog, PendingGrantStatusBadge } from "./pending-grant-ui";
-import { pendingGrantStatus } from "./users-shared";
+import {
+  pendingGrantStatus,
+  type TenantEventAccessEntry,
+} from "./users-shared";
+import type { EventAccessAreaOption } from "@/lib/auth/event-access";
+import { revokeEventAccessAction } from "../../events/access-actions";
+import { EventAccessAreaBadges } from "../../events/event-access-area-badges";
+
+/**
+ * A row of Pending access: a staged role, or an invite to one event (#1992).
+ * Both are claimed by the same claim_pending_role_grants() at sign-in, so an
+ * administrator reads them as one list.
+ */
+type PendingRow =
+  | { kind: "role"; id: string; created_at: string; grant: PendingGrant }
+  | {
+      kind: "event";
+      id: string;
+      created_at: string;
+      invite: TenantEventAccessEntry;
+    };
+
+function rowWho(row: PendingRow): string {
+  return row.kind === "role"
+    ? (row.grant.name ?? row.grant.email)
+    : (row.invite.email ?? "");
+}
 
 export function PendingAccessSection({
   grants,
+  eventInvites = [],
+  eventAccessAreas = [],
   availableRoles,
 }: {
   grants: PendingGrant[];
+  /** Invites to single events (#1992), from list_tenant_event_access(). */
+  eventInvites?: TenantEventAccessEntry[];
+  eventAccessAreas?: EventAccessAreaOption[];
   availableRoles: PortalRoleOption[];
 }) {
   // A grant carries the role's *name*; its wording is the tenant's (#910).
@@ -59,7 +92,26 @@ export function PendingAccessSection({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
-  const [revokeTarget, setRevokeTarget] = useState<PendingGrant | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<PendingRow | null>(null);
+  // Newest staged first, roles and event invites together.
+  const rows = useMemo<PendingRow[]>(
+    () =>
+      [
+        ...grants.map((grant): PendingRow => ({
+          kind: "role",
+          id: grant.id,
+          created_at: grant.created_at,
+          grant,
+        })),
+        ...eventInvites.map((invite): PendingRow => ({
+          kind: "event",
+          id: invite.id,
+          created_at: invite.created_at,
+          invite,
+        })),
+      ].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [grants, eventInvites],
+  );
   const [inviteResult, setInviteResult] = useState<{
     recipient: string;
     link: string;
@@ -87,16 +139,25 @@ export function PendingAccessSection({
     if (!revokeTarget) return;
     setError(null);
     const target = revokeTarget;
-    runWithToast(() => revokePendingGrantAction(target.id), {
-      success: `Pending access for ${target.email} revoked.`,
-      onError: (message) => {
-        setRevokeTarget(null);
-        setError(message);
+    runWithToast(
+      () =>
+        target.kind === "role"
+          ? revokePendingGrantAction(target.id)
+          : revokeEventAccessAction({ kind: "invite", id: target.id }),
+      {
+        success:
+          target.kind === "role"
+            ? `Pending access for ${target.grant.email} revoked.`
+            : `Invitation to ${target.invite.event_name} for ${target.invite.email} withdrawn.`,
+        onError: (message) => {
+          setRevokeTarget(null);
+          setError(message);
+        },
+        onSuccess: () => {
+          setRevokeTarget(null);
+        },
       },
-      onSuccess: () => {
-        setRevokeTarget(null);
-      },
-    });
+    );
   }
 
   // Stable, so the column list below only rebuilds when something it
@@ -120,53 +181,99 @@ export function PendingAccessSection({
     [refreshThen, startTransition],
   );
 
-  const columns = useMemo<PortalDataTableColumn<PendingGrant>[]>(
+  const columns = useMemo<PortalDataTableColumn<PendingRow>[]>(
     () => [
       {
         key: "email",
         label: "Email",
         // The cell falls back to the email when no name was staged, so the
         // sort follows the same rule rather than ordering on a blank name.
-        sortValue: (grant) => grant.name ?? grant.email,
+        sortValue: rowWho,
         cellClassName: "max-w-xs font-medium",
-        render: (grant) => (
-          <span className="block truncate" title={grant.name ?? grant.email}>
-            {grant.name ?? grant.email}
+        render: (row) => (
+          <span className="block truncate" title={rowWho(row)}>
+            {rowWho(row)}
           </span>
         ),
       },
       {
-        key: "role",
-        label: "Role",
-        sortValue: (grant) => formatRoleLabel(grant.roles.name, roleLabels),
-        render: (grant) => formatRoleLabel(grant.roles.name, roleLabels),
+        key: "kind",
+        label: "Kind",
+        sortValue: (row) =>
+          row.kind === "role" ? "Role" : `Event: ${row.invite.event_name}`,
+        cellClassName: "max-w-xs",
+        render: (row) =>
+          row.kind === "role" ? (
+            "Role"
+          ) : (
+            <span className="block truncate">
+              Event:{" "}
+              <Link
+                href={`/portal/events/${row.invite.event_id}?tab=access`}
+                className="hover:underline"
+              >
+                {row.invite.event_name}
+              </Link>
+            </span>
+          ),
+      },
+      {
+        key: "access",
+        label: "Access",
+        sortValue: (row) =>
+          row.kind === "role"
+            ? formatRoleLabel(row.grant.roles.name, roleLabels)
+            : row.invite.level,
+        render: (row) =>
+          row.kind === "role" ? (
+            formatRoleLabel(row.grant.roles.name, roleLabels)
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{row.invite.level === "manage" ? "Manage" : "View"}</span>
+              <EventAccessAreaBadges
+                grantAreas={row.invite.areas}
+                areas={eventAccessAreas}
+              />
+            </div>
+          ),
       },
       {
         key: "status",
         label: "Status",
         // On the word, not the raw column: "Expired" is a live reading of
         // `expires_at`, and the stored status would file those under Pending.
-        sortValue: (grant) => pendingGrantStatus(grant),
-        render: (grant) => <PendingGrantStatusBadge grant={grant} />,
+        // An event invite is deleted when claimed, so a listed one is pending.
+        sortValue: (row) =>
+          row.kind === "role" ? pendingGrantStatus(row.grant) : "Pending",
+        render: (row) =>
+          row.kind === "role" ? (
+            <PendingGrantStatusBadge grant={row.grant} />
+          ) : (
+            <Badge variant="secondary">Pending</Badge>
+          ),
       },
       {
         key: "actions",
         label: "Actions",
         srOnlyLabel: true,
         headClassName: "w-0",
-        render: (grant) =>
-          grant.status === "pending" && (
+        render: (row) =>
+          (row.kind === "event" || row.grant.status === "pending") && (
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={isPending}
-                focusableWhenDisabled
-                onClick={() => handleInvite(grant)}
-              >
-                {grant.invited_at ? "Resend link" : "Invite"}
-              </Button>
+              {/* An event invite's link went out with its email when it was
+                  given; a new one is the event's Access card's to send. */}
+              {row.kind === "role" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={isPending}
+                  focusableWhenDisabled
+                  onClick={() => handleInvite(row.grant)}
+                >
+                  {row.grant.invited_at ? "Resend link" : "Invite"}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -174,7 +281,7 @@ export function PendingAccessSection({
                 disabled={isPending}
                 focusableWhenDisabled
                 ref={keepFocusOnRemoval}
-                onClick={() => setRevokeTarget(grant)}
+                onClick={() => setRevokeTarget(row)}
               >
                 Revoke
               </Button>
@@ -182,7 +289,7 @@ export function PendingAccessSection({
           ),
       },
     ],
-    [isPending, handleInvite, roleLabels],
+    [isPending, handleInvite, roleLabels, eventAccessAreas],
   );
 
   return (
@@ -242,7 +349,7 @@ export function PendingAccessSection({
             </Button>
           </form>
 
-          {grants.length === 0 && (
+          {rows.length === 0 && (
             <EmptyState
               title="No pending access staged"
               description="Enter an email and role above and choose Stage access, then share the invite link it produces."
@@ -253,12 +360,12 @@ export function PendingAccessSection({
         {/* A content block of its own so the table runs to the card's edges,
             the way every other portal table does, while the form above keeps
             its padding. */}
-        {grants.length > 0 && (
+        {rows.length > 0 && (
           <CardContent className="px-0">
             <PortalDataTable
               columns={columns}
-              rows={grants}
-              getRowKey={(grant) => grant.id}
+              rows={rows}
+              getRowKey={(row) => `${row.kind}:${row.id}`}
               // No default sort: the query returns newest staged first, and
               // there is no created-at column to hang the arrow on, so the
               // list keeps that order until the reader picks another.
@@ -278,12 +385,18 @@ export function PendingAccessSection({
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke pending access?</AlertDialogTitle>
             <AlertDialogDescription>
-              {revokeTarget && (
+              {revokeTarget?.kind === "role" && (
                 <>
-                  {revokeTarget.name ?? revokeTarget.email} will no longer
-                  receive the{" "}
-                  {formatRoleLabel(revokeTarget.roles.name, roleLabels)} role
-                  when they sign in.
+                  {rowWho(revokeTarget)} will no longer receive the{" "}
+                  {formatRoleLabel(revokeTarget.grant.roles.name, roleLabels)}{" "}
+                  role when they sign in.
+                </>
+              )}
+              {revokeTarget?.kind === "event" && (
+                <>
+                  {rowWho(revokeTarget)} will no longer get access to{" "}
+                  {revokeTarget.invite.event_name} when they sign in, and their
+                  sign-in link no longer gives access to it.
                 </>
               )}
             </AlertDialogDescription>

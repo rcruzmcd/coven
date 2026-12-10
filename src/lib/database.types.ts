@@ -13110,6 +13110,23 @@ export type Database = {
           user_id: string;
         }[];
       };
+      list_tenant_event_access: {
+        Args: never;
+        Returns: {
+          areas: string[];
+          created_at: string;
+          email: string;
+          event_id: string;
+          event_name: string;
+          event_starts_at: string;
+          granted_by_name: string;
+          id: string;
+          kind: string;
+          level: string;
+          name: string;
+          user_id: string;
+        }[];
+      };
       log_my_volunteer_hours: {
         Args: {
           p_event_id?: string;
