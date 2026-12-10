@@ -10,7 +10,8 @@
  *
  * 1. whatever took the control's place in its table cell (Deactivate becomes
  *    Reactivate; one role chip's remove gives way to the next);
- * 2. if the row itself stayed, its `[data-row-menu-trigger]` or first control;
+ * 2. if the row itself stayed, its `[data-row-menu-trigger]` or first control
+ *    (not a data table's "Show more columns" toggle, which isn't the row's);
  * 3. the next row's equivalent control -- same column in a table, same place
  *    from the end in a list -- else the previous row's;
  * 4. the heading of the table or list (made focusable with `tabindex=-1`).
@@ -141,7 +142,9 @@ function place(context: Context) {
     (context.cell?.isConnected && nearest(focusables(context.cell), context)) ||
     (context.row?.isConnected &&
       (context.row.querySelector<HTMLElement>("[data-row-menu-trigger]") ??
-        focusables(context.row)[0])) ||
+        focusables(context.row).find(
+          (control) => !control.matches("[data-row-detail-toggle]"),
+        ))) ||
     [...context.later, ...context.earlier]
       .filter((row) => row.isConnected)
       .map((row) => equivalent(row, context))

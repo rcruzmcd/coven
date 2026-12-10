@@ -432,6 +432,10 @@ export function PortalDataTable<T, K extends string = string>({
                                 variant="ghost"
                                 size="icon-xs"
                                 aria-expanded={open}
+                                // Not a row's own control: keepFocusOnRemoval
+                                // skips it, and it is display:none above the
+                                // detail breakpoint.
+                                data-row-detail-toggle=""
                                 aria-label={
                                   open
                                     ? "Hide more columns"
