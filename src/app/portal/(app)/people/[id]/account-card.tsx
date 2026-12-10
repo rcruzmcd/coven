@@ -38,6 +38,11 @@ import {
   type RoleLabels,
 } from "@/lib/format";
 import type { PersonAccount, LinkableAccount } from "./person-account";
+import type {
+  PendingGrant,
+  PortalRoleOption,
+} from "../../administration/users/users-shared";
+import { PortalAccessActions } from "./portal-access";
 import { useFocusWhenClosed } from "@/hooks/use-focus-when-closed";
 
 /**
@@ -63,6 +68,10 @@ export function AccountCard({
   notificationEmailPending,
   canManagePerson,
   canUnlinkAccount,
+  personEmail = null,
+  canManageAccounts = false,
+  roles = [],
+  pendingGrants = [],
 }: {
   personId: string;
   /** Named in the unlink confirmation, per `ConfirmDeleteButton`'s rule. */
@@ -81,6 +90,14 @@ export function AccountCard({
   canManagePerson: boolean;
   /** constituent_claims:manage, which the unlink is written under (#1193). */
   canUnlinkAccount: boolean;
+  /** The record's own address, which a staged grant is claimed by (#1978). */
+  personEmail?: string | null;
+  /** administration:manage, which every grant action checks (#1978). */
+  canManageAccounts?: boolean;
+  /** The roles a grant may name, for the Give portal access dialog. */
+  roles?: PortalRoleOption[];
+  /** Unclaimed grants staged for `personEmail`. */
+  pendingGrants?: PendingGrant[];
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +134,20 @@ export function AccountCard({
   // account's link is what the portal identifies them by, and the RPC refuses
   // it outright -- so the button is absent rather than present and failing.
   const canUnlink = canUnlinkAccount && !!account && !hasPortalAccess;
+
+  // Absent, not disabled, without administration:manage: the grant actions
+  // would refuse, and a reader without it has no say over who gets access.
+  const portalAccess = canManageAccounts ? (
+    <PortalAccessActions
+      personName={personName}
+      personEmail={personEmail}
+      account={account}
+      hasPortalAccess={hasPortalAccess}
+      roles={roles}
+      roleLabels={roleLabels}
+      pendingGrants={pendingGrants}
+    />
+  ) : null;
 
   return (
     <Card>
@@ -183,6 +214,7 @@ export function AccountCard({
                 </Link>
               </p>
             )}
+            {portalAccess}
             {canUnlink && (
               <div>
                 <Button
@@ -214,6 +246,7 @@ export function AccountCard({
                   : "This person has no portal login. One is linked automatically the first time they sign in with a matching email."
               }
             />
+            {portalAccess}
             {linkable.map((candidate) => (
               <div
                 key={candidate.user_id}

@@ -258,6 +258,7 @@ export default async function PersonDetailPage({
                 person={personRow}
                 canManagePerson={canManage}
                 canUnlinkAccount={canUnlinkAccount}
+                canManageAccounts={canManageAccounts}
               />
             </Suspense>
           )}

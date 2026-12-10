@@ -39,6 +39,47 @@ export type PendingGrant = {
   roles: { name: string };
 };
 
+/**
+ * The word a grant's badge shows. "Expired" is a live reading of `expires_at`
+ * rather than a stored status, so it is computed here, once, for every surface
+ * that lists grants: Administration's Pending access table and the person
+ * record's Account card (#1978).
+ */
+export type PendingGrantStatus = "Pending" | "Expired" | "Claimed" | "Revoked";
+
+export function pendingGrantStatus(
+  grant: Pick<PendingGrant, "status" | "expires_at">,
+  now: Date = new Date(),
+): PendingGrantStatus {
+  if (grant.status === "claimed") return "Claimed";
+  if (grant.status === "revoked") return "Revoked";
+  return grant.expires_at && new Date(grant.expires_at) <= now
+    ? "Expired"
+    : "Pending";
+}
+
+/**
+ * The grants a person record shows (#1978): unclaimed and unrevoked, staged for
+ * the record's own address. Expired ones stay, badged, because the admin can
+ * still revoke them and the claim simply will not happen.
+ *
+ * Matched on the address alone, as `claim_pending_role_grants()` matches it.
+ * No `person_id` is needed to know which record a claim links to:
+ * `people_email_key` makes an address unique per tenant, so the claimed
+ * account can only ever link to the one record that holds it.
+ */
+export function pendingGrantsForEmail(
+  email: string | null,
+  grants: PendingGrant[],
+): PendingGrant[] {
+  const wanted = email?.trim().toLowerCase();
+  if (!wanted) return [];
+  return grants.filter(
+    (grant) =>
+      grant.status === "pending" && grant.email.trim().toLowerCase() === wanted,
+  );
+}
+
 /** A time-boxed support membership in this organization (#707 Phase 4). */
 export type SupportGrant = {
   id: string;

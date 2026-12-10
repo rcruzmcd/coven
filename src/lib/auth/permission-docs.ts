@@ -551,7 +551,7 @@ export const PERMISSION_DOCS: Record<string, PermissionDoc> = {
   administration: {
     view: "Almost nothing on its own. One database policy admits it; every page filed under Administration asks for Manage.",
     manage:
-      "Open Administration: users and their roles, the roles and the permissions matrix itself, the audit log, the email delivery log, data retention, and the organization export. Also the only grant that gives, changes or removes a guest's per-event access (an event's Access card) and chooses which event areas those grants may offer (Roles > Event access). Also gates Technology and some person-record administration.",
+      "Open Administration: users and their roles, the roles and the permissions matrix itself, the audit log, the email delivery log, data retention, and the organization export. Also the only grant that gives, changes or removes a guest's per-event access (an event's Access card) and chooses which event areas those grants may offer (Roles > Event access). Also gates Technology and some person-record administration, including giving somebody portal access from their record's Account card (staging a role and its invite link, or a role for a website account).",
     excludes: [
       {
         key: "system_settings",
