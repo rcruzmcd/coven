@@ -924,7 +924,14 @@ Both are the tenant admin's, not the operator's:
   one moved and what the text now describes wrongly, and an `attention`-level
   item appears in the portal's attention list for anyone holding
   `site_content:manage`. Nothing is blocked and nothing is re-inserted into the
-  document. There is no backfill: a document published before this existed
+  document. An administrator who reads the text and finds it still accurate
+  clicks **Still accurate** on the drifted row (#1965): `confirm_legal_surface()`
+  re-records the fingerprint against today's surface, keeps `published_at`, adds
+  `confirmed_at`/`confirmed_by`/`confirmed_by_name`, and writes no text and no
+  version. It takes `site_content:manage`, like a publish, and with
+  `legal_approval.required` on it requires and stores the same reference and
+  review notes a gated publish does. The next publish replaces the whole row,
+  confirmation included. There is no backfill: a document published before this existed
   reads as _unknown_ and asks to be re-published, rather than being reported as
   describing nothing. **The mirror-image question is whether anybody here ever
   read the platform's text** (#1321), which #1292 cannot answer for the reason

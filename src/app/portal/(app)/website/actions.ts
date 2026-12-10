@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkPermission } from "@/lib/auth/permissions";
 import { contentSlot, isValidSlotValue } from "@/lib/site-content";
-import { collectionSurface, surfaceKeys } from "@/lib/legal-surface";
+import {
+  collectionSurface,
+  hasDrifted,
+  surfaceKeys,
+} from "@/lib/legal-surface";
+import { legalDocument, legalDocumentNoun } from "@/lib/legal-documents";
+import { getLegalDocumentDrift } from "@/lib/legal-publication";
 import {
   APPROVAL_REFERENCE_MAX_LENGTH,
   completeApproval,
@@ -213,5 +219,96 @@ export async function publishSiteContentAction(
   }
 
   revalidatePath("/", "layout");
+  return { success: true };
+}
+
+/**
+ * What `confirm_legal_surface` refuses, for the races that can reach it: the
+ * document withdrawn, reverted to the platform's text, or the approval gate
+ * switched on between the page rendering and the click.
+ */
+const CONFIRM_ERROR_MESSAGES: Record<string, string> = {
+  APPROVAL_REQUIRED:
+    "This organization requires an approval on legal documents. Say what approved this confirmation and add review notes.",
+  NOT_OWN_TEXT:
+    "Your site no longer serves your own text for this document, so there is nothing of yours to confirm.",
+  NOT_IN_FORCE:
+    "This document is not in force, so there is nothing to confirm.",
+};
+
+/**
+ * Records that a tenant's own published legal document still describes what
+ * the site collects, without republishing it (#1965).
+ *
+ * Re-stamps the drift fingerprint (`legal_surface.<document>`) against the
+ * current collection surface, which clears **Needs review** on the panel and
+ * the portal shell's attention item -- both read `getLegalDocumentDrift()`.
+ * No text changes and no version is written. Gated on `site_content:manage`,
+ * the publish permission, because it is the same claim a publish makes; the
+ * surface is computed here, where the selected tenant is knowable, exactly as
+ * `publishSiteContentAction` computes it.
+ *
+ * Offered only on a drifted row, and refused anywhere else: confirming a
+ * document nobody flagged would record a review nobody was asked for.
+ */
+export async function confirmLegalDocumentAccurateAction(
+  key: string,
+  approval?: LegalPublishApproval | null,
+): Promise<SiteContentActionResult> {
+  const document = legalDocument(key);
+  if (!document) return { error: "That is not a legal document." };
+
+  const stated = completeApproval(approval);
+  if (stated && stated.reference.length > APPROVAL_REFERENCE_MAX_LENGTH) {
+    return {
+      error: `Say what approved this in ${APPROVAL_REFERENCE_MAX_LENGTH} characters or fewer; the detail belongs in the review notes.`,
+    };
+  }
+  if (stated && stated.notes.length > REVIEW_NOTES_MAX_LENGTH) {
+    return {
+      error: `Review notes have to be ${REVIEW_NOTES_MAX_LENGTH} characters or fewer.`,
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const permissionError = await checkPermission(
+    supabase,
+    "site_content",
+    "manage",
+  );
+  if (permissionError) return permissionError;
+
+  const drift = (await getLegalDocumentDrift(supabase))[document.key];
+  if (!hasDrifted(drift)) {
+    return {
+      error: `Your ${legalDocumentNoun(document)} is not flagged for review, so there is nothing to confirm.`,
+    };
+  }
+
+  const surfaces = surfaceKeys(
+    collectionSurface(
+      ...(await Promise.all([
+        getTenantPageVisibility(supabase),
+        getTenantModules(supabase),
+        getTenantAsksProfileQuestions(supabase),
+      ])),
+    ),
+  );
+
+  const { error } = await supabase.rpc("confirm_legal_surface", {
+    p_document: document.key,
+    p_surfaces: surfaces,
+    p_approval: stated,
+  });
+  if (error) {
+    return {
+      error:
+        CONFIRM_ERROR_MESSAGES[error.message] ??
+        "Could not record the confirmation. Please try again.",
+    };
+  }
+
+  // The panel and the portal shell's attention item both read the fingerprint.
+  revalidatePath("/portal", "layout");
   return { success: true };
 }
