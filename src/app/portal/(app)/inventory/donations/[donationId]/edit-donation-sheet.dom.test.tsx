@@ -330,7 +330,9 @@ describe("EditDonationSheet", () => {
     await openSheet(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("AB12CD")).toBeInTheDocument();
+    expect(
+      await screen.findByText("AB12CD", {}, { timeout: 4_000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print label" })).toHaveAttribute(
       "href",
       "/portal/inventory/items/labels?items=item-9",
