@@ -85,7 +85,13 @@ describe("event date defaults", () => {
   test("a first winner opens on the event's date, in the reader's zone", () => {
     render(
       inEvent(
-        <WinnerForm prize={prize} onSaved={() => {}} onCancel={() => {}} />,
+        <WinnerForm
+          prize={prize}
+          people={[]}
+          onPersonCreated={() => {}}
+          onSaved={() => {}}
+          onCancel={() => {}}
+        />,
       ),
     );
 
@@ -96,6 +102,8 @@ describe("event date defaults", () => {
     render(
       inEvent(
         <WinnerForm
+          people={[]}
+          onPersonCreated={() => {}}
           prize={{
             ...prize,
             giveaway_winners: {
@@ -103,6 +111,7 @@ describe("event date defaults", () => {
               giveaway_prize_id: prize.id,
               winner_name: "Jane Doe",
               winner_contact: null,
+              winner_person_id: null,
               distribution_status: "pending",
               distributed_at: null,
               notes: null,

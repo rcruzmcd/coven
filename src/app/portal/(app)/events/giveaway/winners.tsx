@@ -29,17 +29,45 @@ import {
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 import { formatCalendarDate } from "@/lib/format";
 import { useEventDateDefaults } from "../event-date-defaults";
+import { PersonPicker, type PickedPerson } from "../../people/person-picker";
+import { type PersonListItem } from "../../people/actions";
+
+/**
+ * The winner's People record as the picker shows it: the full row when it is
+ * in the list, otherwise what the winner row itself recorded about them.
+ */
+function initialWinnerPerson(
+  winner: GiveawayWinner | null,
+  people: PersonListItem[],
+): PickedPerson | null {
+  if (!winner?.winner_person_id) return null;
+  return (
+    people.find((person) => person.id === winner.winner_person_id) ?? {
+      id: winner.winner_person_id,
+      name: winner.winner_name,
+      email: null,
+      phone: null,
+    }
+  );
+}
 
 export function WinnerForm({
   prize,
+  people,
+  onPersonCreated,
   onSaved,
   onCancel,
 }: {
   prize: GiveawayPrize;
+  people: PersonListItem[];
+  onPersonCreated: (person: PickedPerson) => void;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const winner = prize.giveaway_winners;
+  const [winnerPerson, setWinnerPerson] = useState<PickedPerson | null>(() =>
+    initialWinnerPerson(winner, people),
+  );
   const [winnerName, setWinnerName] = useState(winner?.winner_name ?? "");
   const [winnerContact, setWinnerContact] = useState(
     winner?.winner_contact ?? "",
@@ -58,6 +86,15 @@ export function WinnerForm({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Picking someone fills the name and contact the prize list shows; both stay
+  // editable, and clearing the pick keeps them as a free-text winner.
+  function selectWinnerPerson(person: PickedPerson | null) {
+    setWinnerPerson(person);
+    if (!person) return;
+    setWinnerName(person.preferred_name || person.name || "");
+    setWinnerContact(person.email || person.phone || "");
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -65,6 +102,7 @@ export function WinnerForm({
     const formData = new FormData();
     formData.set("winnerName", winnerName);
     formData.set("winnerContact", winnerContact);
+    formData.set("winnerPersonId", winnerPerson?.id ?? "");
     formData.set("distributionStatus", status);
     formData.set("distributedAt", distributedAt);
 
@@ -82,6 +120,22 @@ export function WinnerForm({
     <form onSubmit={handleSubmit} className="mt-3 rounded-md bg-muted/40 p-3">
       <FieldGroup>
         <RequiredFieldsNote />
+        <Field>
+          <FieldLabel htmlFor={`winner-person-${prize.id}`}>
+            Winner in People
+          </FieldLabel>
+          <PersonPicker
+            id={`winner-person-${prize.id}`}
+            people={people}
+            selected={winnerPerson}
+            onSelect={selectWinnerPerson}
+            onPersonCreated={(person) => {
+              onPersonCreated(person);
+              selectWinnerPerson(person);
+            }}
+            newPersonRole="is_attendee"
+          />
+        </Field>
         <Field orientation="responsive">
           <Field>
             <FieldLabel htmlFor={`winner-name-${prize.id}`} required>
@@ -262,6 +316,8 @@ const STATUS_BADGE_VARIANTS: Record<
 
 export function PrizeWinnerSection({
   prize,
+  people,
+  onPersonCreated,
   editing,
   canEdit,
   onEdit,
@@ -269,6 +325,8 @@ export function PrizeWinnerSection({
   onCancel,
 }: {
   prize: GiveawayPrize;
+  people: PersonListItem[];
+  onPersonCreated: (person: PickedPerson) => void;
   editing: boolean;
   canEdit: boolean;
   onEdit: () => void;
@@ -278,7 +336,15 @@ export function PrizeWinnerSection({
   const winner = prize.giveaway_winners;
 
   if (editing) {
-    return <WinnerForm prize={prize} onSaved={onSaved} onCancel={onCancel} />;
+    return (
+      <WinnerForm
+        prize={prize}
+        people={people}
+        onPersonCreated={onPersonCreated}
+        onSaved={onSaved}
+        onCancel={onCancel}
+      />
+    );
   }
 
   if (!winner) {

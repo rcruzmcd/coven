@@ -58,6 +58,8 @@ export function parseGiveawayPrizeForm(
 export type GiveawayWinnerFormData = {
   winnerName: string;
   winnerContact: string | null;
+  /** The People record the winner is, when they have one. */
+  winnerPersonId: string | null;
   distributionStatus: string;
   distributedAt: string | null;
   notes: string | null;
@@ -68,6 +70,7 @@ export function parseGiveawayWinnerForm(
 ): ParseResult<GiveawayWinnerFormData> {
   const winnerName = String(formData.get("winnerName") ?? "").trim();
   const winnerContact = String(formData.get("winnerContact") ?? "").trim();
+  const winnerPersonId = String(formData.get("winnerPersonId") ?? "").trim();
   const distributionStatus = String(
     formData.get("distributionStatus") ?? "pending",
   );
@@ -80,6 +83,7 @@ export function parseGiveawayWinnerForm(
     data: {
       winnerName,
       winnerContact: winnerContact || null,
+      winnerPersonId: winnerPersonId || null,
       distributionStatus,
       // "YYYY-MM-DD" straight through to a `date` column (#1053).
       distributedAt: distributedAtRaw || null,
