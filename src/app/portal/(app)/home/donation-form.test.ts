@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { parseDonationInput, type CreateDonationInput } from "./donation-form";
+import {
+  parseDonationInput,
+  validateDonationItems,
+  type CreateDonationInput,
+} from "./donation-form";
 
 const validItem = {
   description: "Jacket",
@@ -92,7 +96,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, description: "" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: description is required.",
       field: "items.0.description",
     });
@@ -104,7 +108,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, categoryKey: "" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: category is required.",
       field: "items.0.categoryKey",
     });
@@ -116,7 +120,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, categoryKey: "other" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: describe the item when the category is Other.",
       field: "items.0.categoryDetail",
     });
@@ -141,7 +145,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, condition: "mint" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: select a valid condition.",
       field: "items.0.condition",
     });
@@ -153,7 +157,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, faceValue: -5 }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: face value must be a positive number.",
       field: "items.0.faceValue",
     });
@@ -165,7 +169,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, intendedUse: "sale" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: select a valid intended use.",
       field: "items.0.intendedUse",
     });
@@ -184,7 +188,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [validItem, { ...validItem, description: "" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 2: description is required.",
       field: "items.1.description",
     });
@@ -266,7 +270,7 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [validItem, { ...validItem, photoUrl: "javascript:alert(1)" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 2: the photo link must start with http:// or https://.",
       field: "items.1.photoUrl",
     });
@@ -292,7 +296,7 @@ describe("parseDonationInput", () => {
           { ...validItem, assetTag: "k7m2qx" },
         ],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 2: label K7M2QX is already on another item.",
       field: "items.1.assetTag",
     });
@@ -304,9 +308,70 @@ describe("parseDonationInput", () => {
         ...validInput,
         items: [{ ...validItem, barcode: "12AB" }],
       }),
-    ).toEqual({
+    ).toMatchObject({
       error: "Item 1: a barcode is 8 to 14 digits.",
       field: "items.0.barcode",
+    });
+  });
+});
+
+// #1975: every problem on one save, not one per save.
+describe("validateDonationItems", () => {
+  test("reports every problem across every item, in item order", () => {
+    expect(
+      validateDonationItems([
+        { description: "", categoryKey: "", condition: "" },
+        validItem,
+        { ...validItem, categoryKey: "other", faceValue: -1 },
+      ]),
+    ).toEqual([
+      {
+        field: "items.0.description",
+        error: "Item 1: description is required.",
+      },
+      { field: "items.0.categoryKey", error: "Item 1: category is required." },
+      {
+        field: "items.0.condition",
+        error: "Item 1: condition is required.",
+      },
+      {
+        field: "items.2.categoryDetail",
+        error: "Item 3: describe the item when the category is Other.",
+      },
+      {
+        field: "items.2.faceValue",
+        error: "Item 3: face value must be a positive number.",
+      },
+    ]);
+  });
+
+  test("is empty for valid items", () => {
+    expect(validateDonationItems([validItem, validItem])).toEqual([]);
+  });
+});
+
+describe("parseDonationInput with several invalid items", () => {
+  test("returns all of them, the first as error/field", () => {
+    const result = parseDonationInput({
+      ...validInput,
+      items: [
+        { ...validItem, condition: "" },
+        { ...validItem, description: " " },
+      ],
+    });
+    expect(result).toEqual({
+      error: "Item 1: condition is required.",
+      field: "items.0.condition",
+      errors: [
+        {
+          field: "items.0.condition",
+          error: "Item 1: condition is required.",
+        },
+        {
+          field: "items.1.description",
+          error: "Item 2: description is required.",
+        },
+      ],
     });
   });
 });

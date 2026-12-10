@@ -65,6 +65,10 @@ test.describe("portal inventory donations", () => {
     // path, which nothing below the browser exercises end to end.
     // `exact` because getByLabel matches on substring: the field's "use a link
     // instead" box is labelled "Photo link", so a loose "Photo" is ambiguous.
+    // It sits in the row's details panel (#1975).
+    await addSheet
+      .getByRole("button", { name: "More details for item 1" })
+      .click();
     await addSheet.getByLabel("Photo", { exact: true }).setInputFiles({
       name: "gear.png",
       mimeType: "image/png",
