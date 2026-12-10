@@ -5,9 +5,11 @@ import type {
   EventMonetaryDonations,
 } from "../finance/donations/actions";
 
+const NO_GOAL = { goal: null, endsOn: null };
+
 const listEventMonetaryDonationsActionMock = mock<
   (eventId: string) => Promise<{ data: EventMonetaryDonations }>
->(async () => ({ data: { rows: [], canOpenLedger: false } }));
+>(async () => ({ data: { rows: [], canOpenLedger: false, giving: NO_GOAL } }));
 
 mock.module("../finance/donations/actions", () => ({
   listEventMonetaryDonationsAction: listEventMonetaryDonationsActionMock,
@@ -61,6 +63,7 @@ describe("CashDonationsTab", () => {
         }),
       ],
       canOpenLedger: true,
+      giving: NO_GOAL,
     });
     render(<CashDonationsTab eventId="event-1" mode="view" />);
 
@@ -84,7 +87,7 @@ describe("CashDonationsTab", () => {
   });
 
   test("offers no Finance link to a reader who cannot open the ledger", async () => {
-    respondWith({ rows: [gift()], canOpenLedger: false });
+    respondWith({ rows: [gift()], canOpenLedger: false, giving: NO_GOAL });
     render(<CashDonationsTab eventId="event-1" mode="view" />);
 
     expect(await screen.findByText("Jamie Rivera")).toBeInTheDocument();
@@ -95,6 +98,7 @@ describe("CashDonationsTab", () => {
     respondWith({
       rows: Array.from({ length: 7 }, () => gift()),
       canOpenLedger: true,
+      giving: NO_GOAL,
     });
     render(<CashDonationsTab eventId="event-1" mode="view" previewRows={5} />);
 
@@ -109,11 +113,57 @@ describe("CashDonationsTab", () => {
   });
 
   test("says so when nothing is linked to the event", async () => {
-    respondWith({ rows: [], canOpenLedger: true });
+    respondWith({ rows: [], canOpenLedger: true, giving: NO_GOAL });
     render(<CashDonationsTab eventId="event-1" mode="view" />);
 
     expect(
       await screen.findByText("No cash donations linked to this event yet"),
     ).toBeInTheDocument();
+  });
+
+  test("a goal shows raised vs. goal, sponsorship cash excluded (#1955)", async () => {
+    respondWith({
+      rows: [
+        gift({ amount: "1250.00" }),
+        gift({ amount: "500.00", event_sponsors: [{ id: "sponsor-1" }] }),
+      ],
+      canOpenLedger: true,
+      giving: { goal: 5000, endsOn: "2026-12-20" },
+    });
+    render(<CashDonationsTab eventId="event-1" mode="view" />);
+
+    const summary = within(
+      await screen.findByLabelText("Cash donations summary"),
+    );
+    expect(
+      summary.getByText("$1,250.00 of $5,000.00 (25%)"),
+    ).toBeInTheDocument();
+    expect(summary.getByText("Ends December 20, 2026")).toBeInTheDocument();
+  });
+
+  test("a goal with no gifts yet shows $0 of it rather than hiding (#1955)", async () => {
+    respondWith({
+      rows: [],
+      canOpenLedger: true,
+      giving: { goal: 5000, endsOn: null },
+    });
+    render(<CashDonationsTab eventId="event-1" mode="view" />);
+
+    const summary = within(
+      await screen.findByLabelText("Cash donations summary"),
+    );
+    expect(summary.getByText("$0.00 of $5,000.00 (0%)")).toBeInTheDocument();
+    expect(summary.queryByText(/^Ends /)).toBeNull();
+    expect(
+      screen.getByText("No cash donations linked to this event yet"),
+    ).toBeInTheDocument();
+  });
+
+  test("with no goal the card is unchanged (#1955)", async () => {
+    respondWith({ rows: [gift()], canOpenLedger: false, giving: NO_GOAL });
+    render(<CashDonationsTab eventId="event-1" mode="view" />);
+
+    await screen.findByText("Jamie Rivera");
+    expect(screen.queryByText("Toward goal")).toBeNull();
   });
 });

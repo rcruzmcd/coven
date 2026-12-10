@@ -12183,7 +12183,7 @@ export type Database = {
         Returns: string[];
       };
       bulk_import_monetary_donations: {
-        Args: { p_processor_label?: string; p_rows: Json };
+        Args: { p_event_id?: string; p_processor_label?: string; p_rows: Json };
         Returns: Json;
       };
       can_preview_event: { Args: { p_event_id: string }; Returns: boolean };
@@ -13722,6 +13722,10 @@ export type Database = {
       public_event_gallery_has_media: {
         Args: { p_tenant_id: string };
         Returns: boolean;
+      };
+      public_event_giving_url: {
+        Args: { p_event_id: string };
+        Returns: string;
       };
       public_event_media: {
         Args: { p_event_id: string; p_tenant_id: string };

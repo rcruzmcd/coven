@@ -108,10 +108,18 @@ export function CashDonationsTab({
       {donations === undefined ? (
         <TabLoadingSkeleton />
       ) : rows.length === 0 ? (
-        <EmptyState
-          title="No cash donations linked to this event yet"
-          description="A cash gift recorded here, or in Finance › Donations with this event chosen, appears here."
-        />
+        <>
+          {/* A goal shows at $0 rather than hiding until the first gift. */}
+          <CashDonationsSummary
+            gifts={[]}
+            goal={donations.giving.goal}
+            endsOn={donations.giving.endsOn}
+          />
+          <EmptyState
+            title="No cash donations linked to this event yet"
+            description="A cash gift recorded here, or in Finance › Donations with this event chosen, appears here."
+          />
+        </>
       ) : (
         <>
           <CashDonationsSummary
@@ -119,6 +127,8 @@ export function CashDonationsTab({
               amount: row.amount,
               sponsor_id: row.event_sponsors[0]?.id ?? null,
             }))}
+            goal={donations.giving.goal}
+            endsOn={donations.giving.endsOn}
           />
           <PortalDataTable
             columns={hasOverflow ? PREVIEW_COLUMNS : COLUMNS}

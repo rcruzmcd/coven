@@ -156,3 +156,58 @@ describe("set_event_giving", () => {
     });
   });
 });
+
+/**
+ * #1953. What `/events/e/[id]/give` may redirect to: a share-only link is
+ * served to anyone holding the id, and nothing is served for an unset link,
+ * an event that isn't public, or a giving window that has closed.
+ */
+describe("public_event_giving_url", () => {
+  async function giveUrl(eventId: string) {
+    const { data, error } = await anonClient().rpc("public_event_giving_url", {
+      p_event_id: eventId,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  test("null for an event with no giving link", async () => {
+    const finance = await signInAs(SEEDED_USERS.finance);
+    expect((await setGiving(finance, { p_url: "" })).error).toBeNull();
+    expect(await giveUrl(event.id)).toBeNull();
+  });
+
+  test("serves a share-only link, which public_events withholds", async () => {
+    const finance = await signInAs(SEEDED_USERS.finance);
+    expect(
+      (await setGiving(finance, { p_ends_on: isoDay(3) })).error,
+    ).toBeNull();
+    expect((await publicGiving()).giving_url).toBeNull();
+    expect(await giveUrl(event.id)).toBe(URL);
+  });
+
+  test("null once the end date has passed", async () => {
+    const finance = await signInAs(SEEDED_USERS.finance);
+    expect(
+      (await setGiving(finance, { p_ends_on: isoDay(-2) })).error,
+    ).toBeNull();
+    expect(await giveUrl(event.id)).toBeNull();
+  });
+
+  test("null for an event that isn't public", async () => {
+    const hidden = await createPublishedEvent({ visibility: "private" });
+    try {
+      const finance = await signInAs(SEEDED_USERS.finance);
+      const { error } = await finance.rpc("set_event_giving", {
+        p_event_id: hidden.id,
+        p_url: URL,
+        p_provider_label: "Example Giving",
+        p_visibility: "public",
+      });
+      expect(error).toBeNull();
+      expect(await giveUrl(hidden.id)).toBeNull();
+    } finally {
+      await hidden.cleanup();
+    }
+  });
+});

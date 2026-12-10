@@ -8,6 +8,7 @@ import {
   formatEventGivingEndsOn,
   formatEventGivingGoal,
 } from "@/lib/event-giving";
+import { publicEventGivePath } from "@/app/(public)/events/event-path";
 import type { EventRow } from "./event-badges";
 
 /**
@@ -70,6 +71,16 @@ export function EventGivingTab({ event }: { event: EventRow }) {
         </dd>
         <dt className="app-muted">Shown</dt>
         <dd>{visibility.label}</dd>
+        <dt className="app-muted">Stable address</dt>
+        <dd>
+          <span className="font-mono text-xs break-all">
+            {publicEventGivePath(event.id)}
+          </span>{" "}
+          <span className="app-muted">
+            on your public site. Print this rather than the link above: it keeps
+            working if the link changes.
+          </span>
+        </dd>
       </dl>
     </div>
   );

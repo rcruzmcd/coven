@@ -34,7 +34,6 @@ export function publicEventPath(id: string): string {
   return `/events/e/${id}`;
 }
 
-/** The event's public photos and videos, as one shareable page (#1654). */
 /**
  * The event's staff preview (#1764): its own page with `?preview`, which a
  * manager sees whatever the event's visibility and registers on as a test.
@@ -43,6 +42,7 @@ export function publicEventPreviewPath(id: string): string {
   return `${publicEventPath(id)}?preview`;
 }
 
+/** The event's public photos and videos, as one shareable page (#1654). */
 export function publicEventPhotosPath(id: string): string {
   return `${publicEventPath(id)}/photos`;
 }
@@ -55,4 +55,13 @@ export function publicEventPhotosPath(id: string): string {
  */
 export function publicEventAnswersPath(id: string, token: string): string {
   return `${publicEventPath(id)}/answers?t=${encodeURIComponent(token)}`;
+}
+
+/**
+ * The event's stable giving address (#1953): a 302 to its giving link, for a
+ * flyer or a QR code that must survive the link changing. Served for a
+ * share-only link too; see `e/[id]/give/route.ts`.
+ */
+export function publicEventGivePath(id: string): string {
+  return `${publicEventPath(id)}/give`;
 }
