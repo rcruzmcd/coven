@@ -56,12 +56,29 @@ where res.key = 'nonprofit_status';
 -- 3. The policies
 -- ---------------------------------------------------------------------------
 
-alter policy "nonprofit_status_milestones select" on public.nonprofit_status_milestones
-  using (public.has_permission('nonprofit_status', 'view'));
-alter policy "nonprofit_status_milestones insert" on public.nonprofit_status_milestones
-  with check (public.has_permission('nonprofit_status', 'manage'));
-alter policy "nonprofit_status_milestones update" on public.nonprofit_status_milestones
-  using (public.has_permission('nonprofit_status', 'manage'))
-  with check (public.has_permission('nonprofit_status', 'manage'));
-alter policy "nonprofit_status_milestones delete" on public.nonprofit_status_milestones
-  using (public.has_permission('nonprofit_status', 'manage'));
+-- Recreated rather than altered: alter policy replaces the whole expression,
+-- and each one also carries the tenant predicate (20260906010000) that the
+-- isolation catalog test requires of every policy on a tenant table.
+drop policy "nonprofit_status_milestones select" on public.nonprofit_status_milestones;
+drop policy "nonprofit_status_milestones insert" on public.nonprofit_status_milestones;
+drop policy "nonprofit_status_milestones update" on public.nonprofit_status_milestones;
+drop policy "nonprofit_status_milestones delete" on public.nonprofit_status_milestones;
+
+create policy "nonprofit_status_milestones select" on public.nonprofit_status_milestones
+  for select to authenticated
+  using (tenant_id = (select public.current_tenant_id())
+         and public.has_permission('nonprofit_status', 'view'));
+create policy "nonprofit_status_milestones insert" on public.nonprofit_status_milestones
+  for insert to authenticated
+  with check (tenant_id = (select public.current_tenant_id())
+              and public.has_permission('nonprofit_status', 'manage'));
+create policy "nonprofit_status_milestones update" on public.nonprofit_status_milestones
+  for update to authenticated
+  using (tenant_id = (select public.current_tenant_id())
+         and public.has_permission('nonprofit_status', 'manage'))
+  with check (tenant_id = (select public.current_tenant_id())
+              and public.has_permission('nonprofit_status', 'manage'));
+create policy "nonprofit_status_milestones delete" on public.nonprofit_status_milestones
+  for delete to authenticated
+  using (tenant_id = (select public.current_tenant_id())
+         and public.has_permission('nonprofit_status', 'manage'));
