@@ -2,8 +2,6 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
-import Link from "next/link";
-import { Printer } from "lucide-react";
 import {
   createDonationAction,
   getIntakeNumberedOnlyAction,
@@ -12,7 +10,7 @@ import {
   type DonationGiveawayGrant,
   type GiveawayTierOption,
 } from "./actions";
-import type { ReceivedItemCode } from "./donation-core";
+import { ItemCodesPanel, type DescribedItemCode } from "./item-codes-panel";
 import { GiveawayTicketSummary } from "./giveaway-ticket-summary";
 import { listEventOptionsAction } from "../events/actions";
 import { listPeopleAction, type PersonListItem } from "../people/actions";
@@ -66,7 +64,7 @@ import {
 type Step = "donor" | "items" | "saved";
 
 type SavedDonation = {
-  codes: (ReceivedItemCode & { description: string })[];
+  codes: DescribedItemCode[];
   labelsHref: string | null;
 };
 
@@ -345,36 +343,12 @@ export function AddDonationModal({
           </p>
 
           {step === "saved" && saved && saved.codes.length > 0 && (
-            <div className="mt-4 flex flex-col gap-3">
-              <h3 className="text-sm font-medium">Item codes</h3>
-              <ul className="flex flex-col gap-1 text-sm">
-                {saved.codes.map((code) => (
-                  <li key={code.itemId} className="flex gap-3">
-                    <span className="font-mono font-semibold tracking-wider">
-                      {code.code}
-                    </span>
-                    <span className="min-w-0 truncate">{code.description}</span>
-                  </li>
-                ))}
-              </ul>
-              {saved.labelsHref && (
-                <Button
-                  variant="secondary"
-                  className="self-start"
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href={saved.labelsHref}
-                      onClick={() => handleOpenChange(false)}
-                    />
-                  }
-                >
-                  <Printer /> Print{" "}
-                  {saved.codes.length === 1
-                    ? "label"
-                    : `${saved.codes.length} labels`}
-                </Button>
-              )}
+            <div className="mt-4">
+              <ItemCodesPanel
+                codes={saved.codes}
+                labelsHref={saved.labelsHref}
+                onNavigate={() => handleOpenChange(false)}
+              />
             </div>
           )}
 

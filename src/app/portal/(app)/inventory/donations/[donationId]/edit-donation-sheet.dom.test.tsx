@@ -5,27 +5,34 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DonationRow } from "../donation-shared";
-import * as DonationActions from "../actions";
-import * as ItemActions from "../../items/actions";
+import type { DonationEditInput } from "../donation-edit-form";
+import type { SaveDonationEditResult } from "../actions";
 import { labelText } from "../../../../../../../test/labels";
 
-type ActionResult = { error: string } | { success: true };
+const SAVED: SaveDonationEditResult = {
+  success: true,
+  codes: [],
+  labelsHref: null,
+  giveaway: null,
+};
 
-const updateDonationActionMock = mock<
-  (id: string, formData: FormData) => Promise<ActionResult>
->(async () => ({ success: true }));
-const updateInventoryItemActionMock = mock<
-  (id: string, formData: FormData) => Promise<ActionResult>
->(async () => ({ success: true }));
+const saveDonationEditActionMock = mock<
+  (id: string, input: DonationEditInput) => Promise<SaveDonationEditResult>
+>(async () => SAVED);
 
 mock.module("../actions", () => ({
-  ...DonationActions,
-  updateDonationAction: updateDonationActionMock,
+  saveDonationEditAction: saveDonationEditActionMock,
 }));
-mock.module("../../items/actions", () => ({
-  ...ItemActions,
-  updateInventoryItemAction: updateInventoryItemActionMock,
+
+// What the new items' table (#1975) loads, as intake's tests stub it.
+mock.module("../../../home/actions", () => ({
+  getIntakeNumberedOnlyAction: async () => ({ data: false }),
+  listEventGiveawayTiersAction: async () => ({ data: [] }),
 }));
+mock.module("../../../home/intake-scan-actions", () => ({
+  classifyIntakeScanAction: async () => ({ error: "unset" }),
+}));
+mock.module("next/image", () => ({ default: () => null }));
 
 // The sheet loads the item category vocabulary on open (issue #667). Without
 // this the real Server Action runs and calls cookies() outside a request scope.
@@ -102,16 +109,22 @@ async function openSheet(
   await user.click(screen.getByRole("button", { name: "Edit" }));
 }
 
+/** The one save's input. */
+function savedInput(): DonationEditInput {
+  expect(saveDonationEditActionMock).toHaveBeenCalledTimes(1);
+  return saveDonationEditActionMock.mock.calls[0][1];
+}
+
+const secondItem = {
+  ...makeDonation().inventory_items[0],
+  id: "item-2",
+  description: "Beanie",
+};
+
 describe("EditDonationSheet", () => {
   beforeEach(() => {
-    updateDonationActionMock.mockClear();
-    updateDonationActionMock.mockImplementation(async () => ({
-      success: true,
-    }));
-    updateInventoryItemActionMock.mockClear();
-    updateInventoryItemActionMock.mockImplementation(async () => ({
-      success: true,
-    }));
+    saveDonationEditActionMock.mockClear();
+    saveDonationEditActionMock.mockImplementation(async () => SAVED);
   });
 
   test("opens straight into the edit form with the donation's values", async () => {
@@ -142,8 +155,7 @@ describe("EditDonationSheet", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    const formData = updateDonationActionMock.mock.calls[0][1];
-    expect(formData.get("eventId")).toBe("event-old");
+    expect(savedInput().eventId).toBe("event-old");
   });
 
   test("sends no event for a donation not taken at one", async () => {
@@ -153,8 +165,7 @@ describe("EditDonationSheet", () => {
     expect(screen.getByLabelText("Source event")).toHaveTextContent("No event");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    const formData = updateDonationActionMock.mock.calls[0][1];
-    expect(formData.get("eventId")).toBe("");
+    expect(savedInput().eventId).toBe("");
   });
 
   test("saves an edited donation date and notes", async () => {
@@ -166,10 +177,9 @@ describe("EditDonationSheet", () => {
     await user.type(notesField, "Updated notes");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(updateDonationActionMock).toHaveBeenCalledTimes(1);
-    const formData = updateDonationActionMock.mock.calls[0][1];
-    expect(formData.get("notes")).toBe("Updated notes");
-    expect(updateInventoryItemActionMock).not.toHaveBeenCalled();
+    const input = savedInput();
+    expect(input.notes).toBe("Updated notes");
+    expect(input.updates).toEqual([]);
     // Closed after a successful save, with the refresh that follows it (#1951).
     await waitFor(
       () =>
@@ -180,7 +190,7 @@ describe("EditDonationSheet", () => {
     );
   });
 
-  test("saves an edited item field via updateInventoryItemAction", async () => {
+  test("saves an edited item in the same save as the donation", async () => {
     const user = userEvent.setup();
     await openSheet(user);
 
@@ -191,14 +201,15 @@ describe("EditDonationSheet", () => {
     await user.type(descriptionField, "Winter parka");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(updateInventoryItemActionMock).toHaveBeenCalledTimes(1);
-    const [itemId, formData] = updateInventoryItemActionMock.mock.calls[0];
-    expect(itemId).toBe("item-1");
-    expect(formData.get("description")).toBe("Winter parka");
-    expect(formData.get("status")).toBe("available");
-    // The item action requires an intended use, so an untouched one is
-    // carried through rather than dropped.
-    expect(formData.get("intendedUse")).toBe("gear_library");
+    expect(savedInput().updates).toEqual([
+      expect.objectContaining({
+        id: "item-1",
+        description: "Winter parka",
+        // Required by the parser, so an untouched one is carried through.
+        intendedUse: "gear_library",
+        categoryIsOther: false,
+      }),
+    ]);
   });
 
   test("shows each item's intended use as an editable field", async () => {
@@ -210,14 +221,121 @@ describe("EditDonationSheet", () => {
     );
   });
 
-  test("does not call updateInventoryItemAction when no item fields changed", async () => {
+  test("sends no item edits when no item fields changed", async () => {
     const user = userEvent.setup();
     await openSheet(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(updateDonationActionMock).toHaveBeenCalledTimes(1);
-    expect(updateInventoryItemActionMock).not.toHaveBeenCalled();
+    expect(savedInput()).toMatchObject({
+      updates: [],
+      additions: [],
+      removals: [],
+    });
   });
+
+  test("removes an item after a confirmation that names it and asks why", async () => {
+    const user = userEvent.setup();
+    await openSheet(
+      user,
+      makeDonation({
+        inventory_items: [makeDonation().inventory_items[0], secondItem],
+      }),
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    expect(await screen.findByText("Remove “Beanie”?")).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Remove item" });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText(labelText("Reason")), "Duplicate");
+    await user.click(confirm);
+
+    expect(
+      await screen.findByText("Item 2 will be removed: Beanie"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(savedInput().removals).toEqual([
+      { id: "item-2", reason: "Duplicate" },
+    ]);
+  });
+
+  test("a marked item can be kept again", async () => {
+    const user = userEvent.setup();
+    await openSheet(
+      user,
+      makeDonation({
+        inventory_items: [makeDonation().inventory_items[0], secondItem],
+      }),
+    );
+    await user.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    await user.type(
+      await screen.findByLabelText(labelText("Reason")),
+      "Mistake",
+    );
+    await user.click(screen.getByRole("button", { name: "Remove item" }));
+    await user.click(await screen.findByRole("button", { name: "Keep item" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(savedInput().removals).toEqual([]);
+  });
+
+  test("won't remove the last item, or one that isn't available", async () => {
+    const user = userEvent.setup();
+    await openSheet(user);
+    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+    expect(
+      screen.getByText(/A donation needs at least one item/),
+    ).toBeInTheDocument();
+  });
+
+  test("a distributed item can't be removed", async () => {
+    const user = userEvent.setup();
+    await openSheet(
+      user,
+      makeDonation({
+        inventory_items: [
+          makeDonation().inventory_items[0],
+          { ...secondItem, status: "distributed" },
+        ],
+      }),
+    );
+    expect(screen.getAllByRole("button", { name: "Remove" })[1]).toBeDisabled();
+    expect(
+      screen.getByText(/Only an available item can be removed/),
+    ).toBeInTheDocument();
+  });
+
+  test("adds items in intake's table and names their problems before saving", async () => {
+    const user = userEvent.setup();
+    await openSheet(user);
+
+    await user.click(screen.getByRole("button", { name: "Add items" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(saveDonationEditActionMock).not.toHaveBeenCalled();
+
+    const descriptions = screen.getAllByLabelText(
+      labelText("Item description"),
+    );
+    await user.type(descriptions[descriptions.length - 1], "Ski gloves");
+    await user.click(screen.getByRole("button", { name: "Don't add items" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(savedInput().additions).toEqual([]);
+  });
+
+  test("stays open on the new items' codes after a save that added some", async () => {
+    saveDonationEditActionMock.mockImplementation(async () => ({
+      ...SAVED,
+      codes: [{ itemId: "item-9", code: "AB12CD", description: "Ski gloves" }],
+      labelsHref: "/portal/inventory/items/labels?items=item-9",
+    }));
+    const user = userEvent.setup();
+    await openSheet(user);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("AB12CD")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print label" })).toHaveAttribute(
+      "href",
+      "/portal/inventory/items/labels?items=item-9",
+    );
+  }, 15000);
 
   test("shows a discard confirmation when closing with unsaved changes", async () => {
     const user = userEvent.setup();
@@ -256,7 +374,7 @@ describe("EditDonationSheet", () => {
   });
 
   test("shows the server error and stays open on failure", async () => {
-    updateDonationActionMock.mockImplementation(async () => ({
+    saveDonationEditActionMock.mockImplementation(async () => ({
       error: "Could not save the donation. Please try again.",
     }));
     const user = userEvent.setup();

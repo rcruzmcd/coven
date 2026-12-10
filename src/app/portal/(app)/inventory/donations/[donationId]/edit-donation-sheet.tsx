@@ -2,10 +2,31 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
-import { ArrowLeft, Pencil } from "lucide-react";
-import { updateDonationAction } from "../actions";
-import { updateInventoryItemAction } from "../../items/actions";
+import { ArrowLeft, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { saveDonationEditAction } from "../actions";
+import type { DonationEditInput } from "../donation-edit-form";
 import { listInventoryCategoriesAction } from "../../categories/actions";
+import {
+  getIntakeNumberedOnlyAction,
+  listEventGiveawayTiersAction,
+  type DonationGiveawayGrant,
+  type GiveawayTierOption,
+} from "../../../home/actions";
+import { validateDonationItems } from "../../../home/donation-form";
+import {
+  DonationItemsEditor,
+  createEmptyItem,
+  firstErrorTarget,
+  issuesToItemErrors,
+  type ErrorFocusTarget,
+  type ItemDraft,
+  type ItemErrors,
+} from "../../../home/donation-items-editor";
+import {
+  ItemCodesPanel,
+  type DescribedItemCode,
+} from "../../../home/item-codes-panel";
+import { GiveawayTicketSummary } from "../../../home/giveaway-ticket-summary";
 import { CategorySelect } from "@/components/portal/category-select";
 import { OTHER_CATEGORY_KEY, type InventoryCategory } from "@/lib/inventory";
 import {
@@ -133,6 +154,23 @@ export function EditDonationSheet({
   const [itemsForm, setItemsForm] = useState<Record<string, ItemFormState>>(
     () => itemsFormStateFor(donation),
   );
+  // Items marked for removal, with why (#1976). Nothing is removed until save.
+  const [removals, setRemovals] = useState<Record<string, string>>({});
+  const [removing, setRemoving] = useState<DonationItemRow | null>(null);
+  const [removeReason, setRemoveReason] = useState("");
+  // Items to add, in intake's own table (#1975). Empty: not adding.
+  const [additions, setAdditions] = useState<ItemDraft[]>([]);
+  const [additionErrors, setAdditionErrors] = useState<ItemErrors>({});
+  const [errorFocus, setErrorFocus] = useState<ErrorFocusTarget | null>(null);
+  const [numberedOnly, setNumberedOnly] = useState(false);
+  const [giveawayTiers, setGiveawayTiers] = useState<GiveawayTierOption[]>([]);
+  // Set after a save that gave added items codes or changed the tickets:
+  // both are things to act on, so the sheet stays open on them.
+  const [saved, setSaved] = useState<{
+    codes: DescribedItemCode[];
+    labelsHref: string | null;
+    giveaway: DonationGiveawayGrant | null;
+  } | null>(null);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
 
   // Loaded on open rather than passed down: this sheet is rendered from a
@@ -143,6 +181,28 @@ export function EditDonationSheet({
       if (!("error" in result)) setCategories(result.data);
     });
   }, [open]);
+
+  const adding = additions.length > 0;
+
+  // What intake would show for a new item: whether it gets a generated code,
+  // and the tier picker of the event's giveaway.
+  useEffect(() => {
+    if (!adding) return;
+    getIntakeNumberedOnlyAction().then((result) => {
+      if (!("error" in result)) setNumberedOnly(result.data);
+    });
+  }, [adding]);
+  useEffect(() => {
+    if (!adding || !donationForm.eventId) return;
+    let active = true;
+    listEventGiveawayTiersAction(donationForm.eventId).then((result) => {
+      if (active) setGiveawayTiers("error" in result ? [] : result.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [adding, donationForm.eventId]);
+
   const [error, setError] = useState<string | null>(null);
   const { isPending, run } = useActionWithRefresh();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -154,8 +214,14 @@ export function EditDonationSheet({
       ? [...events, donation.event]
       : events;
 
+  const keptCount =
+    donation.inventory_items.filter((item) => !(item.id in removals)).length +
+    additions.length;
+
   const dirty =
     isDonationDirty(donationForm, donation) ||
+    adding ||
+    Object.keys(removals).length > 0 ||
     donation.inventory_items.some((item) =>
       isItemDirty(itemsForm[item.id], item),
     );
@@ -178,86 +244,132 @@ export function EditDonationSheet({
     }));
   }
 
+  function reset() {
+    setDonationForm(donationFormStateFor(donation));
+    setItemsForm(itemsFormStateFor(donation));
+    setRemovals({});
+    setAdditions([]);
+    setAdditionErrors({});
+    setErrorFocus(null);
+    setGiveawayTiers([]);
+    setSaved(null);
+    setError(null);
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (isPending) return;
-    if (!nextOpen && dirty) {
+    if (!nextOpen && dirty && !saved) {
       setConfirmingDiscard(true);
       return;
     }
     setOpen(nextOpen);
-    if (nextOpen) {
-      // Re-seed from the donation on every open: a save + router.refresh()
-      // may have replaced the `donation` prop since this component mounted.
-      setDonationForm(donationFormStateFor(donation));
-      setItemsForm(itemsFormStateFor(donation));
-      setError(null);
-    }
+    // Re-seed from the donation on every open: a save + router.refresh() may
+    // have replaced the `donation` prop since this component mounted.
+    if (nextOpen) reset();
+    else setSaved(null);
   }
 
   function confirmDiscard() {
-    setDonationForm(donationFormStateFor(donation));
-    setItemsForm(itemsFormStateFor(donation));
-    setError(null);
+    reset();
     setConfirmingDiscard(false);
     setOpen(false);
+  }
+
+  function confirmRemove() {
+    if (!removing || !removeReason.trim()) return;
+    setRemovals((prev) => ({ ...prev, [removing.id]: removeReason.trim() }));
+    setRemoving(null);
+    setRemoveReason("");
+  }
+
+  function undoRemove(itemId: string) {
+    setRemovals((prev) => {
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
-    const donationFormData = new FormData();
-    donationFormData.set("donatedAt", donationForm.donatedAt);
-    donationFormData.set("notes", donationForm.notes);
-    donationFormData.set("eventId", donationForm.eventId);
+    const input: DonationEditInput = {
+      donatedAt: donationForm.donatedAt,
+      notes: donationForm.notes,
+      eventId: donationForm.eventId,
+      updates: donation.inventory_items
+        .filter(
+          (item) =>
+            !(item.id in removals) && isItemDirty(itemsForm[item.id], item),
+        )
+        .map((item) => {
+          const form = itemsForm[item.id];
+          return {
+            id: item.id,
+            ...form,
+            categoryIsOther:
+              categories.find((category) => category.id === form.categoryId)
+                ?.key === OTHER_CATEGORY_KEY,
+          };
+        }),
+      additions: additions.map((item) => ({
+        description: item.description,
+        size: item.size || undefined,
+        categoryKey:
+          categories.find((category) => category.id === item.categoryId)?.key ??
+          "",
+        categoryDetail: item.categoryDetail || undefined,
+        gender: item.gender || undefined,
+        condition: item.condition,
+        faceValue: item.faceValue ? Number(item.faceValue) : null,
+        notes: item.notes || undefined,
+        intendedUse: item.intendedUse,
+        giveawayTier: item.giveawayTier || undefined,
+        photoUrl: item.photoUrl || undefined,
+        assetTag: item.assetTag || undefined,
+        barcode: item.barcode || undefined,
+      })),
+      removals: Object.entries(removals).map(([id, reason]) => ({
+        id,
+        reason,
+      })),
+    };
 
-    async function save() {
-      const donationResult = await updateDonationAction(
-        donation.id,
-        donationFormData,
-      );
-      if ("error" in donationResult) return donationResult;
-
-      for (const item of donation.inventory_items) {
-        const form = itemsForm[item.id];
-        if (!isItemDirty(form, item)) continue;
-
-        const itemFormData = new FormData();
-        itemFormData.set("description", form.description);
-        itemFormData.set("categoryId", form.categoryId);
-        itemFormData.set("categoryDetail", form.categoryDetail);
-        itemFormData.set(
-          "categoryIsOther",
-          String(
-            categories.find((category) => category.id === form.categoryId)
-              ?.key === OTHER_CATEGORY_KEY,
-          ),
-        );
-        itemFormData.set("size", form.size);
-        itemFormData.set("gender", form.gender);
-        itemFormData.set("condition", form.condition);
-        itemFormData.set("status", item.status);
-        itemFormData.set("intendedUse", form.intendedUse);
-        itemFormData.set("faceValue", form.faceValue);
-        itemFormData.set("photoUrl", item.photo_url ?? "");
-        itemFormData.set("notes", form.notes);
-
-        const itemResult = await updateInventoryItemAction(
-          item.id,
-          itemFormData,
-        );
-        if ("error" in itemResult) return itemResult;
-      }
-      return { success: true as const };
+    // Every problem with the new rows at once, as intake does (#1975).
+    const issues = validateDonationItems(input.additions);
+    if (issues.length) {
+      setAdditionErrors(issuesToItemErrors(issues, additions));
+      setErrorFocus(firstErrorTarget(issues, additions));
+      return;
     }
 
-    run(save, {
-      onError: setError,
-      onSuccess: () => {
-        toast.success("Donation saved.");
-        setOpen(false);
+    run(
+      async () => {
+        const result = await saveDonationEditAction(donation.id, input);
+        if ("error" in result && result.fields) {
+          const serverIssues = Object.entries(result.fields).map(
+            ([field, message]) => ({ field, error: message }),
+          );
+          setAdditionErrors(issuesToItemErrors(serverIssues, additions));
+          setErrorFocus(firstErrorTarget(serverIssues, additions));
+        }
+        return result;
       },
-    });
+      {
+        onError: setError,
+        onSuccess: (result) => {
+          toast.success("Donation saved.");
+          if (result.codes.length > 0 || result.giveaway) {
+            setSaved(result);
+            setRemovals({});
+            setAdditions([]);
+            return;
+          }
+          setOpen(false);
+        },
+      },
+    );
   }
 
   return (
@@ -266,7 +378,11 @@ export function EditDonationSheet({
         <SheetTrigger render={<Button type="button" variant="secondary" />}>
           <Pencil /> Edit
         </SheetTrigger>
-        <SheetContent side="right" showCloseButton={false} size="lg">
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          size={adding ? "wide" : "lg"}
+        >
           <SheetHeader className="flex-row items-start gap-2 space-y-0">
             <Tooltip>
               <SheetClose
@@ -290,15 +406,37 @@ export function EditDonationSheet({
             <div className="flex flex-1 flex-col gap-0.5">
               <SheetTitle>Edit donation</SheetTitle>
               <SheetDescription>
-                Update the details for this donation.
+                {saved
+                  ? "The donation is saved."
+                  : "Update the details for this donation, and add or remove its items."}
               </SheetDescription>
             </div>
           </SheetHeader>
 
+          {saved && (
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
+              <ItemCodesPanel
+                codes={saved.codes}
+                labelsHref={saved.labelsHref}
+                onNavigate={() => setOpen(false)}
+              />
+              {saved.giveaway && (
+                <GiveawayTicketSummary
+                  grant={saved.giveaway}
+                  untieredCount={saved.giveaway.untieredItemIds.length}
+                />
+              )}
+            </div>
+          )}
+
           <form
             id={formId}
+            // The browser's own check stops at the first empty field; the new
+            // items' table names every problem at once (#1975).
+            noValidate={adding}
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
+            hidden={saved !== null}
           >
             <div
               className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
@@ -379,14 +517,72 @@ export function EditDonationSheet({
               <div className="mt-4 flex flex-col gap-4">
                 {donation.inventory_items.map((item, index) => {
                   const form = itemsForm[item.id];
+                  // An item that arrived with a refresh after this sheet
+                  // was seeded; it is shown once the sheet is reopened.
+                  if (!form) return null;
+                  const removalReason = removals[item.id];
+                  if (removalReason !== undefined) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-start justify-between gap-3 rounded-md border border-dashed border-[var(--line)] p-4"
+                      >
+                        <div className="min-w-0 text-sm">
+                          <p className="font-medium">
+                            Item {index + 1} will be removed: {item.description}
+                          </p>
+                          <p className="app-muted mt-1">
+                            Reason: {removalReason}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => undoRemove(item.id)}
+                        >
+                          <Undo2 /> Keep item
+                        </Button>
+                      </div>
+                    );
+                  }
+                  const removable = item.status === "available";
                   return (
                     <FieldGroup
                       key={item.id}
                       className="rounded-md border border-[var(--line)] p-4"
                     >
-                      <FieldLabel className="text-sm font-medium">
-                        Item {index + 1}
-                      </FieldLabel>
+                      <div className="flex items-center justify-between gap-3">
+                        <FieldLabel className="text-sm font-medium">
+                          Item {index + 1}
+                        </FieldLabel>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={!removable || keptCount <= 1}
+                          aria-describedby={
+                            !removable || keptCount <= 1
+                              ? `edit-item-remove-note-${item.id}`
+                              : undefined
+                          }
+                          onClick={() => {
+                            setRemoveReason("");
+                            setRemoving(item);
+                          }}
+                        >
+                          <Trash2 /> Remove
+                        </Button>
+                      </div>
+                      {(!removable || keptCount <= 1) && (
+                        <FieldDescription
+                          id={`edit-item-remove-note-${item.id}`}
+                        >
+                          {!removable
+                            ? "Only an available item can be removed. Undo its distribution, reservation or status change first."
+                            : "A donation needs at least one item. Add the right item before removing this one."}
+                        </FieldDescription>
+                      )}
                       <Field>
                         <FieldLabel
                           htmlFor={`edit-item-description-${item.id}`}
@@ -584,22 +780,109 @@ export function EditDonationSheet({
                   );
                 })}
               </div>
+
+              <div className="mt-4 flex flex-col gap-3">
+                {adding ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-medium">New items</h3>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setAdditions([]);
+                          setAdditionErrors({});
+                        }}
+                      >
+                        Don&apos;t add items
+                      </Button>
+                    </div>
+                    <DonationItemsEditor
+                      items={additions}
+                      setItems={setAdditions}
+                      errors={additionErrors}
+                      setErrors={setAdditionErrors}
+                      categories={categories}
+                      giveawayTiers={donationForm.eventId ? giveawayTiers : []}
+                      numberedOnly={numberedOnly}
+                      focusTarget={errorFocus}
+                    />
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="self-start"
+                    onClick={() => setAdditions([createEmptyItem()])}
+                  >
+                    <Plus /> Add items
+                  </Button>
+                )}
+              </div>
             </div>
           </form>
 
           <SheetFooter>
-            <Button type="submit" form={formId} disabled={isPending}>
-              {isPending ? (
-                <>
-                  <Spinner /> Saving...
-                </>
-              ) : (
-                "Save changes"
-              )}
-            </Button>
+            {saved ? (
+              <Button type="button" onClick={() => handleOpenChange(false)}>
+                Done
+              </Button>
+            ) : (
+              <Button type="submit" form={formId} disabled={isPending}>
+                {isPending ? (
+                  <>
+                    <Spinner /> Saving...
+                  </>
+                ) : (
+                  "Save changes"
+                )}
+              </Button>
+            )}
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(next) => !next && setRemoving(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Remove “{removing?.description}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              It leaves this donation and inventory when you save. Its label
+              code is freed for another item, and any giveaway tickets it earned
+              are voided.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Field>
+            <FieldLabel htmlFor="remove-item-reason" required>
+              Reason
+            </FieldLabel>
+            <Textarea
+              id="remove-item-reason"
+              value={removeReason}
+              placeholder="Recorded twice, wrong donation…"
+              onChange={(event) => setRemoveReason(event.target.value)}
+            />
+          </Field>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRemoving(null)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={!removeReason.trim()}
+              onClick={confirmRemove}
+            >
+              Remove item
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={confirmingDiscard}

@@ -424,6 +424,7 @@ const RELEASE_REASONS: Record<string, string> = {
   replaced: "the item was given another code",
   unassigned: "unassigned by hand",
   code_retired: "the code was retired",
+  removed: "the item was removed from its donation",
 };
 
 function describe(entry: CodeHistoryEntry) {
