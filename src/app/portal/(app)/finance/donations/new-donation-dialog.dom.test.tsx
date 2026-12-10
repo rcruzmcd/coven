@@ -142,6 +142,32 @@ describe("NewDonationDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  test("opened from an event, saves the gift against that event and reports it", async () => {
+    const onSaved = mock(() => {});
+    const user = userEvent.setup();
+    render(
+      <NewDonationDialog
+        events={events}
+        people={people}
+        defaultEventId="event-1"
+        lockEventSelection
+        onSaved={onSaved}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "New donation" }));
+
+    expect(screen.getByLabelText("Event")).toHaveTextContent(
+      "Trailhead Cleanup",
+    );
+    await selectMethod(user, "Cash");
+    await fillAmount(user, "40");
+    await user.click(screen.getByRole("button", { name: "Add donation" }));
+
+    const submitted = createDonationActionMock.mock.calls[0][0];
+    expect(submitted.get("eventId")).toBe("event-1");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
   test("loads its own event and person options when given none", async () => {
     listEventOptionsActionMock.mockClear();
     listPeopleActionMock.mockClear();

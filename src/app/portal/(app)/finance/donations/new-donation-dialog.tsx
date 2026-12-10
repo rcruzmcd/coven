@@ -39,15 +39,22 @@ export function NewDonationDialog({
   open: controlledOpen,
   onOpenChange,
   withTrigger = true,
+  defaultEventId,
+  lockEventSelection,
+  onSaved,
 }: {
   events?: EventOption[];
   people?: PersonListItem[];
   triggerLabel?: string;
+  /** Preselects the gift's event, e.g. when opened from that event's page. */
+  defaultEventId?: string;
+  lockEventSelection?: boolean;
+  onSaved?: () => void;
 } & ControlledOpenProps) {
   const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [form, setForm] = useState<DonationFormState>(() =>
-    emptyDonationForm(),
+    emptyDonationForm(defaultEventId),
   );
   // The donations page passes both option lists down from its own query; the
   // sidebar quick action has no such query, so load them on open instead.
@@ -86,14 +93,14 @@ export function NewDonationDialog({
 
   // Compared against a fresh empty form rather than tracked with a flag, so
   // typing and then clearing a field doesn't count as unsaved work.
-  const baseline = emptyDonationForm();
+  const baseline = emptyDonationForm(defaultEventId);
   const dirty = (Object.keys(baseline) as (keyof DonationFormState)[]).some(
     (key) => form[key] !== baseline[key],
   );
   const guard = useUnsavedChangesGuard(dirty);
 
   function resetForm() {
-    setForm(emptyDonationForm());
+    setForm(emptyDonationForm(defaultEventId));
     setError(null);
   }
 
@@ -116,6 +123,7 @@ export function NewDonationDialog({
       resetForm();
       setOpen(false);
       toast.success("Donation logged.");
+      onSaved?.();
       router.refresh();
     });
   }
@@ -170,6 +178,7 @@ export function NewDonationDialog({
             people={peopleOptions}
             onPersonCreated={handlePersonCreated}
             idPrefix="new-donation"
+            lockEventSelection={lockEventSelection}
           />
 
           {error && (

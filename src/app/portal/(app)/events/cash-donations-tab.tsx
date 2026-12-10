@@ -66,9 +66,10 @@ const COLUMNS: PortalDataTableColumn<EventMonetaryDonationRow>[] = [
 const PREVIEW_COLUMNS = withoutSorting(COLUMNS);
 
 /**
- * Cash gifts linked to this event (#1577). Read-only: they are recorded and
- * edited in Finance > Donations, which this card links to filtered to the
- * event for a reader who may open it. A sponsorship's cash mirror is listed and marked, since it is a real
+ * Cash gifts linked to this event (#1577). A reader with `finance:manage`
+ * records a new one from the card's header, already tied to this event;
+ * editing stays in Finance > Donations, which this card links to filtered to
+ * the event for a reader who may open it. A sponsorship's cash mirror is listed and marked, since it is a real
  * gift on the event; the Results card counts it once, under sponsorship.
  */
 export function CashDonationsTab({
@@ -109,7 +110,7 @@ export function CashDonationsTab({
       ) : rows.length === 0 ? (
         <EmptyState
           title="No cash donations linked to this event yet"
-          description="A cash gift recorded in Finance › Donations with this event chosen appears here."
+          description="A cash gift recorded here, or in Finance › Donations with this event chosen, appears here."
         />
       ) : (
         <>

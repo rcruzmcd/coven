@@ -346,6 +346,34 @@ describe("eventGroups for a guest's grant", () => {
   });
 });
 
+// Cash donations reads under `finance: view`, but recording a gift from its
+// header is Finance > Donations' own `finance: manage` check.
+describe("the Cash donations card", () => {
+  const section = (
+    permissions: PermissionMap,
+    grant: EventGrant | null = null,
+  ) =>
+    eventGroups(permissions, {}, grant)
+      .flatMap((group) => group.tabs)
+      .find((tab) => tab.value === "cash-donations");
+
+  test("events: manage with finance: manage may add a gift", () => {
+    expect(section(FULL_ACCESS)?.canManage).toBe(true);
+  });
+
+  test("events: manage with only finance: view sees the card read-only", () => {
+    const sections = section({ ...FULL_ACCESS, finance: "view" });
+    expect(sections).toBeDefined();
+    expect(sections?.canManage).toBe(false);
+  });
+
+  test("finance: manage without events: manage is read-only", () => {
+    expect(section({ events: "view", finance: "manage" })?.canManage).toBe(
+      false,
+    );
+  });
+});
+
 // Who has access to an event is for its coordinators and administrators
 // (#1689); no grant ever shows the card, whatever its areas.
 describe("the Access card", () => {
