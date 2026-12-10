@@ -332,11 +332,14 @@ describe("navGroups", () => {
     ]);
   });
 
-  test("governance:manage keeps all three Governance headings", () => {
+  test("governance:manage and nonprofit_status:manage keep all three Governance headings", () => {
     // The gate is identical on all eleven, so unlike Administration there is no
     // permission that empties a heading. The board member who holds this and
     // nothing else sees the whole section, groups and all.
-    const board: PermissionMap = { governance: "manage" };
+    const board: PermissionMap = {
+      governance: "manage",
+      nonprofit_status: "manage",
+    };
     const governance = visibleNavItems(board).find(
       (item) => item.value === "governance",
     )!;
@@ -349,6 +352,18 @@ describe("navGroups", () => {
       ],
     );
     expect(governance.subItems).toHaveLength(11);
+  });
+
+  test("Nonprofit Status needs its own grant beside governance:manage (#1988)", () => {
+    // What a tenant with the nonprofit_status module off resolves to:
+    // has_permission() answers none for a disabled module's resources.
+    const governance = visibleNavItems({ governance: "manage" }).find(
+      (item) => item.value === "governance",
+    )!;
+    expect(governance.subItems!.map((sub) => sub.value)).not.toContain(
+      "nonprofit-status",
+    );
+    expect(governance.subItems).toHaveLength(10);
   });
 
   test("grouping Governance moved no route", () => {
