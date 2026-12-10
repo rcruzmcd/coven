@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DonationActionResult } from "./actions";
 import type { PersonListItem } from "../../people/actions";
@@ -129,8 +129,12 @@ describe("NewDonationDialog", () => {
     createDonationActionMock.mockImplementation(async () => ({
       error: "Could not save the donation. Please try again.",
     }));
+    const onSaved = mock(() => {});
     const user = userEvent.setup();
-    await openDialog(user);
+    render(
+      <NewDonationDialog events={events} people={people} onSaved={onSaved} />,
+    );
+    await user.click(screen.getByRole("button", { name: "New donation" }));
 
     await selectMethod(user, "Cash");
     await fillAmount(user, "25");
@@ -140,6 +144,7 @@ describe("NewDonationDialog", () => {
       await screen.findByText("Could not save the donation. Please try again."),
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   test("opened from an event, saves the gift against that event and reports it", async () => {
@@ -165,7 +170,7 @@ describe("NewDonationDialog", () => {
 
     const submitted = createDonationActionMock.mock.calls[0][0];
     expect(submitted.get("eventId")).toBe("event-1");
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 
   test("loads its own event and person options when given none", async () => {
