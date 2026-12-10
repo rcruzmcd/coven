@@ -38,14 +38,16 @@ function Page({ data }: { data: Promise<string> }) {
 function Harness({
   action,
   onRefresh,
+  withToast = false,
 }: {
   action: () => Promise<{ error: string } | { success: true }>;
   onRefresh: () => Promise<string>;
+  withToast?: boolean;
 }) {
   const [data, setData] = useState(() => resolved("old"));
   const [open, setOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { isPending, run } = useActionWithRefresh();
+  const { isPending, run, runWithToast } = useActionWithRefresh();
   useEffect(() => {
     refresh = () => setData(onRefresh());
   }, [onRefresh]);
@@ -61,7 +63,16 @@ function Harness({
       <button
         type="button"
         onClick={() =>
-          run(action, { onError: setError, onSuccess: () => setOpen(false) })
+          withToast
+            ? runWithToast(action, {
+                success: "Saved the thing.",
+                onError: setError,
+                onSuccess: () => setOpen(false),
+              })
+            : run(action, {
+                onError: setError,
+                onSuccess: () => setOpen(false),
+              })
         }
       >
         Save
@@ -111,5 +122,43 @@ describe("useActionWithRefresh", () => {
     expect(screen.getByText("open: true")).toBeInTheDocument();
     expect(screen.getByText("page: old")).toBeInTheDocument();
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  test("runWithToast also closes only with the refreshed page", async () => {
+    const page = deferred<string>();
+    render(
+      <Harness
+        withToast
+        action={async () => ({ success: true })}
+        onRefresh={() => page.promise}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => {});
+    expect(screen.getByText("pending: true")).toBeInTheDocument();
+    expect(screen.getByText("open: true")).toBeInTheDocument();
+
+    await act(async () => page.resolve("new"));
+    expect(await screen.findByText("page: new")).toBeInTheDocument();
+    expect(screen.getByText("open: false")).toBeInTheDocument();
+    expect(screen.getByText("pending: false")).toBeInTheDocument();
+  });
+
+  test("a thrown action reports the fallback message and stays open", async () => {
+    render(
+      <Harness
+        action={async () => {
+          throw new Error("network");
+        }}
+        onRefresh={() => resolved("new")}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("error: Something went wrong. Please try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("open: true")).toBeInTheDocument();
   });
 });

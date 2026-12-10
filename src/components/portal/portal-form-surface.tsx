@@ -77,6 +77,13 @@ export type PortalFormSurfaceProps = ControlledOpenProps & {
    * and a server page that already holds one may pass it. Normally left alone.
    */
   device?: DeviceClass;
+  /**
+   * A save is in flight (#1951): the surface refuses to close -- Escape, the
+   * backdrop and Cancel all do nothing -- and the fields are `inert`. The
+   * caller closes it itself once the save and its refresh have landed;
+   * `useActionWithRefresh` does both.
+   */
+  pending?: boolean;
   /** The fields, normally a single `<FieldGroup>`. */
   children: ReactNode;
 };
@@ -156,6 +163,7 @@ export function PortalFormSurface({
   footer,
   initialFocus,
   device: deviceOverride,
+  pending = false,
   children,
 }: PortalFormSurfaceProps) {
   const contextDevice = usePortalDevice();
@@ -168,7 +176,13 @@ export function PortalFormSurface({
   const formId = useId();
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (pending && !next) return;
+        setOpen(next);
+      }}
+    >
       {withTrigger && trigger !== undefined && (
         <DialogTrigger render={trigger} />
       )}
@@ -209,6 +223,7 @@ export function PortalFormSurface({
             <div
               data-slot="portal-form-surface-body"
               className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+              inert={pending}
             >
               {children}
             </div>
@@ -226,7 +241,13 @@ export function PortalFormSurface({
           </DialogHeader>
 
           <form id={formId} onSubmit={onSubmit}>
-            {children}
+            <div
+              data-slot="portal-form-surface-body"
+              className="contents"
+              inert={pending}
+            >
+              {children}
+            </div>
             <DialogFooter>{footer}</DialogFooter>
           </form>
         </DialogContent>
