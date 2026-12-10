@@ -118,7 +118,10 @@ describe("useActionWithRefresh", () => {
     expect(
       await screen.findByText("error: Could not save."),
     ).toBeInTheDocument();
-    expect(screen.getByText("pending: false")).toBeInTheDocument();
+    // The error commits a beat before the transition ends.
+    expect(
+      await screen.findByText("pending: false", {}, { timeout: 4_000 }),
+    ).toBeInTheDocument();
     expect(screen.getByText("open: true")).toBeInTheDocument();
     expect(screen.getByText("page: old")).toBeInTheDocument();
     expect(onRefresh).not.toHaveBeenCalled();
