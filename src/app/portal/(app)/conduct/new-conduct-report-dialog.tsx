@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function NewConductReportDialog({ today }: { today: string }) {
     emptyConductReportForm(today),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -39,25 +40,22 @@ export function NewConductReportDialog({ today }: { today: string }) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createConductReportAction(
-        packConductReportForm(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Report recorded.");
-      // Straight into the case: the next thing intake does is acknowledge it
-      // and assign reviewers, and both live there.
-      if (result.id) router.push(`/portal/conduct/${result.id}`);
-      else router.refresh();
+    run(() => createConductReportAction(packConductReportForm(form)), {
+      onError: setError,
+      onSuccess: (result) => {
+        handleOpenChange(false);
+        toast.success("Report recorded.");
+        // Straight into the case: the next thing intake does is acknowledge it
+        // and assign reviewers, and both live there.
+        if (result.id) router.push(`/portal/conduct/${result.id}`);
+        else router.refresh();
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { updateRoleTypeAction } from "./actions";
 import {
@@ -73,12 +73,11 @@ export function RoleTypeDetailsSheet({
   roleType: RoleTypeRow;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(roleType));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -90,6 +89,7 @@ export function RoleTypeDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -129,15 +129,12 @@ export function RoleTypeDetailsSheet({
     formData.set("description", form.description);
     formData.set("isPublic", form.isPublic ? "on" : "off");
 
-    startTransition(async () => {
-      const result = await updateRoleTypeAction(roleType.id, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Volunteer role saved.");
-      router.refresh();
+    run(() => updateRoleTypeAction(roleType.id, formData), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Volunteer role saved.");
+      },
     });
   }
 
@@ -225,7 +222,7 @@ export function RoleTypeDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Role name" htmlFor="role-type-name">
                   {roleType.name}
@@ -247,7 +244,10 @@ export function RoleTypeDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>

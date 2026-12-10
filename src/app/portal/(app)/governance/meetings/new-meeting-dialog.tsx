@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createMeetingAction } from "./actions";
 import {
   MeetingEventSelect,
@@ -46,11 +46,10 @@ function getInitialFormState() {
 }
 
 export function NewMeetingDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const events = useMeetingEventOptions(open);
 
   function update<K extends keyof ReturnType<typeof getInitialFormState>>(
@@ -82,20 +81,18 @@ export function NewMeetingDialog() {
     formData.set("notes", form.notes);
     formData.set("eventId", form.eventId);
 
-    startTransition(async () => {
-      const result = await createMeetingAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Meeting created.");
-      router.refresh();
+    run(() => createMeetingAction(formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Meeting created.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

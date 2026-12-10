@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { recordPersonScreeningAction } from "./screening-actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,6 @@ export function RecordScreeningDialog({
   /** The tenant's own day, which the action re-checks server side. */
   today: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tierId, setTierId] = useState("");
   // Today rather than blank: a check is recorded the day it comes back far
@@ -43,7 +42,7 @@ export function RecordScreeningDialog({
   const [clearedOn, setClearedOn] = useState(today);
   const [expiresOn, setExpiresOn] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -64,15 +63,12 @@ export function RecordScreeningDialog({
     formData.set("clearedOn", clearedOn);
     formData.set("expiresOn", expiresOn);
 
-    startTransition(async () => {
-      const result = await recordPersonScreeningAction(personId, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Screening outcome recorded.");
-      router.refresh();
+    run(() => recordPersonScreeningAction(personId, formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Screening outcome recorded.");
+      },
     });
   }
 
@@ -83,6 +79,7 @@ export function RecordScreeningDialog({
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

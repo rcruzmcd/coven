@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition, type ReactElement } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState, type ReactElement } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -49,14 +49,13 @@ export function ArtworkCallDialog({
    */
   trigger?: ReactElement;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Controlled because `MarkdownTextarea` is; reset from the call on every
   // open so a cancelled edit doesn't carry into the next one, as the
   // uncontrolled fields beside it don't.
   const [intro, setIntro] = useState(call?.intro ?? "");
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   const editing = !!call;
 
@@ -78,22 +77,24 @@ export function ArtworkCallDialog({
       if (instant) formData.set(field, instant);
     }
 
-    startTransition(async () => {
-      const result = editing
-        ? await updateArtworkCallAction(call.id, formData)
-        : await createArtworkCallAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success(editing ? "Call updated." : "Call opened.");
-      setOpen(false);
-      router.refresh();
-    });
+    run(
+      () =>
+        editing
+          ? updateArtworkCallAction(call.id, formData)
+          : createArtworkCallAction(formData),
+      {
+        onError: setError,
+        onSuccess: () => {
+          toast.success(editing ? "Call updated." : "Call opened.");
+          setOpen(false);
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={(next) => {
         if (next) setIntro(call?.intro ?? "");

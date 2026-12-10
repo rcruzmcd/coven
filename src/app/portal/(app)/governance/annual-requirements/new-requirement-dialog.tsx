@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createAnnualRequirementAction } from "./annual-requirements-actions";
 import {
   AnnualRequirementFormFields,
@@ -23,7 +23,6 @@ import { toast } from "@/components/ui/toast";
 import { RequiredFieldsNote } from "@/components/required-fields-note";
 
 export function NewRequirementDialog({ people }: { people: PersonListItem[] }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [selectedResponsible, setSelectedResponsible] =
@@ -32,7 +31,7 @@ export function NewRequirementDialog({ people }: { people: PersonListItem[] }) {
     emptyAnnualRequirementForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof AnnualRequirementFormState>(
     key: K,
@@ -59,23 +58,25 @@ export function NewRequirementDialog({ people }: { people: PersonListItem[] }) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createAnnualRequirementAction(
-        selectedResponsible?.id ?? null,
-        packAnnualRequirementFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Requirement added.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createAnnualRequirementAction(
+          selectedResponsible?.id ?? null,
+          packAnnualRequirementFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setOpen(false);
+          toast.success("Requirement added.");
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

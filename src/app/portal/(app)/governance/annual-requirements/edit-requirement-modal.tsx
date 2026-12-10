@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import {
   updateAnnualRequirementAction,
@@ -92,7 +92,6 @@ export function EditRequirementModal({
   requirement: AnnualRequirement;
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
@@ -102,7 +101,7 @@ export function EditRequirementModal({
     formStateFor(requirement),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -127,6 +126,7 @@ export function EditRequirementModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -160,20 +160,21 @@ export function EditRequirementModal({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateAnnualRequirementAction(
-        requirement.id,
-        selectedResponsible?.id ?? null,
-        packAnnualRequirementFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Requirement saved.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateAnnualRequirementAction(
+          requirement.id,
+          selectedResponsible?.id ?? null,
+          packAnnualRequirementFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Requirement saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -259,7 +260,7 @@ export function EditRequirementModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Name" htmlFor="edit-requirement-name">
                   {requirement.name}
@@ -308,7 +309,10 @@ export function EditRequirementModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <AnnualRequirementFormFields

@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { updateDisclosureAction, type Disclosure } from "./disclosures-actions";
 import {
@@ -82,7 +82,6 @@ export function EditDisclosureModal({
   disclosure: Disclosure;
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
@@ -93,7 +92,7 @@ export function EditDisclosureModal({
     formStateFor(disclosure),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -118,6 +117,7 @@ export function EditDisclosureModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -156,20 +156,21 @@ export function EditDisclosureModal({
       return;
     }
 
-    startTransition(async () => {
-      const result = await updateDisclosureAction(
-        disclosure.id,
-        selectedPerson.id,
-        packDisclosureFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Disclosure saved.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateDisclosureAction(
+          disclosure.id,
+          selectedPerson.id,
+          packDisclosureFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Disclosure saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -255,7 +256,7 @@ export function EditDisclosureModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Person" htmlFor="edit-disclosure-person">
                   {disclosure.person.name || "—"}
@@ -301,7 +302,10 @@ export function EditDisclosureModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <div className="flex flex-col gap-1.5">

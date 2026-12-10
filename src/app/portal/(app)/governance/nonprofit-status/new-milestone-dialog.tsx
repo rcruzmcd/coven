@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createMilestoneAction } from "./nonprofit-status-actions";
 import {
   NonprofitStatusFormFields,
@@ -29,7 +29,6 @@ export function NewMilestoneDialog({
   people: PersonListItem[];
   existingPhases: string[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [selectedOwner, setSelectedOwner] = useState<PickedPerson | null>(null);
@@ -37,7 +36,7 @@ export function NewMilestoneDialog({
     emptyMilestoneForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof MilestoneFormState>(
     key: K,
@@ -64,23 +63,25 @@ export function NewMilestoneDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createMilestoneAction(
-        selectedOwner?.id ?? null,
-        packMilestoneFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Milestone added.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createMilestoneAction(
+          selectedOwner?.id ?? null,
+          packMilestoneFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setOpen(false);
+          toast.success("Milestone added.");
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

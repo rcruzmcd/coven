@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 import { shiftEventPostsAction } from "@/lib/social-content/piece-actions";
 
 /**
@@ -55,30 +54,26 @@ export function ShiftSocialPostsDialog({
   shift: SocialPostShift | null;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
   const count = shift?.count ?? 0;
   const noun = count === 1 ? "social post" : "social posts";
 
   function handleMove() {
     if (!shift) return;
     setError(null);
-    startTransition(async () => {
-      await runAction(
-        () =>
-          shiftEventPostsAction(eventId, shift.fromStartsAt, shift.toStartsAt),
-        {
-          success: ({ moved }) =>
-            `${moved} social ${moved === 1 ? "post" : "posts"} moved.`,
-          onError: setError,
-          onSuccess: () => {
-            onClose();
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        shiftEventPostsAction(eventId, shift.fromStartsAt, shift.toStartsAt),
+      {
+        success: ({ moved }) =>
+          `${moved} social ${moved === 1 ? "post" : "posts"} moved.`,
+        onError: setError,
+        onSuccess: () => {
+          onClose();
         },
-      );
-    });
+      },
+    );
   }
 
   return (

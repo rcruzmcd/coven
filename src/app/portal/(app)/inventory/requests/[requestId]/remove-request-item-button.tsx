@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { removeGearRequestItemAction } from "../actions";
 import {
   AlertDialog,
@@ -17,7 +17,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 /**
  * Take one held item off an open request and put it back on the shelf
@@ -35,22 +34,16 @@ export function RemoveRequestItemButton({
   itemLabel: string;
   isLast: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleRemove() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => removeGearRequestItemAction(requestId, itemId), {
-        success: `${itemLabel} is back on the shelf.`,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => removeGearRequestItemAction(requestId, itemId), {
+      success: `${itemLabel} is back on the shelf.`,
+      onError: setError,
+      onSuccess: () => setOpen(false),
     });
   }
 
@@ -69,7 +62,12 @@ export function RemoveRequestItemButton({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) setOpen(next);
+      }}
+    >
       <AlertDialogTrigger
         render={
           <Button

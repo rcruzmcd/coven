@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -18,7 +18,6 @@ import {
   updateCalendarItemsVisibilityAction,
 } from "./actions";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 const FIELDS = [
   {
@@ -39,11 +38,10 @@ export function BulkActionsToolbar({
   selectedIds: string[];
   onDone: () => void;
 }) {
-  const router = useRouter();
   const [field, setField] = useState<FieldKey>("calendarStatus");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   const activeField = FIELDS.find((option) => option.value === field)!;
 
@@ -60,25 +58,22 @@ export function BulkActionsToolbar({
     const valueLabel =
       activeField.options.find((option) => option.value === value)?.label ??
       value;
-    startTransition(async () => {
-      await runAction(
-        () =>
-          field === "visibility"
-            ? updateCalendarItemsVisibilityAction(selectedIds, value)
-            : field === "decision"
-              ? updateCalendarItemsDecisionAction(selectedIds, value)
-              : updateCalendarItemsStatusAction(selectedIds, value),
-        {
-          success: `${count} item${count === 1 ? "" : "s"} set to ${valueLabel}.`,
-          onError: setError,
-          onSuccess: () => {
-            setValue("");
-            onDone();
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        field === "visibility"
+          ? updateCalendarItemsVisibilityAction(selectedIds, value)
+          : field === "decision"
+            ? updateCalendarItemsDecisionAction(selectedIds, value)
+            : updateCalendarItemsStatusAction(selectedIds, value),
+      {
+        success: `${count} item${count === 1 ? "" : "s"} set to ${valueLabel}.`,
+        onError: setError,
+        onSuccess: () => {
+          setValue("");
+          onDone();
         },
-      );
-    });
+      },
+    );
   }
 
   return (

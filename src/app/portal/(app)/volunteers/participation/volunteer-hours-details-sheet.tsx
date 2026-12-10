@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import {
   updateVolunteerHoursAction,
@@ -101,7 +101,6 @@ export function VolunteerHoursDetailsSheet({
   entry: VolunteerHoursEntry;
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(entry));
@@ -112,7 +111,7 @@ export function VolunteerHoursDetailsSheet({
   const [events, setEvents] = useState<EventOption[]>([]);
   const [roleTypes, setRoleTypes] = useState<RoleType[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -137,6 +136,7 @@ export function VolunteerHoursDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -188,20 +188,16 @@ export function VolunteerHoursDetailsSheet({
     formData.set("loggedDate", form.loggedDate);
     formData.set("notes", form.notes);
 
-    startTransition(async () => {
-      const result = await updateVolunteerHoursAction(
-        entry.id,
-        selectedPerson.id,
-        formData,
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Volunteer hours saved.");
-      router.refresh();
-    });
+    run(
+      () => updateVolunteerHoursAction(entry.id, selectedPerson.id, formData),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Volunteer hours saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -288,7 +284,7 @@ export function VolunteerHoursDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Volunteer" htmlFor="hours-view-volunteer">
                   {personDisplayName(entry.person)}
@@ -316,7 +312,10 @@ export function VolunteerHoursDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <Field>

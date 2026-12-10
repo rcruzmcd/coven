@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import {
   createInventoryCategoryAction,
   createInventoryCategoryGroupAction,
@@ -38,11 +38,10 @@ export function NewCategoryDialog({
 }: {
   groups: CategoryGroupOption[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   const creatingGroup = form.groupId === NEW_GROUP;
 
@@ -70,18 +69,19 @@ export function NewCategoryDialog({
     formData.set("sortOrder", form.sortOrder);
     if (!creatingGroup) formData.set("groupId", form.groupId);
 
-    startTransition(async () => {
-      const result = creatingGroup
-        ? await createInventoryCategoryGroupAction(formData)
-        : await createInventoryCategoryAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success(creatingGroup ? "Group created." : "Category created.");
-      router.refresh();
-    });
+    run(
+      () =>
+        creatingGroup
+          ? createInventoryCategoryGroupAction(formData)
+          : createInventoryCategoryAction(formData),
+      {
+        onError: setError,
+        onSuccess: () => {
+          handleOpenChange(false);
+          toast.success(creatingGroup ? "Group created." : "Category created.");
+        },
+      },
+    );
   }
 
   return (
@@ -96,6 +96,7 @@ export function NewCategoryDialog({
       title={creatingGroup ? "Create group" : "Create category"}
       description="Categories are what staff tag an item with; groups exist to organize them and to roll up reports. The vocabulary is two levels deep, so a group cannot itself sit inside another group."
       onSubmit={handleSubmit}
+      pending={isPending}
       footer={
         <>
           <PortalFormSurfaceClose

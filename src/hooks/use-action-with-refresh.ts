@@ -2,18 +2,26 @@
 
 import { useCallback, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import {
+  readActionError,
+  runAction,
+  type ActionResult,
+  type RunActionOptions,
+} from "@/components/portal/action-toast";
 
-type ActionResult = { error: string } | object;
+type Succeeded<T> = Exclude<T, { error: unknown }>;
+
+const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
 type RunOptions<R> = {
-  /** A failed result: the surface stays open, and `isPending` drops. */
+  /** A failed (or thrown) result: the surface stays open, and `isPending` drops. */
   onError?: (message: string) => void;
   /**
    * Runs inside the same transition as `router.refresh()`, so state it sets
    * (closing the sheet, clearing a form) commits in the same frame as the
    * refreshed page, never before it.
    */
-  onSuccess?: (result: Exclude<R, { error: string }>) => void;
+  onSuccess?: (result: Succeeded<R>) => void;
 };
 
 /**
@@ -34,25 +42,70 @@ export function useActionWithRefresh() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  /** Refresh the route and run `then` as one transition: they commit together.
+   *  Called from outside a transition it still holds `isPending`. */
+  const refreshThen = useCallback(
+    (then?: () => void) => {
+      startTransition(() => {
+        router.refresh();
+        then?.();
+      });
+    },
+    [router],
+  );
+
+  /**
+   * For an action whose result the surface reads itself: `onError` gets the
+   * message (an inline Alert, usually), `onSuccess` closes.
+   */
   const run = useCallback(
     <R extends ActionResult>(
       action: () => Promise<R>,
       { onError, onSuccess }: RunOptions<R> = {},
     ) => {
       startTransition(async () => {
-        const result = await action();
-        if ("error" in result && typeof result.error === "string") {
-          onError?.(result.error);
+        let result: R;
+        try {
+          result = await action();
+        } catch {
+          onError?.(FALLBACK_ERROR);
           return;
         }
-        startTransition(() => {
-          router.refresh();
-          onSuccess?.(result as Exclude<R, { error: string }>);
+        const message = readActionError(result);
+        if (message) {
+          onError?.(message);
+          return;
+        }
+        refreshThen(() => onSuccess?.(result as Succeeded<R>));
+      });
+    },
+    [refreshThen],
+  );
+
+  /**
+   * `runAction` (toast receipt, `onError` or a toast on failure) with its
+   * `onSuccess` moved into the refresh transition.
+   */
+  const runWithToast = useCallback(
+    <R extends ActionResult>(
+      action: () => Promise<R>,
+      { onSuccess, ...options }: RunActionOptions<R>,
+    ) => {
+      startTransition(async () => {
+        await runAction(action, {
+          ...options,
+          onSuccess: (result) => refreshThen(() => onSuccess?.(result)),
         });
       });
     },
-    [router],
+    [refreshThen],
   );
 
-  return { isPending, run };
+  /**
+   * `refreshThen` and `startTransition` are for a surface with steps of its
+   * own (a scan-and-assign run) that shares this pending flag: start a step
+   * that needs no refresh with `startTransition`, and close with
+   * `refreshThen(() => setOpen(false))`.
+   */
+  return { isPending, run, runWithToast, refreshThen, startTransition };
 }

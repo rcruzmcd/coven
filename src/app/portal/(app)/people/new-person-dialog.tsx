@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createPersonAction, type PersonListItem } from "./actions";
 import {
   PersonFormFields,
@@ -40,7 +40,6 @@ export function NewPersonDialog({
   defaultPersonType?: PersonType;
   triggerLabel?: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [form, setForm] = useState<PersonFormState>(() =>
@@ -54,7 +53,7 @@ export function NewPersonDialog({
     id: string;
     name: string | null;
   } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
 
   function update<K extends keyof PersonFormState>(
     key: K,
@@ -104,10 +103,11 @@ export function NewPersonDialog({
         setConflict(result.conflict ?? null);
         return;
       }
-      resetForm();
-      setOpen(false);
-      toast.success("Person added.");
-      router.refresh();
+      refreshThen(() => {
+        resetForm();
+        setOpen(false);
+        toast.success("Person added.");
+      });
     });
   }
 
@@ -122,6 +122,7 @@ export function NewPersonDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         trigger={

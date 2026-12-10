@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createProductAction } from "./actions";
 import {
   ProductFormFields,
@@ -38,12 +38,11 @@ import { RequiredFieldsNote } from "@/components/required-fields-note";
  * afterwards is what stops the catalog filling with half-made rows.
  */
 export function NewProductDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [product, setProduct] = useState<ProductFormState>(emptyProductForm);
   const [variant, setVariant] = useState<VariantFormState>(emptyVariantForm);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function updateProduct<K extends keyof ProductFormState>(
     key: K,
@@ -88,18 +87,15 @@ export function NewProductDialog() {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const formData = packProductFormData(product);
-      packVariantFormData(variant, formData);
-      const result = await createProductAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Product created.");
-      router.refresh();
+    const formData = packProductFormData(product);
+    packVariantFormData(variant, formData);
+    run(() => createProductAction(formData), {
+      onError: setError,
+      onSuccess: () => {
+        resetForm();
+        setOpen(false);
+        toast.success("Product created.");
+      },
     });
   }
 
@@ -114,6 +110,7 @@ export function NewProductDialog() {
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         trigger={

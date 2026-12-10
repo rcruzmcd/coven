@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Trash2 } from "lucide-react";
 import { deleteDistributionAction } from "../actions";
 import {
@@ -29,20 +30,17 @@ export function DeleteDistributionButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      const result = await deleteDistributionAction(movementId);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      router.push("/portal/inventory/distribution");
-      toast.success("Distribution deleted.");
-      router.refresh();
+    run(() => deleteDistributionAction(movementId), {
+      onError: setError,
+      onSuccess: () => {
+        setOpen(false);
+        router.push("/portal/inventory/distribution");
+        toast.success("Distribution deleted.");
+      },
     });
   }
 
@@ -57,7 +55,12 @@ export function DeleteDistributionButton({
         <Trash2 /> Delete
       </Button>
 
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) setOpen(next);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this distribution?</AlertDialogTitle>

@@ -262,3 +262,54 @@ describe("PortalFormPopup", () => {
     expect(sheetContent()).toBeNull();
   });
 });
+
+// #1951: a save holds the surface open until its refresh lands, so nothing the
+// operator does may close it underneath the pending Save.
+describe("while a save is pending", () => {
+  for (const device of ["desktop", "mobile"] as const) {
+    test(`refuses Escape and Cancel, and makes the fields inert, on ${device}`, async () => {
+      const user = userEvent.setup();
+      const onOpenChange = mock(() => {});
+      render(
+        <PortalFormSurface
+          open
+          onOpenChange={onOpenChange}
+          pending
+          title="Check in a walk-in"
+          onSubmit={() => {}}
+          footer={
+            <PortalFormSurfaceClose render={<Button type="button" />}>
+              Cancel
+            </PortalFormSurfaceClose>
+          }
+          device={device}
+        >
+          <input aria-label="Party size" />
+        </PortalFormSurface>,
+      );
+
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(
+        document
+          .querySelector("[data-slot=portal-form-surface-body]")
+          ?.hasAttribute("inert"),
+      ).toBe(true);
+    });
+  }
+
+  test("closes as usual once nothing is pending", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = mock(() => {});
+    renderSurface({ device: "desktop", onOpenChange });
+
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(
+      document
+        .querySelector("[data-slot=portal-form-surface-body]")
+        ?.hasAttribute("inert"),
+    ).toBe(false);
+  });
+});

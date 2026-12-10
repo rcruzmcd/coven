@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Printer } from "lucide-react";
 import {
   createDonationAction,
@@ -98,7 +98,6 @@ export function AddDonationModal({
    *  it on the first item. The /portal/t resolver links here with one. */
   initialAssetTag?: string;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(
     controlledOpen,
     onOpenChange,
@@ -114,7 +113,7 @@ export function AddDonationModal({
   const [saved, setSaved] = useState<SavedDonation | null>(null);
   const [sourceEventId, setSourceEventId] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
   const [giveawayTiers, setGiveawayTiers] = useState<GiveawayTierOption[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [grant, setGrant] = useState<DonationGiveawayGrant | null>(null);
@@ -188,6 +187,7 @@ export function AddDonationModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     setOpen(nextOpen);
     if (!nextOpen) {
       setStep("donor");
@@ -269,27 +269,28 @@ export function AddDonationModal({
         }
         return;
       }
-      router.refresh();
-      onSaved?.();
+      refreshThen(() => {
+        onSaved?.();
 
-      // Codes and tickets are both things to act on at the table -- a label to
-      // stick on each item, tickets to hand over -- so the sheet stays open on
-      // them rather than closing behind a toast.
-      const descriptions = new Map<string, string>();
-      payload.items.forEach((item, index) => {
-        const itemId = result.codes[index]?.itemId;
-        if (itemId) descriptions.set(itemId, item.description.trim());
+        // Codes and tickets are both things to act on at the table -- a label to
+        // stick on each item, tickets to hand over -- so the sheet stays open on
+        // them rather than closing behind a toast.
+        const descriptions = new Map<string, string>();
+        payload.items.forEach((item, index) => {
+          const itemId = result.codes[index]?.itemId;
+          if (itemId) descriptions.set(itemId, item.description.trim());
+        });
+        setSaved({
+          codes: result.codes.map((code) => ({
+            ...code,
+            description: descriptions.get(code.itemId) ?? "",
+          })),
+          labelsHref: result.labelsHref ?? null,
+        });
+        setGrant(result.giveaway);
+        setStep("saved");
+        toast.success("Gear donation recorded.");
       });
-      setSaved({
-        codes: result.codes.map((code) => ({
-          ...code,
-          description: descriptions.get(code.itemId) ?? "",
-        })),
-        labelsHref: result.labelsHref ?? null,
-      });
-      setGrant(result.giveaway);
-      setStep("saved");
-      toast.success("Gear donation recorded.");
     });
   }
 
@@ -331,7 +332,10 @@ export function AddDonationModal({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+          inert={isPending}
+        >
           <p className="app-muted text-sm">
             {step === "donor"
               ? "Step 1 of 2 · Donor details"

@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import {
   revokeAccessGrantAction,
@@ -75,12 +75,11 @@ export function AccessGrantDetailsSheet({
   grant: AccessGrantRow;
   assetId: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<FormState>(() => formStateFor(grant));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
   const formId = `edit-grant-form-${grant.id}`;
   const isActive = grant.status === "active";
@@ -90,6 +89,7 @@ export function AccessGrantDetailsSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     setOpen(nextOpen);
     if (nextOpen) {
       setForm(formStateFor(grant));
@@ -110,31 +110,27 @@ export function AccessGrantDetailsSheet({
     formData.set("expires_at", form.expires_at);
     formData.set("notes", form.notes);
 
-    startTransition(async () => {
-      const result = await updateAccessGrantAction(grant.id, assetId, formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Access grant revoked.");
-      router.refresh();
+    run(() => updateAccessGrantAction(grant.id, assetId, formData), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Access grant revoked.");
+      },
     });
   }
 
   function handleRevoke() {
     setError(null);
-    startTransition(async () => {
-      const result = await revokeAccessGrantAction(grant.id, assetId);
-      if ("error" in result) {
+    run(() => revokeAccessGrantAction(grant.id, assetId), {
+      onError: (message) => {
         setRevokeConfirmOpen(false);
-        setError(result.error);
-        return;
-      }
-      setRevokeConfirmOpen(false);
-      setOpen(false);
-      toast.success("Access grant revoked.");
-      router.refresh();
+        setError(message);
+      },
+      onSuccess: () => {
+        setRevokeConfirmOpen(false);
+        setOpen(false);
+        toast.success("Access grant revoked.");
+      },
     });
   }
 
@@ -220,7 +216,7 @@ export function AccessGrantDetailsSheet({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Access level" htmlFor="grant-view-level">
                   {humanize(grant.access_level)}
@@ -265,7 +261,10 @@ export function AccessGrantDetailsSheet({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <Field>
                     <FieldLabel htmlFor="grant-edit-level">

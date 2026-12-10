@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { updateBylawsAction, type Bylaws } from "./bylaws-actions";
 import {
@@ -69,12 +69,11 @@ function isDirty(form: BylawsFormState, bylaws: Bylaws) {
 }
 
 export function EditBylawsModal({ bylaws }: { bylaws: Bylaws }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [form, setForm] = useState<BylawsFormState>(() => formStateFor(bylaws));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -94,6 +93,7 @@ export function EditBylawsModal({ bylaws }: { bylaws: Bylaws }) {
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -126,18 +126,12 @@ export function EditBylawsModal({ bylaws }: { bylaws: Bylaws }) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await updateBylawsAction(
-        bylaws.id,
-        packBylawsFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Bylaws saved.");
-      router.refresh();
+    run(() => updateBylawsAction(bylaws.id, packBylawsFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        setMode("view");
+        toast.success("Bylaws saved.");
+      },
     });
   }
 
@@ -224,7 +218,7 @@ export function EditBylawsModal({ bylaws }: { bylaws: Bylaws }) {
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField label="Version" htmlFor="edit-bylaws-version">
                   {bylaws.version}
@@ -264,7 +258,10 @@ export function EditBylawsModal({ bylaws }: { bylaws: Bylaws }) {
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <BylawsFormFields

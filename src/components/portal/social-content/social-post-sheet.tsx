@@ -1,6 +1,7 @@
 "use client";
 
-import { type ComponentProps, FormEvent, useState, useTransition } from "react";
+import { type ComponentProps, FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { cn } from "@/lib/utils";
 import {
   INTERNAL_NOTES_POLICY,
@@ -207,7 +208,7 @@ function SocialPostSheetBody({
   );
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast, startTransition } = useActionWithRefresh();
   const formId = "social-post-form";
 
   function update<K extends keyof PostFormState>(
@@ -226,27 +227,24 @@ function SocialPostSheetBody({
     }
     const formData = buildPostFormData(form, tags);
 
-    startTransition(async () => {
-      await runAction(
-        () =>
-          piece
-            ? updateContentPieceAction(piece.id, formData)
-            : createContentPieceAction(formData),
-        {
-          success: piece ? "Social post saved." : "Social post added.",
-          description: (result) => result.warning,
-          onError: setError,
-          onSuccess: (result) => {
-            if (!piece && onCreated && result.id) {
-              onCreated(result.id);
-              return;
-            }
-            onClose();
-            router.refresh();
-          },
+    runWithToast(
+      () =>
+        piece
+          ? updateContentPieceAction(piece.id, formData)
+          : createContentPieceAction(formData),
+      {
+        success: piece ? "Social post saved." : "Social post added.",
+        description: (result) => result.warning,
+        onError: setError,
+        onSuccess: (result) => {
+          if (!piece && onCreated && result.id) {
+            onCreated(result.id);
+            return;
+          }
+          onClose();
         },
-      );
-    });
+      },
+    );
   }
 
   function handleDelete() {
@@ -340,7 +338,7 @@ function SocialPostSheetBody({
       )}
 
       {mode === "view" && piece ? (
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
           <FieldGroup>
             <ContentStatusBadge status={piece.content_status} />
             {error && (

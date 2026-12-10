@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createAssetAction } from "./actions";
 import {
   AssetFormFields,
@@ -28,11 +28,10 @@ export function NewAssetDialog({
   services: ServiceRow[];
   people: PersonListItem[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<AssetFormState>(emptyAssetForm);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof AssetFormState>(
     key: K,
@@ -53,20 +52,18 @@ export function NewAssetDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createAssetAction(packAssetFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Asset added.");
-      router.refresh();
+    run(() => createAssetAction(packAssetFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Asset added.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

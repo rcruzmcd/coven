@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { updateDonationAction } from "../actions";
 import { updateInventoryItemAction } from "../../items/actions";
@@ -126,7 +126,6 @@ export function EditDonationSheet({
   /** Events the donation can be linked to, newest first. */
   events: EventOption[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [donationForm, setDonationForm] = useState(() =>
     donationFormStateFor(donation),
@@ -145,7 +144,7 @@ export function EditDonationSheet({
     });
   }, [open]);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const formId = `edit-donation-form-${donation.id}`;
   // The events query is capped, so an older linked event may be missing from
@@ -180,6 +179,7 @@ export function EditDonationSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && dirty) {
       setConfirmingDiscard(true);
       return;
@@ -211,15 +211,12 @@ export function EditDonationSheet({
     donationFormData.set("notes", donationForm.notes);
     donationFormData.set("eventId", donationForm.eventId);
 
-    startTransition(async () => {
+    async function save() {
       const donationResult = await updateDonationAction(
         donation.id,
         donationFormData,
       );
-      if ("error" in donationResult) {
-        setError(donationResult.error);
-        return;
-      }
+      if ("error" in donationResult) return donationResult;
 
       for (const item of donation.inventory_items) {
         const form = itemsForm[item.id];
@@ -249,15 +246,17 @@ export function EditDonationSheet({
           item.id,
           itemFormData,
         );
-        if ("error" in itemResult) {
-          setError(itemResult.error);
-          return;
-        }
+        if ("error" in itemResult) return itemResult;
       }
+      return { success: true as const };
+    }
 
-      toast.success("Donation saved.");
-      router.refresh();
-      setOpen(false);
+    run(save, {
+      onError: setError,
+      onSuccess: () => {
+        toast.success("Donation saved.");
+        setOpen(false);
+      },
     });
   }
 
@@ -301,7 +300,10 @@ export function EditDonationSheet({
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            <div
+              className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+              inert={isPending}
+            >
               <FieldGroup>
                 <RequiredFieldsNote />
                 <ReadOnlyField label="Donor" htmlFor="donation-donor-edit">

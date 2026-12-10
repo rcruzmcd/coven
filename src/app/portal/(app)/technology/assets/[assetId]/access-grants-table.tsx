@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { Trash2 } from "lucide-react";
 import {
   deleteAccessGrantAction,
@@ -36,7 +36,6 @@ import {
 import { AccessGrantDetailsSheet } from "./access-grant-details-sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { personDisplayName } from "@/lib/format";
-import { runAction } from "@/components/portal/action-toast";
 import { keepFocusOnRemoval } from "@/lib/focus-on-removal";
 
 const STATUS_BADGE_VARIANT: Record<
@@ -55,8 +54,7 @@ function VerifyButton({
   grantId: string;
   assetId: string;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   return (
     <Button
@@ -66,12 +64,9 @@ function VerifyButton({
       disabled={isPending}
       focusableWhenDisabled
       onClick={() =>
-        startTransition(async () => {
-          await runAction(() => verifyAccessGrantAction(grantId, assetId), {
-            success: "Access grant verified.",
-            error: "Could not verify the access grant. Please try again.",
-            onSuccess: () => router.refresh(),
-          });
+        runWithToast(() => verifyAccessGrantAction(grantId, assetId), {
+          success: "Access grant verified.",
+          error: "Could not verify the access grant. Please try again.",
         })
       }
     >
@@ -95,22 +90,16 @@ function DeleteGrantButton({
   assetId: string;
   personName: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleDelete() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => deleteAccessGrantAction(grantId, assetId), {
-        success: `Access for ${personName} revoked.`,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => deleteAccessGrantAction(grantId, assetId), {
+      success: `Access for ${personName} revoked.`,
+      onError: setError,
+      onSuccess: () => setOpen(false),
     });
   }
 
@@ -134,7 +123,12 @@ function DeleteGrantButton({
         <TooltipContent>{`Delete grant for ${personName}`}</TooltipContent>
       </Tooltip>
 
-      <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isPending) setOpen(next);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this access grant?</AlertDialogTitle>

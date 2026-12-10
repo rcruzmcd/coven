@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createExpenseAction } from "./actions";
 import {
   ExpenseFormFields,
@@ -49,7 +49,6 @@ export function NewExpenseDialog({
   triggerLabel?: string;
   onSaved?: () => void;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   // Inside an event, a new expense opens on the event's date rather than on
   // today; elsewhere this is "" and today stands.
@@ -64,7 +63,7 @@ export function NewExpenseDialog({
   const eventOptions = events ?? loadedEvents;
   const [selectedPayer, setSelectedPayer] = useState<PickedPerson | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open) return;
@@ -117,20 +116,21 @@ export function NewExpenseDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createExpenseAction(
-        packExpenseFormData(form, selectedPayer?.id ?? null),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Expense added.");
-      router.refresh();
-      onSaved?.();
-    });
+    run(
+      () =>
+        createExpenseAction(
+          packExpenseFormData(form, selectedPayer?.id ?? null),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          resetForm();
+          setOpen(false);
+          toast.success("Expense added.");
+          onSaved?.();
+        },
+      },
+    );
   }
 
   return (
@@ -144,6 +144,7 @@ export function NewExpenseDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         withTrigger={withTrigger}

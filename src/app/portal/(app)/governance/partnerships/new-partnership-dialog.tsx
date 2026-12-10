@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createPartnershipOpportunityAction } from "./partnerships-actions";
 import {
   PartnershipOpportunityFormFields,
@@ -22,7 +22,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 
 export function NewPartnershipDialog({ people }: { people: PersonListItem[] }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [availablePeople, setAvailablePeople] = useState(people);
   const [organization, setOrganization] = useState<PickedPerson | null>(null);
@@ -31,7 +30,7 @@ export function NewPartnershipDialog({ people }: { people: PersonListItem[] }) {
     emptyPartnershipOpportunityForm(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof PartnershipOpportunityFormState>(
     key: K,
@@ -59,24 +58,26 @@ export function NewPartnershipDialog({ people }: { people: PersonListItem[] }) {
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createPartnershipOpportunityAction(
-        organization?.id ?? null,
-        owner?.id ?? null,
-        packPartnershipOpportunityFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setOpen(false);
-      toast.success("Partnership added.");
-      router.refresh();
-    });
+    run(
+      () =>
+        createPartnershipOpportunityAction(
+          organization?.id ?? null,
+          owner?.id ?? null,
+          packPartnershipOpportunityFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setOpen(false);
+          toast.success("Partnership added.");
+        },
+      },
+    );
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       trigger={

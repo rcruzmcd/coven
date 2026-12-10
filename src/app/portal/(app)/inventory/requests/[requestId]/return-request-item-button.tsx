@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { returnGearRequestItemAction } from "../actions";
 import {
   AlertDialog,
@@ -17,7 +17,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 /**
  * Put an item from a fulfilled request back on the shelf when it was not
@@ -33,27 +32,26 @@ export function ReturnRequestItemButton({
   itemId: string;
   itemLabel: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleReturn() {
     setError(null);
-    startTransition(async () => {
-      await runAction(() => returnGearRequestItemAction(requestId, itemId), {
-        success: `${itemLabel} is back on the shelf.`,
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => returnGearRequestItemAction(requestId, itemId), {
+      success: `${itemLabel} is back on the shelf.`,
+      onError: setError,
+      onSuccess: () => setOpen(false),
     });
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) setOpen(next);
+      }}
+    >
       <AlertDialogTrigger
         render={
           <Button

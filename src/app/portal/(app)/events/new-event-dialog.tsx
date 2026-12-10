@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownTextarea } from "@/components/portal/markdown-textarea";
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createEventAction } from "./actions";
 import { FlierField } from "./flier-field";
 import { listProgramsAction, type Program } from "../programs/actions";
@@ -71,7 +71,6 @@ export function NewEventDialog({
   programs?: Program[];
   triggerLabel?: string;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   // Callers that already query programs server-side pass them in; the sidebar
   // quick action has no such query, so fall back to loading them on open
@@ -80,7 +79,7 @@ export function NewEventDialog({
   const programOptions = programs ?? loadedPrograms;
   const [form, setForm] = useState(getInitialFormState);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open || programs) return;
@@ -139,20 +138,18 @@ export function NewEventDialog({
     }
     formData.set("flierUrl", form.flierUrl);
 
-    startTransition(async () => {
-      const result = await createEventAction(formData);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      handleOpenChange(false);
-      toast.success("Event created.");
-      router.refresh();
+    run(() => createEventAction(formData), {
+      onError: setError,
+      onSuccess: () => {
+        handleOpenChange(false);
+        toast.success("Event created.");
+      },
     });
   }
 
   return (
     <PortalFormSurface
+      pending={isPending}
       open={open}
       onOpenChange={handleOpenChange}
       withTrigger={withTrigger}

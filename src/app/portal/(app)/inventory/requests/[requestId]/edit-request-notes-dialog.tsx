@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { setGearRequestNotesAction } from "../actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { MarkdownTextarea } from "@/components/portal/markdown-textarea";
 import { Spinner } from "@/components/ui/spinner";
-import { runAction } from "@/components/portal/action-toast";
 
 /** Edit an open request's notes (#1527). Blank clears them. */
 export function EditRequestNotesDialog({
@@ -22,11 +21,10 @@ export function EditRequestNotesDialog({
   requestId: string;
   notes: string | null;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(notes ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runWithToast } = useActionWithRefresh();
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -39,15 +37,10 @@ export function EditRequestNotesDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    startTransition(async () => {
-      await runAction(() => setGearRequestNotesAction(requestId, draft), {
-        success: "Notes saved.",
-        onError: setError,
-        onSuccess: () => {
-          setOpen(false);
-          router.refresh();
-        },
-      });
+    runWithToast(() => setGearRequestNotesAction(requestId, draft), {
+      success: "Notes saved.",
+      onError: setError,
+      onSuccess: () => setOpen(false),
     });
   }
 
@@ -55,6 +48,7 @@ export function EditRequestNotesDialog({
     <PortalFormSurface
       open={open}
       onOpenChange={handleOpenChange}
+      pending={isPending}
       trigger={
         <Button type="button" variant="secondary" size="sm">
           Edit notes

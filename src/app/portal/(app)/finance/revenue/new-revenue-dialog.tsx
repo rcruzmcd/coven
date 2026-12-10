@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createRevenueAction } from "./actions";
 import {
   RevenueFormFields,
@@ -39,7 +39,6 @@ export function NewRevenueDialog({
   triggerLabel?: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   // Inside an event, new revenue opens on the event's date rather than on
   // today; elsewhere this is "" and today stands.
@@ -48,7 +47,7 @@ export function NewRevenueDialog({
     emptyRevenueForm(defaultEventId, eventDates.date),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   function update<K extends keyof RevenueFormState>(
     key: K,
@@ -80,17 +79,14 @@ export function NewRevenueDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createRevenueAction(packRevenueFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Revenue recorded.");
-      router.refresh();
-      onSaved?.();
+    run(() => createRevenueAction(packRevenueFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        resetForm();
+        setOpen(false);
+        toast.success("Revenue recorded.");
+        onSaved?.();
+      },
     });
   }
 
@@ -105,6 +101,7 @@ export function NewRevenueDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         trigger={

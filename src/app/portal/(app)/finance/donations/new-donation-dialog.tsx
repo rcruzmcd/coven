@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { createDonationAction } from "./actions";
 import {
   DonationFormFields,
@@ -51,7 +51,6 @@ export function NewDonationDialog({
   lockEventSelection?: boolean;
   onSaved?: () => void;
 } & ControlledOpenProps) {
-  const router = useRouter();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [form, setForm] = useState<DonationFormState>(() =>
     emptyDonationForm(defaultEventId),
@@ -64,7 +63,7 @@ export function NewDonationDialog({
   const [loadedEvents, setLoadedEvents] = useState<EventOption[]>([]);
   const eventOptions = events ?? loadedEvents;
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
 
   useEffect(() => {
     if (!open) return;
@@ -114,17 +113,14 @@ export function NewDonationDialog({
     event.preventDefault();
     setError(null);
 
-    startTransition(async () => {
-      const result = await createDonationAction(packDonationFormData(form));
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      resetForm();
-      setOpen(false);
-      toast.success("Donation logged.");
-      onSaved?.();
-      router.refresh();
+    run(() => createDonationAction(packDonationFormData(form)), {
+      onError: setError,
+      onSuccess: () => {
+        resetForm();
+        setOpen(false);
+        toast.success("Donation logged.");
+        onSaved?.();
+      },
     });
   }
 
@@ -139,6 +135,7 @@ export function NewDonationDialog({
         }}
       />
       <PortalFormSurface
+        pending={isPending}
         open={open}
         onOpenChange={handleOpenChange}
         withTrigger={withTrigger}

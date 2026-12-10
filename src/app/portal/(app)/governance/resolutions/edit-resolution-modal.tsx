@@ -1,8 +1,8 @@
 "use client";
 
 import { MarkdownText } from "@/components/portal/markdown-text";
-import { FormEvent, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 import { updateResolutionAction, type Resolution } from "./resolutions-actions";
 import {
@@ -102,7 +102,6 @@ export function EditResolutionModal({
   people: PersonListItem[];
   meetings: ResolutionMeetingOption[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [availablePeople, setAvailablePeople] = useState(people);
@@ -116,7 +115,7 @@ export function EditResolutionModal({
     formStateFor(resolution),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useActionWithRefresh();
   const [discardTarget, setDiscardTarget] = useState<"toggle" | "close" | null>(
     null,
   );
@@ -142,6 +141,7 @@ export function EditResolutionModal({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (isPending) return;
     if (!nextOpen && mode === "edit" && dirty) {
       setDiscardTarget("close");
       return;
@@ -180,21 +180,22 @@ export function EditResolutionModal({
       return;
     }
 
-    startTransition(async () => {
-      const result = await updateResolutionAction(
-        resolution.id,
-        selectedMover.id,
-        selectedSeconder?.id ?? null,
-        packResolutionFormData(form),
-      );
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      setMode("view");
-      toast.success("Resolution saved.");
-      router.refresh();
-    });
+    run(
+      () =>
+        updateResolutionAction(
+          resolution.id,
+          selectedMover.id,
+          selectedSeconder?.id ?? null,
+          packResolutionFormData(form),
+        ),
+      {
+        onError: setError,
+        onSuccess: () => {
+          setMode("view");
+          toast.success("Resolution saved.");
+        },
+      },
+    );
   }
 
   return (
@@ -280,7 +281,7 @@ export function EditResolutionModal({
           </SheetHeader>
 
           {mode === "view" ? (
-            <div className="flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex-1 overflow-y-auto px-4 pb-4" inert={isPending}>
               <FieldGroup>
                 <ReadOnlyField
                   label="Meeting"
@@ -343,7 +344,10 @@ export function EditResolutionModal({
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 pb-4">
+              <div
+                className="flex-1 overflow-y-auto px-4 pb-4"
+                inert={isPending}
+              >
                 <FieldGroup>
                   <RequiredFieldsNote />
                   <ReadOnlyField
