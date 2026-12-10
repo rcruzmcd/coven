@@ -197,7 +197,7 @@ function TabCardActions({
   return (
     <CardAction className="flex flex-wrap items-center justify-end gap-2">
       {toolbar &&
-        toolbar({ eventId: event.id, eventName: event.name, onSaved })}
+        toolbar({ eventId: event.id, eventName: event.name, event, onSaved })}
       {settings && settings({ event, onSaved })}
     </CardAction>
   );
