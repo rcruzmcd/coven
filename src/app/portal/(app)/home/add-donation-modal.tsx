@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Printer, ScanLine } from "lucide-react";
+import { Printer } from "lucide-react";
 import {
   createDonationAction,
   getIntakeNumberedOnlyAction,
@@ -12,23 +12,15 @@ import {
   type DonationGiveawayGrant,
   type GiveawayTierOption,
 } from "./actions";
-import { classifyIntakeScanAction } from "./intake-scan-actions";
 import type { ReceivedItemCode } from "./donation-core";
 import { GiveawayTicketSummary } from "./giveaway-ticket-summary";
-import { TagScanner } from "@/components/portal/tag-scanner";
 import { listEventOptionsAction } from "../events/actions";
 import { listPeopleAction, type PersonListItem } from "../people/actions";
 import { PersonPicker, type PickedPerson } from "../people/person-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -46,10 +38,19 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { INTENDED_USES, type InventoryCategory } from "@/lib/inventory";
+import type { InventoryCategory } from "@/lib/inventory";
 import { todayInBrowser } from "@/lib/time";
-import { CategorySelect } from "@/components/portal/category-select";
-import { PhotoUploadField } from "@/components/portal/photo-upload-field";
+import { formatCurrency } from "@/lib/format";
+import { validateDonationItems } from "./donation-form";
+import {
+  createEmptyItem,
+  DonationItemsEditor,
+  firstErrorTarget,
+  issuesToItemErrors,
+  type ErrorFocusTarget,
+  type ItemDraft,
+  type ItemErrors,
+} from "./donation-items-editor";
 import { listInventoryCategoriesAction } from "../inventory/categories/actions";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
@@ -58,22 +59,6 @@ import {
   useControlledOpen,
   type ControlledOpenProps,
 } from "@/components/portal/use-controlled-open";
-
-const GENDERS = [
-  { value: "unisex", label: "Unisex" },
-  { value: "men", label: "Men" },
-  { value: "women", label: "Women" },
-  { value: "kids", label: "Kids" },
-  { value: "other", label: "Other" },
-];
-
-const CONDITIONS = [
-  { value: "new", label: "New" },
-  { value: "like_new", label: "Like new" },
-  { value: "good", label: "Good" },
-  { value: "fair", label: "Fair" },
-  { value: "poor", label: "Poor" },
-];
 
 // "saved" is the terminal step: every received item has a code to label it
 // with (#1420), and, when the donation was recorded against an event whose
@@ -94,44 +79,6 @@ const initialDonorState = {
 };
 
 type DonorState = typeof initialDonorState;
-
-type ItemDraft = {
-  key: string;
-  description: string;
-  size: string;
-  categoryId: string;
-  categoryDetail: string;
-  gender: string;
-  condition: string;
-  faceValue: string;
-  notes: string;
-  intendedUse: string;
-  giveawayTier: string;
-  photoUrl: string;
-  /** A pre-printed blank label scanned for this item (#1420). */
-  assetTag: string;
-  /** A manufacturer barcode scanned off it. */
-  barcode: string;
-};
-
-function createEmptyItem(assetTag = ""): ItemDraft {
-  return {
-    key: crypto.randomUUID(),
-    description: "",
-    size: "",
-    categoryId: "",
-    categoryDetail: "",
-    gender: "",
-    condition: "",
-    faceValue: "",
-    notes: "",
-    intendedUse: "gear_library",
-    giveawayTier: "",
-    photoUrl: "",
-    assetTag,
-    barcode: "",
-  };
-}
 
 export function AddDonationModal({
   triggerLabel = "Record donation",
@@ -162,9 +109,8 @@ export function AddDonationModal({
   const [items, setItems] = useState<ItemDraft[]>(() => [
     createEmptyItem(initialAssetTag),
   ]);
-  const [scanningKey, setScanningKey] = useState<string | null>(null);
-  const [scanMessage, setScanMessage] = useState<string | null>(null);
-  const [isScanPending, startScanTransition] = useTransition();
+  const [itemErrors, setItemErrors] = useState<ItemErrors>({});
+  const [errorFocus, setErrorFocus] = useState<ErrorFocusTarget | null>(null);
   const [saved, setSaved] = useState<SavedDonation | null>(null);
   const [sourceEventId, setSourceEventId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -241,77 +187,6 @@ export function AddDonationModal({
     setDonor((prev) => ({ ...prev, [key]: value }));
   }
 
-  function updateItem<K extends keyof ItemDraft>(
-    itemKey: string,
-    key: K,
-    value: ItemDraft[K],
-  ) {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.key === itemKey ? { ...item, [key]: value } : item,
-      ),
-    );
-  }
-
-  function toggleScanner(itemKey: string) {
-    setScanMessage(null);
-    setScanningKey((current) => (current === itemKey ? null : itemKey));
-  }
-
-  // A scan fills in what it identifies and never overwrites what the staffer
-  // already typed: a barcode prefills a second pair of the same gloves, it
-  // does not rename the first.
-  function handleIntakeScan(itemKey: string, scanned: string) {
-    setScanMessage(null);
-    startScanTransition(async () => {
-      const result = await classifyIntakeScanAction(scanned);
-      if ("error" in result) {
-        setScanMessage(result.error);
-        return;
-      }
-      const scan = result.data;
-      if (
-        scan.kind === "asset_tag" &&
-        items.some(
-          (other) => other.key !== itemKey && other.assetTag === scan.code,
-        )
-      ) {
-        setScanMessage(`Label ${scan.code} is already on another item here.`);
-        return;
-      }
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.key !== itemKey) return item;
-          if (scan.kind === "asset_tag")
-            return { ...item, assetTag: scan.code };
-          const categoryId =
-            item.categoryId ||
-            categories.find(
-              (category) => category.key === scan.prefill?.categoryKey,
-            )?.id ||
-            "";
-          return {
-            ...item,
-            barcode: scan.value,
-            description: item.description || scan.prefill?.description || "",
-            categoryId,
-          };
-        }),
-      );
-      setScanningKey(null);
-    });
-  }
-
-  function addItem() {
-    setItems((prev) => [...prev, createEmptyItem()]);
-  }
-
-  function removeItem(itemKey: string) {
-    setItems((prev) =>
-      prev.length > 1 ? prev.filter((item) => item.key !== itemKey) : prev,
-    );
-  }
-
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
     if (!nextOpen) {
@@ -323,8 +198,8 @@ export function AddDonationModal({
       setGiveawayTiers([]);
       setGrant(null);
       setSaved(null);
-      setScanningKey(null);
-      setScanMessage(null);
+      setItemErrors({});
+      setErrorFocus(null);
     }
   }
 
@@ -368,10 +243,30 @@ export function AddDonationModal({
       donatedOn: todayInBrowser(),
     };
 
+    // Every problem at once, before the round trip (#1975). The server runs
+    // the same checks again and the RPC stays the last word.
+    const issues = validateDonationItems(payload.items);
+    if (issues.length) {
+      setItemErrors(issuesToItemErrors(issues, items));
+      setErrorFocus(firstErrorTarget(issues, items));
+      return;
+    }
+
     startTransition(async () => {
       const result = await createDonationAction(payload);
       if ("error" in result) {
-        setError(result.error.message);
+        // The server's parser names every item problem too; shown on the
+        // rows like the form's own, rather than as one message at the end.
+        const serverIssues = Object.entries(result.error.fields ?? {}).map(
+          ([field, error]) => ({ field, error }),
+        );
+        const rowErrors = issuesToItemErrors(serverIssues, items);
+        if (Object.keys(rowErrors).length) {
+          setItemErrors(rowErrors);
+          setErrorFocus(firstErrorTarget(serverIssues, items));
+        } else {
+          setError(result.error.message);
+        }
         return;
       }
       router.refresh();
@@ -398,6 +293,11 @@ export function AddDonationModal({
     });
   }
 
+  const faceValueTotal = items.reduce(
+    (sum, item) => sum + (Number(item.faceValue) || 0),
+    0,
+  );
+
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       {withTrigger ? (
@@ -411,7 +311,9 @@ export function AddDonationModal({
       ) : null}
       {/* A right-hand sheet at a desk; `SheetContent` makes it the bottom
           drawer on a phone, as it does every sheet (#1561). */}
-      <SheetContent side="right" size="lg">
+      {/* Wide for the items table (#1975); the donor step and the
+          confirmation are a column of fields and keep the usual width. */}
+      <SheetContent side="right" size={step === "items" ? "wide" : "lg"}>
         <SheetHeader>
           <SheetTitle>Record a donation</SheetTitle>
           <SheetDescription>
@@ -483,6 +385,9 @@ export function AddDonationModal({
 
           <form
             id="add-donation-form"
+            // The browser's own check stops at the first empty field; the
+            // form's names every problem at once (#1975).
+            noValidate
             onSubmit={handleSubmit}
             className="mt-4"
             hidden={step === "saved"}
@@ -577,326 +482,17 @@ export function AddDonationModal({
               </FieldGroup>
             ) : (
               <FieldGroup>
-                {items.map((item, index) => (
-                  <FieldGroup
-                    key={item.key}
-                    className="rounded-md border border-[var(--line)] p-4"
-                  >
-                    <div className="flex items-center justify-between">
-                      <FieldLabel className="text-sm font-medium">
-                        Item {index + 1}
-                      </FieldLabel>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={items.length === 1}
-                        onClick={() => removeItem(item.key)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-
-                    <Field>
-                      <FieldLabel
-                        htmlFor={`itemDescription-${item.key}`}
-                        required
-                      >
-                        Item description
-                      </FieldLabel>
-                      <Textarea
-                        id={`itemDescription-${item.key}`}
-                        required
-                        value={item.description}
-                        onChange={(event) =>
-                          updateItem(
-                            item.key,
-                            "description",
-                            event.target.value,
-                          )
-                        }
-                      />
-                    </Field>
-
-                    <Field>
-                      {/* Not a <label>: the scanner below has its own, and
-                          is mounted only while scanning. */}
-                      <p className="text-sm font-medium">Label and barcode</p>
-                      <FieldDescription>
-                        {item.assetTag
-                          ? `Pre-printed label ${item.assetTag}.`
-                          : numberedOnly
-                            ? "Scan its numbered code, or save it without one."
-                            : "A new code is created when you save."}
-                        {item.barcode ? ` Barcode ${item.barcode}.` : ""}
-                      </FieldDescription>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-expanded={scanningKey === item.key}
-                          onClick={() => toggleScanner(item.key)}
-                        >
-                          <ScanLine />
-                          {scanningKey === item.key
-                            ? "Stop scanning"
-                            : "Scan label or barcode"}
-                        </Button>
-                        {item.assetTag && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => updateItem(item.key, "assetTag", "")}
-                          >
-                            Clear label
-                          </Button>
-                        )}
-                        {item.barcode && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => updateItem(item.key, "barcode", "")}
-                          >
-                            Clear barcode
-                          </Button>
-                        )}
-                      </div>
-                      {/* Mounted only while open, so closing stops the camera. */}
-                      {scanningKey === item.key && (
-                        <>
-                          <TagScanner
-                            onScan={(scanned) =>
-                              handleIntakeScan(item.key, scanned)
-                            }
-                            busy={isScanPending}
-                            idPrefix={`intake-${item.key}`}
-                          />
-                          <div aria-live="polite">
-                            {scanMessage && (
-                              <Alert variant="destructive">
-                                <AlertDescription>
-                                  {scanMessage}
-                                </AlertDescription>
-                              </Alert>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </Field>
-
-                    <Field orientation="responsive">
-                      <CategorySelect
-                        categories={categories}
-                        categoryId={item.categoryId}
-                        detail={item.categoryDetail}
-                        idPrefix={`item-${item.key}`}
-                        onCategoryChange={(value) =>
-                          updateItem(item.key, "categoryId", value)
-                        }
-                        onDetailChange={(value) =>
-                          updateItem(item.key, "categoryDetail", value)
-                        }
-                      />
-                      <Field>
-                        <FieldLabel htmlFor={`itemSize-${item.key}`}>
-                          Size
-                        </FieldLabel>
-                        <Input
-                          id={`itemSize-${item.key}`}
-                          value={item.size}
-                          onChange={(event) =>
-                            updateItem(item.key, "size", event.target.value)
-                          }
-                        />
-                      </Field>
-                    </Field>
-
-                    <Field orientation="responsive">
-                      <Field>
-                        <FieldLabel htmlFor={`itemGender-${item.key}`}>
-                          Gender
-                        </FieldLabel>
-                        <Select
-                          value={item.gender || null}
-                          onValueChange={(value) =>
-                            updateItem(item.key, "gender", value ?? "")
-                          }
-                        >
-                          <SelectTrigger
-                            id={`itemGender-${item.key}`}
-                            className="w-full"
-                          >
-                            <SelectValue placeholder="Select a gender">
-                              {(value: string) =>
-                                GENDERS.find((option) => option.value === value)
-                                  ?.label ?? "Select a gender"
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {GENDERS.map((option) => (
-                              <SelectItem
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor={`condition-${item.key}`}>
-                          Condition
-                        </FieldLabel>
-                        <Select
-                          value={item.condition || null}
-                          onValueChange={(value) =>
-                            updateItem(item.key, "condition", value ?? "")
-                          }
-                        >
-                          <SelectTrigger
-                            id={`condition-${item.key}`}
-                            className="w-full"
-                          >
-                            <SelectValue placeholder="Select a condition">
-                              {(value: string) =>
-                                CONDITIONS.find(
-                                  (option) => option.value === value,
-                                )?.label ?? "Select a condition"
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {CONDITIONS.map((option) => (
-                              <SelectItem
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </Field>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel htmlFor={`faceValue-${item.key}`}>
-                        Face value ($)
-                      </FieldLabel>
-                      <Input
-                        id={`faceValue-${item.key}`}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={item.faceValue}
-                        onChange={(event) =>
-                          updateItem(item.key, "faceValue", event.target.value)
-                        }
-                      />
-                    </Field>
-
-                    <Field>
-                      <FieldLabel htmlFor={`intendedUse-${item.key}`}>
-                        Intended use
-                      </FieldLabel>
-                      <Select
-                        value={item.intendedUse || null}
-                        onValueChange={(value) =>
-                          updateItem(item.key, "intendedUse", value ?? "")
-                        }
-                      >
-                        <SelectTrigger
-                          id={`intendedUse-${item.key}`}
-                          className="w-full"
-                        >
-                          <SelectValue placeholder="Select an intended use">
-                            {(value: string) =>
-                              INTENDED_USES.find(
-                                (option) => option.value === value,
-                              )?.label ?? "Select an intended use"
-                            }
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {INTENDED_USES.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FieldDescription>
-                        Gear library items go on the public gear library. Choose
-                        giveaway for prize stock like vouchers or gift cards.
-                      </FieldDescription>
-                    </Field>
-
-                    {giveawayTiers.length > 0 && (
-                      <Field>
-                        <FieldLabel htmlFor={`giveawayTier-${item.key}`}>
-                          Giveaway tier
-                        </FieldLabel>
-                        <Select
-                          value={item.giveawayTier || null}
-                          onValueChange={(value) =>
-                            updateItem(item.key, "giveawayTier", value ?? "")
-                          }
-                        >
-                          <SelectTrigger
-                            id={`giveawayTier-${item.key}`}
-                            className="w-full"
-                          >
-                            <SelectValue placeholder="Match on item type">
-                              {(value: string) =>
-                                giveawayTiers.find((tier) => tier.key === value)
-                                  ?.label ?? "Match on item type"
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {giveawayTiers.map((tier) => (
-                              <SelectItem key={tier.id} value={tier.key}>
-                                {tier.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FieldDescription>
-                          Sets how many tickets this item earns. Left unset, the
-                          tier is matched from the item type.
-                        </FieldDescription>
-                      </Field>
-                    )}
-
-                    <Field>
-                      <FieldLabel htmlFor={`itemNotes-${item.key}`}>
-                        Item notes
-                      </FieldLabel>
-                      <Textarea
-                        id={`itemNotes-${item.key}`}
-                        value={item.notes}
-                        onChange={(event) =>
-                          updateItem(item.key, "notes", event.target.value)
-                        }
-                      />
-                    </Field>
-
-                    <PhotoUploadField
-                      idPrefix={`item-${item.key}`}
-                      value={item.photoUrl}
-                      onChange={(url) => updateItem(item.key, "photoUrl", url)}
-                    />
-                  </FieldGroup>
-                ))}
-
-                <Button type="button" variant="secondary" onClick={addItem}>
-                  + Add another item
-                </Button>
+                <RequiredFieldsNote />
+                <DonationItemsEditor
+                  items={items}
+                  setItems={setItems}
+                  errors={itemErrors}
+                  setErrors={setItemErrors}
+                  categories={categories}
+                  giveawayTiers={giveawayTiers}
+                  numberedOnly={numberedOnly}
+                  focusTarget={errorFocus}
+                />
 
                 {error && (
                   <Alert variant="destructive">
@@ -919,6 +515,12 @@ export function AddDonationModal({
             </Button>
           ) : (
             <>
+              <p className="app-muted mr-auto min-w-0 self-center text-sm">
+                {items.length === 1 ? "1 item" : `${items.length} items`}
+                {faceValueTotal > 0
+                  ? ` · ${formatCurrency(faceValueTotal)} face value`
+                  : ""}
+              </p>
               <Button
                 type="button"
                 variant="secondary"

@@ -73,6 +73,12 @@ export function fromParseError(
   return actionError(
     "invalid_input",
     parsed.error,
-    parsed.field ? { [parsed.field]: parsed.error } : undefined,
+    parsed.errors?.length
+      ? Object.fromEntries(
+          parsed.errors.map((issue) => [issue.field, issue.error]),
+        )
+      : parsed.field
+        ? { [parsed.field]: parsed.error }
+        : undefined,
   );
 }

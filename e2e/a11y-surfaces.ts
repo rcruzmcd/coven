@@ -391,6 +391,37 @@ export const SURFACES: Surface[] = [
     },
     mutates: true,
   },
+  {
+    // Donation intake's items step in its error state (#1975): the table of
+    // rows, every invalid input marked and the summary above them. Saving
+    // empty never reaches the server -- the form names the problems itself --
+    // so nothing is written. Both viewports: a wide table at a desk, folded
+    // cards in a phone's drawer.
+    name: "donation-intake-errors",
+    routes: ["/portal/inventory/donations"],
+    viewports: ["desktop", "mobile"],
+    open: async (page) => {
+      const opened = await clickIfPresent(
+        page,
+        () => page.getByRole("button", { name: "Add donation", exact: true }),
+        () => modal(page).first().waitFor({ state: "visible", timeout: 5_000 }),
+      );
+      if (!opened) return false;
+      const sheet = modal(page).first();
+      await sheet.getByRole("checkbox", { name: "Anonymous donor" }).click();
+      await sheet.getByRole("button", { name: "Continue" }).click();
+      await sheet.getByRole("button", { name: "Save donation" }).click();
+      return await sheet
+        .getByText(/problems? needs? fixing/)
+        .waitFor({ state: "visible", timeout: 5_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+    },
+    close: pressEscape,
+    mutates: true,
+  },
   // An event's Social content section (#1795) and the two overlays it opens
   // (#1797). A rail section is not a tab, so the tab-panel openers never reach
   // it, and the primary-dialog opener only sees the default section.
