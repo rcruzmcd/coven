@@ -13,8 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
+  isSignInCodeLength,
   normalizeSignInCode,
-  SIGN_IN_CODE_LENGTH,
+  SIGN_IN_CODE_MAX_LENGTH,
+  SIGN_IN_CODE_MIN_LENGTH,
   SIGN_IN_CODE_REJECTED,
 } from "@/lib/constituent/sign-in-code";
 import { sendSignInCodeAction } from "./sign-in-code-actions";
@@ -34,8 +36,8 @@ import { sendSignInCodeAction } from "./sign-in-code-actions";
  * refresh the page so the server reads the new session -- is its own.
  *
  * `preview` (a staff preview of an event, #1764) walks the same two screens
- * without sending a code or signing anyone in: any code of the right length
- * is accepted, and `onVerified` is the caller's to interpret.
+ * without sending a code or signing anyone in: any code of a length Auth could
+ * mint is accepted, and `onVerified` is the caller's to interpret.
  */
 export function EmailCodeForm({
   idPrefix,
@@ -72,7 +74,7 @@ export function EmailCodeForm({
     setError(null);
     if (preview) {
       setNotice(
-        `Preview: no code was sent. Enter any ${SIGN_IN_CODE_LENGTH} digits to continue.`,
+        `Preview: no code was sent. Enter any ${SIGN_IN_CODE_MIN_LENGTH} digits to continue.`,
       );
       setCode("");
       setPhase("code");
@@ -99,8 +101,8 @@ export function EmailCodeForm({
   async function handleVerify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const token = normalizeSignInCode(code);
-    if (token.length !== SIGN_IN_CODE_LENGTH) {
-      setError(`Enter the ${SIGN_IN_CODE_LENGTH}-digit code from the email.`);
+    if (!isSignInCodeLength(token)) {
+      setError("Enter the code from the email.");
       return;
     }
     setError(null);
@@ -186,7 +188,8 @@ export function EmailCodeForm({
             inputMode="numeric"
             autoComplete="one-time-code"
             required
-            maxLength={SIGN_IN_CODE_LENGTH + 2}
+            // Room for a pasted separator or two around the longest code.
+            maxLength={SIGN_IN_CODE_MAX_LENGTH + 4}
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />

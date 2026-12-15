@@ -139,6 +139,40 @@ describe("RegistrationEmailStep", () => {
     ]);
   });
 
+  // Production's Auth project mints 8 digits; the form once cut every code
+  // to 6, so no production code could verify.
+  test("an 8-digit code reaches Auth whole", async () => {
+    const user = userEvent.setup();
+    renderStep();
+    await askForCode(user);
+    await user.type(screen.getByLabelText(/^Code/), "1234 5678");
+    await user.click(
+      screen.getByRole("button", { name: "Fill in my details" }),
+    );
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(verifyOtp).toHaveBeenCalledWith({
+      email: "rider@example.com",
+      token: "12345678",
+      type: "email",
+    });
+  });
+
+  test("a code too short for Auth to have minted is not sent", async () => {
+    const user = userEvent.setup();
+    renderStep();
+    await askForCode(user);
+    await user.type(screen.getByLabelText(/^Code/), "12345");
+    await user.click(
+      screen.getByRole("button", { name: "Fill in my details" }),
+    );
+
+    expect(
+      await screen.findByText("Enter the code from the email."),
+    ).toBeInTheDocument();
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
   test("a refused code is one generic sentence with a resend", async () => {
     verifyOtp.mockImplementationOnce(async () => ({
       error: { code: "otp_expired", message: "Token has expired" },
