@@ -47,6 +47,7 @@ function cards(
   permissions: PermissionMap,
   options: EventGroupOptions = {
     carpoolsEnabled: true,
+    partnerRideEnabled: true,
     hasPlaceQuestion: true,
     hasSnapshotQuestion: true,
   },
@@ -69,6 +70,13 @@ describe("eventGroups", () => {
       "carpools",
     );
     expect(cards(FULL_ACCESS, { carpoolsEnabled: true })).toContain("carpools");
+  });
+
+  test("Partner ride is listed only on an event that offers one (#2003)", () => {
+    expect(cards(FULL_ACCESS, {})).not.toContain("partner-ride");
+    expect(cards(FULL_ACCESS, { partnerRideEnabled: true })).toContain(
+      "partner-ride",
+    );
   });
 
   test("Where registrants come from is listed only with a place question (#1701)", () => {
@@ -264,6 +272,7 @@ describe("eventGroups", () => {
     for (const value of [
       "registrants",
       "carpools",
+      "partner-ride",
       "discount-codes",
     ] as const) {
       expect(entry(value).settingsActions).toBeDefined();
@@ -290,7 +299,7 @@ describe("eventGroups for a guest's grant", () => {
   function guestSections(level: "view" | "manage", areas: EventGrant["areas"]) {
     return eventGroups(
       NO_ROLE,
-      { carpoolsEnabled: true },
+      { carpoolsEnabled: true, partnerRideEnabled: true },
       { event_id: "event-1", level, areas },
     ).flatMap((group) => group.tabs);
   }

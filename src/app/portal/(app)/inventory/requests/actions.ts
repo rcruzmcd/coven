@@ -10,15 +10,14 @@ import {
   MAX_DELIVERY_INSTRUCTIONS_LENGTH,
   MAX_PASSPHRASE_HELP_TEXT_LENGTH,
   MAX_PASSPHRASE_LENGTH,
-  MAX_PAYMENT_METHODS,
-  MAX_PAYMENT_METHOD_HANDLE_LENGTH,
-  MAX_PAYMENT_METHOD_INSTRUCTIONS_LENGTH,
-  MAX_PAYMENT_METHOD_LABEL_LENGTH,
-  PAYMENT_METHOD_KEY_PATTERN,
   isGearRequestStatus,
   type GearRequestStatus,
-  type PaymentMethod,
 } from "@/lib/gear-requests";
+import {
+  PAYMENT_METHODS_INVALID_MESSAGE,
+  validatePaymentMethods,
+  type PaymentMethod,
+} from "@/lib/payment-methods";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getRequestOrigin } from "@/lib/request-origin";
 import { personDisplayName } from "@/lib/format";
@@ -264,8 +263,7 @@ export type GearRequestSettingsInput = {
 
 const SETTINGS_ERROR_MESSAGES: Record<string, string> = {
   PERMISSION_DENIED: "You don't have permission to change these settings.",
-  PAYMENT_METHODS_INVALID:
-    "Each payment method needs a name, and the names must be distinct.",
+  PAYMENT_METHODS_INVALID: PAYMENT_METHODS_INVALID_MESSAGE,
   INSTRUCTIONS_TOO_LONG: `Instructions must be ${MAX_DELIVERY_INSTRUCTIONS_LENGTH} characters or fewer.`,
 };
 
@@ -291,39 +289,9 @@ export async function updateGearRequestSettingsAction(
   );
   if (permissionError) return permissionError;
 
-  if (input.paymentMethods.length > MAX_PAYMENT_METHODS) {
-    return {
-      error: `List up to ${MAX_PAYMENT_METHODS} payment methods.`,
-    };
-  }
-  const seen = new Set<string>();
-  const methods: PaymentMethod[] = [];
-  for (const method of input.paymentMethods) {
-    const label = method.label.trim();
-    if (!label) return { error: "Each payment method needs a name." };
-    if (label.length > MAX_PAYMENT_METHOD_LABEL_LENGTH) {
-      return {
-        error: `Payment method names must be ${MAX_PAYMENT_METHOD_LABEL_LENGTH} characters or fewer.`,
-      };
-    }
-    if (!PAYMENT_METHOD_KEY_PATTERN.test(method.key) || seen.has(method.key)) {
-      return { error: SETTINGS_ERROR_MESSAGES.PAYMENT_METHODS_INVALID };
-    }
-    seen.add(method.key);
-    const handle = method.handle.trim();
-    const instructions = method.instructions.trim();
-    if (handle.length > MAX_PAYMENT_METHOD_HANDLE_LENGTH) {
-      return {
-        error: `Handles must be ${MAX_PAYMENT_METHOD_HANDLE_LENGTH} characters or fewer.`,
-      };
-    }
-    if (instructions.length > MAX_PAYMENT_METHOD_INSTRUCTIONS_LENGTH) {
-      return {
-        error: `Payment instructions must be ${MAX_PAYMENT_METHOD_INSTRUCTIONS_LENGTH} characters or fewer.`,
-      };
-    }
-    methods.push({ key: method.key, label, handle, instructions });
-  }
+  const validated = validatePaymentMethods(input.paymentMethods);
+  if ("error" in validated) return validated;
+  const methods = validated.data;
   if (
     input.meetupInstructions.length > MAX_DELIVERY_INSTRUCTIONS_LENGTH ||
     input.shippingInstructions.length > MAX_DELIVERY_INSTRUCTIONS_LENGTH

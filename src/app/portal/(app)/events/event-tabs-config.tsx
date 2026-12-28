@@ -28,6 +28,8 @@ import { StaffTab } from "./staff-tab";
 import { AttendanceTab } from "./attendance-tab";
 import { RegistrantsTab } from "./registrants-tab";
 import { CarpoolsTab } from "./carpools-tab";
+import { PartnerRideSettingsDialog } from "./partner-ride-settings-dialog";
+import { PartnerRideTab } from "./partner-ride-tab";
 import { PlaceBreakdownTab } from "./place-breakdown-tab";
 import { AnswerBreakdownTab } from "./answer-breakdown-tab";
 import { DiscountCodesTab } from "./discount-codes-tab";
@@ -78,6 +80,7 @@ export type TabValue =
   | "registrants"
   | "registrant-emails"
   | "carpools"
+  | "partner-ride"
   | "places"
   | "answers"
   | "discount-codes"
@@ -247,6 +250,7 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
       "age",
       "options",
       "carpools",
+      "partner ride",
     ],
     group: "overview",
     kind: "form",
@@ -370,6 +374,21 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
     // since this card is listed only while it is on.
     settingsActions: (ctx) => (
       <CarpoolSettingsDialog event={ctx.event} onSaved={ctx.onSaved} />
+    ),
+  },
+  {
+    // #2003. Only on an event with Offer a partner ride on. The switch stays
+    // on Registration, as Carpools' does and for its reason.
+    value: "partner-ride",
+    area: "registrations",
+    label: "Partner ride",
+    keywords: ["bus", "shuttle", "transport", "company", "seats", "waiver"],
+    group: "guests",
+    kind: "plain",
+    shownWhen: "partnerRideEnabled",
+    render: (ctx) => <PartnerRideTab event={ctx.event} />,
+    settingsActions: (ctx) => (
+      <PartnerRideSettingsDialog event={ctx.event} onSaved={ctx.onSaved} />
     ),
   },
   {
@@ -910,6 +929,8 @@ export type EventGroup = {
 export type EventGroupOptions = {
   /** `events.carpools_enabled` (#1649). */
   carpoolsEnabled?: boolean;
+  /** `events.partner_ride_enabled` (#2003). */
+  partnerRideEnabled?: boolean;
   /** The event asks a current `place` question (#1701). */
   hasPlaceQuestion?: boolean;
   /**

@@ -40,8 +40,8 @@ import {
   PAYMENT_METHODS_SETTING_KEY,
   SHIPPING_INSTRUCTIONS_SETTING_KEY,
   isDeliveryMethod,
-  parsePaymentMethods,
 } from "@/lib/gear-requests";
+import { parsePaymentMethods } from "@/lib/payment-methods";
 import { personDisplayName } from "@/lib/format";
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
 import { ClipboardList, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -21,6 +21,12 @@ import { PlaceCombobox } from "@/components/place-combobox";
 import type { PlaceOption } from "@/lib/places/search-places-action";
 import { PARTY_INCLUDES_MINOR_QUESTION } from "@/lib/minors";
 import { NO_INSTAGRAM_LABEL } from "@/lib/registration-contact";
+import { PaymentMethodsEditor } from "@/components/portal/payment-methods-editor";
+import {
+  withPaymentMethodKeys,
+  type PaymentMethod,
+} from "@/lib/payment-methods";
+import { updateRidePaymentMethodsAction } from "./partner-ride-actions";
 import {
   updateAsksAboutMinorsAction,
   updateRequiresInstagramAction,
@@ -39,10 +45,13 @@ export function RegistrationSettingsSheet({
   asksAboutMinors,
   requiresInstagram,
   serviceArea,
+  ridePaymentMethods,
 }: {
   asksAboutMinors: boolean;
   requiresInstagram: boolean;
   serviceArea: PlaceOption[];
+  /** Null when they could not be read: saving would replace them. */
+  ridePaymentMethods: PaymentMethod[] | null;
 }) {
   // Remounted on open, so each switch starts from the server's value.
   const [openKey, setOpenKey] = useState(0);
@@ -61,7 +70,7 @@ export function RegistrationSettingsSheet({
         <SheetHeader>
           <SheetTitle>Registration</SheetTitle>
           <SheetDescription>
-            What the public registration form asks, for every event.
+            Registration settings that apply to every event.
           </SheetDescription>
         </SheetHeader>
         <div
@@ -95,6 +104,9 @@ export function RegistrationSettingsSheet({
             confirmation email. Staff adding a registrant are not held to it.
           </SettingSwitch>
           <ServiceAreaSetting initial={serviceArea} />
+          {ridePaymentMethods && (
+            <RidePaymentMethodsSetting initial={ridePaymentMethods} />
+          )}
         </div>
       </SheetContent>
     </Sheet>
@@ -198,6 +210,64 @@ function ServiceAreaSetting({ initial }: { initial: PlaceOption[] }) {
         </Alert>
       )}
     </div>
+  );
+}
+
+/**
+ * How partner rides are paid for (#2003), on every event that offers one;
+ * each event then chooses which of these it takes. Saved with a button,
+ * unlike the switches above, since a method is several typed fields.
+ */
+function RidePaymentMethodsSetting({ initial }: { initial: PaymentMethod[] }) {
+  const [methods, setMethods] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const { isPending, startTransition, refreshThen } = useActionWithRefresh();
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    const keyed = withPaymentMethodKeys(methods);
+    startTransition(async () => {
+      const outcome = await runAction<RegistrationSettingsResult>(
+        () => updateRidePaymentMethodsAction(keyed),
+        {
+          success: "Partner ride payment methods saved.",
+          onError: setError,
+          onSuccess: () => refreshThen(),
+        },
+      );
+      if (outcome.ok) setMethods(keyed);
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <PaymentMethodsEditor
+        idPrefix="ride-payment-method"
+        methods={methods}
+        onChange={setMethods}
+        disabled={isPending}
+        heading="Partner ride payment methods"
+        description="How registrants can pay you for a partner ride, e.g. Venmo. Each event with a ride chooses which of these it takes. The handle and instructions are shown once someone has asked for seats."
+        emptyText="No payment methods yet. A partner ride can't take requests until there is at least one."
+      />
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex items-center justify-end gap-2">
+        {isPending && <Spinner className="size-4" />}
+        <Button
+          type="submit"
+          size="sm"
+          disabled={isPending}
+          focusableWhenDisabled
+        >
+          Save payment methods
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { detailTitle } from "@/lib/portal/detail-title";
+import { PARTNER_RIDE_COLUMNS } from "@/lib/partner-ride";
+import { getRidePaymentMethods } from "@/lib/registration-settings";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -92,7 +94,7 @@ export default async function EventDetailPage({
   const { data: eventRow, error } = await supabase
     .from("events")
     .select(
-      "id, name, location, starts_at, ends_at, timezone, visibility, status, attendance_count, attendance_notes, description, capacity, registration_enabled, registration_deadline, auto_assign_discount_codes, minimum_age, confirmation_note, group_chat_enabled, group_chat_label, reminder_enabled, reminder_days_before, reminder_intro, carpools_enabled, asks_profile_questions, requires_waiver, shows_photo_notice, giving_url, giving_provider_label, giving_goal, giving_ends_on, giving_visibility, carpool_seats_question_id, carpool_cost_notice, budget_amount, event_lead_id, event_lead:people!events_event_lead_id_fkey(id, name, preferred_name, email, phone), report_status, report_summary, feedback_notes, content_notes, report_submitted_at, report_submitted_by, flier_url, event_programs(program_id), registration_options_prompt, registration_options:event_registration_options(id, label, cap, price, sort_order), registration_questions:event_registration_questions(id, kind, prompt, help, column_label, required, sort_order, options, min_value, max_value, show_if, shares_contact, place_granularity, place_allow_other, allow_other, archived_at)",
+      `id, name, location, starts_at, ends_at, timezone, visibility, status, attendance_count, attendance_notes, description, capacity, registration_enabled, registration_deadline, auto_assign_discount_codes, minimum_age, confirmation_note, group_chat_enabled, group_chat_label, reminder_enabled, reminder_days_before, reminder_intro, carpools_enabled, partner_ride_enabled, asks_profile_questions, requires_waiver, shows_photo_notice, giving_url, giving_provider_label, giving_goal, giving_ends_on, giving_visibility, carpool_seats_question_id, carpool_cost_notice, budget_amount, event_lead_id, event_lead:people!events_event_lead_id_fkey(id, name, preferred_name, email, phone), report_status, report_summary, feedback_notes, content_notes, report_submitted_at, report_submitted_by, flier_url, partner_ride:event_partner_rides(${PARTNER_RIDE_COLUMNS}), event_programs(program_id), registration_options_prompt, registration_options:event_registration_options(id, label, cap, price, sort_order), registration_questions:event_registration_questions(id, kind, prompt, help, column_label, required, sort_order, options, min_value, max_value, show_if, shares_contact, place_granularity, place_allow_other, allow_other, archived_at)`,
     )
     .eq("id", eventId)
     .maybeSingle<RawEventRow>();
@@ -137,6 +139,11 @@ export default async function EventDetailPage({
       }),
   };
 
+  // #2003. What the Partner ride card offers to choose from.
+  if (event.partner_ride_enabled) {
+    event.ride_payment_methods = (await getRidePaymentMethods(supabase)) ?? [];
+  }
+
   // #1745. Whether the Profile answers card has anything to break down. Read
   // under RLS, so a reader without `person_answers: view` gets no rows, and
   // the card's own access check drops it for them anyway.
@@ -160,6 +167,7 @@ export default async function EventDetailPage({
     permissions,
     {
       carpoolsEnabled: event.carpools_enabled ?? false,
+      partnerRideEnabled: event.partner_ride_enabled ?? false,
       hasPlaceQuestion: (event.registration_questions ?? []).some(
         (question) => question.kind === "place",
       ),

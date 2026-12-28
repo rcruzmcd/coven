@@ -21,6 +21,14 @@ mock.module("./actions", () => ({
   updateEventAutoAssignAction: autoAssignMock,
 }));
 
+const partnerRideMock = actionMock();
+mock.module("./partner-ride-actions", () => ({
+  updateEventPartnerRideAction: partnerRideMock,
+  updateRidePaymentMethodsAction: actionMock(),
+}));
+
+const { PartnerRideSettingsDialog } =
+  await import("./partner-ride-settings-dialog");
 const { GroupChatSettingsDialog } =
   await import("./group-chat-settings-dialog");
 const { CarpoolSettingsDialog } = await import("./carpool-settings-dialog");
@@ -66,6 +74,7 @@ beforeEach(() => {
   groupChatMock.mockClear();
   carpoolMock.mockClear();
   autoAssignMock.mockClear();
+  partnerRideMock.mockClear();
 });
 
 describe("GroupChatSettingsDialog (#1781)", () => {
@@ -96,6 +105,59 @@ describe("GroupChatSettingsDialog (#1781)", () => {
     const formData = groupChatMock.mock.calls[0][1];
     expect(formData.get("groupChatEnabled")).toBe("on");
     expect(formData.get("groupChatLabel")).toBe("Instagram chat");
+  });
+});
+
+describe("PartnerRideSettingsDialog (#2003)", () => {
+  const method = (key: string, label: string) => ({
+    key,
+    label,
+    handle: "",
+    instructions: "",
+  });
+
+  test("a new ride starts from the event's date with every method ticked", async () => {
+    const user = userEvent.setup();
+    render(
+      <PartnerRideSettingsDialog
+        event={makeEvent({
+          partner_ride: null,
+          ride_payment_methods: [
+            method("venmo", "Venmo"),
+            method("zelle", "Zelle"),
+          ],
+        })}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Partner ride settings" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText(/^Company\b(?!'s)/),
+      "Bus Co",
+    );
+    await user.type(within(dialog).getByLabelText(/^Price per seat/), "45");
+    await user.type(within(dialog).getByLabelText(/^Seats available/), "50");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Zelle" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(partnerRideMock).toHaveBeenCalledTimes(1));
+    const formData = partnerRideMock.mock.calls[0][1];
+    expect(formData.getAll("paymentMethods")).toEqual(["venmo"]);
+    expect(formData.get("paymentDeadline")).toBe("2026-09-01T14:00:00.000Z");
+    expect(formData.get("companyName")).toBe("Bus Co");
+  });
+
+  test("says where to add payment methods when there are none", async () => {
+    const user = userEvent.setup();
+    render(<PartnerRideSettingsDialog event={makeEvent()} />);
+    await user.click(
+      screen.getByRole("button", { name: "Partner ride settings" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    expect(within(dialog).getByText(/None set up yet/)).toBeInTheDocument();
   });
 });
 

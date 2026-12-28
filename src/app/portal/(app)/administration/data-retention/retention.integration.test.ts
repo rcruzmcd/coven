@@ -907,6 +907,58 @@ describe("run_retention_purge", () => {
     });
   });
 
+  // #2003. A booking is a payment record and holds no names; its riders do.
+  test("partner ride riders lose their names, the booking keeps its amount", async () => {
+    await setMode("event_registrations", "enforce");
+    const now = new Date().toISOString();
+    const event = await createPublishedEvent(
+      { startsAt: now, endsAt: now },
+      admin,
+    );
+    cleanups.push(event.cleanup);
+    // Already anonymized but for its rider, so the rider alone selects it.
+    const { data: registration, error } = await admin
+      .from("event_registrations")
+      .insert({ event_id: event.id, name: "Removed", email: "", party_size: 1 })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const scope = { tenant_id: await tenantId(), event_id: event.id };
+    const { data: booking, error: bookingError } = await serviceClient
+      .from("event_ride_bookings")
+      .insert({
+        ...scope,
+        registration_id: registration.id,
+        seats: 1,
+        unit_price: 45,
+        payment_method: "venmo",
+        reference_code: `RIDE-${crypto.randomUUID().slice(0, 8)}`,
+        status: "confirmed",
+        confirmed_at: now,
+      })
+      .select("id")
+      .single();
+    if (bookingError) throw bookingError;
+    const { error: riderError } = await serviceClient
+      .from("event_ride_booking_riders")
+      .insert({ ...scope, booking_id: booking.id, position: 1, name: "Ana" });
+    if (riderError) throw riderError;
+
+    await runPurge({ dryRun: false, asOf: clockAt(3 * YEAR + 2 * DAY) });
+
+    const { data: after } = await serviceClient
+      .from("event_ride_bookings")
+      .select("status, seats, unit_price, event_ride_booking_riders(name)")
+      .eq("id", booking.id)
+      .single();
+    expect(after).toEqual({
+      status: "confirmed",
+      seats: 1,
+      unit_price: 45,
+      event_ride_booking_riders: [{ name: null }],
+    });
+  });
+
   // #1501. Free text can hold an address, and a consent to share contact
   // details with a partner is worthless once the row names nobody, so rule C
   // deletes a registration's answers when it anonymizes it -- and picks a row

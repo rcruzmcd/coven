@@ -14,7 +14,8 @@ import {
 } from "@/lib/notifications/email-shell";
 import { GEAR_REQUEST_CONFIRMATION_KIND } from "@/lib/notifications/kinds";
 import type { RenderedEmail } from "@/lib/notifications/rendered-email";
-import type { DeliveryMethod, PaymentMethod } from "@/lib/gear-requests";
+import type { DeliveryMethod } from "@/lib/gear-requests";
+import type { PaymentMethod } from "@/lib/payment-methods";
 
 /**
  * The confirmation a requester gets after asking for gear (#1032): what they

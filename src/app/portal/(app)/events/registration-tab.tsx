@@ -115,6 +115,7 @@ function formStateFor(event: EventRow) {
     registrationDeadline: toDatetimeLocalValue(event.registration_deadline),
     minimumAge: minimumAgeChoice(event.minimum_age),
     carpoolsEnabled: event.carpools_enabled ?? false,
+    partnerRideEnabled: event.partner_ride_enabled ?? false,
     asksProfileQuestions: event.asks_profile_questions ?? true,
     requiresWaiver: event.requires_waiver ?? true,
     showsPhotoNotice: event.shows_photo_notice ?? true,
@@ -224,6 +225,7 @@ export function RegistrationTab({
       form.minimumAge === NO_MINIMUM_AGE ? "" : form.minimumAge,
     );
     formData.set("carpoolsEnabled", form.carpoolsEnabled ? "on" : "off");
+    formData.set("partnerRideEnabled", form.partnerRideEnabled ? "on" : "off");
     for (const { key } of REGISTRATION_ASKS) {
       formData.set(key, form[key] ? "on" : "off");
     }
@@ -334,6 +336,12 @@ export function RegistrationTab({
           htmlFor="registration-carpoolsEnabled"
         >
           {form.carpoolsEnabled ? "On" : "Off"}
+        </ReadOnlyField>
+        <ReadOnlyField
+          label="Offer a partner ride"
+          htmlFor="registration-partnerRideEnabled"
+        >
+          {form.partnerRideEnabled ? "On" : "Off"}
         </ReadOnlyField>
         {REGISTRATION_ASKS.map(({ key, label }) => (
           <ReadOnlyField
@@ -447,6 +455,24 @@ export function RegistrationTab({
             id="registration-carpoolsEnabled"
             checked={form.carpoolsEnabled}
             onCheckedChange={(checked) => update("carpoolsEnabled", checked)}
+          />
+        </Field>
+
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="registration-partnerRideEnabled">
+              Offer a partner ride
+            </FieldLabel>
+            <FieldDescription>
+              Adds a Partner ride section for a ride with an outside company
+              that registrants pay you for. The company, price and seats are set
+              on that card. Turning it off keeps its records.
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id="registration-partnerRideEnabled"
+            checked={form.partnerRideEnabled}
+            onCheckedChange={(checked) => update("partnerRideEnabled", checked)}
           />
         </Field>
 
