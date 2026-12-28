@@ -43,6 +43,11 @@
  * registration and an event from another tenant -- is asserted directly in
  * `src/app/portal/(app)/events/carpools.integration.test.ts`.
  *
+ * `event_partner_rides`, `event_ride_bookings` and `event_ride_booking_riders`
+ * (#2003) are absent for the same reason: no seeded event offers a partner
+ * ride. Their access is asserted directly in
+ * `src/app/portal/(app)/events/partner-ride.integration.test.ts`.
+ *
  * `event_carpool_assignment_emails` (#1651) is absent for the same reason: a
  * row exists only once staff email a car its assignments. It has no policies
  * and no grants -- only SECURITY DEFINER functions and the service role reach

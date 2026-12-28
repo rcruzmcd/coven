@@ -129,6 +129,8 @@ export type EventRegistrationFormData = {
   minimumAge: MinimumAge | null | undefined;
   /** #1649. The carpools switch, null when the form did not send it. */
   carpoolsEnabled: boolean | null;
+  /** #2003. The partner ride switch, null when the form did not send it. */
+  partnerRideEnabled: boolean | null;
   /** #1946. What registration asks; each null when the form did not send it. */
   asksProfileQuestions: boolean | null;
   requiresWaiver: boolean | null;
@@ -203,6 +205,7 @@ export function parseEventRegistrationForm(
       registrationDeadline: registrationDeadlineIso,
       minimumAge,
       carpoolsEnabled,
+      partnerRideEnabled: optionalSwitch(formData, "partnerRideEnabled"),
       asksProfileQuestions: optionalSwitch(formData, "asksProfileQuestions"),
       requiresWaiver: optionalSwitch(formData, "requiresWaiver"),
       showsPhotoNotice: optionalSwitch(formData, "showsPhotoNotice"),
