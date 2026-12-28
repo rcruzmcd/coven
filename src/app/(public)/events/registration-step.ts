@@ -2,6 +2,7 @@ import { ADULTS_ONLY_CONFIRMATION_REQUIRED_CODE } from "@/lib/adults-only";
 import { MINOR_CONTACTS_REQUIRED_CODE } from "@/lib/minors";
 import { REGISTRATION_OPTION_ERROR_CODES } from "@/lib/registration-options";
 import { REGISTRATION_ANSWER_ERROR_CODES } from "@/lib/registration-questions";
+import { PARTNER_RIDE_REQUEST_ERROR_CODES } from "@/lib/partner-ride-request";
 import { REGISTRATION_CONTACT_ERROR_CODES } from "@/lib/registration-contact";
 
 /**
@@ -41,6 +42,8 @@ const EVENT_ERROR_CODES = new Set([
   ...REGISTRATION_OPTION_ERROR_CODES,
   // #1501. The event's questions are asked on this step too.
   ...REGISTRATION_ANSWER_ERROR_CODES,
+  // #2004. So is the ride; the form comes back with everything typed.
+  ...PARTNER_RIDE_REQUEST_ERROR_CODES,
 ]);
 
 /**

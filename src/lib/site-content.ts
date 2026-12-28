@@ -2098,6 +2098,22 @@ export const SITE_CONTENT_SLOTS: readonly ContentSlot[] = [
     ],
   },
   {
+    key: "events.partner_ride_notice",
+    page: "events",
+    section: "events:registration",
+    label: "Partner ride notice",
+    description:
+      "Shown with the ride on events that offer a partner ride: on the registration form, its review step, the emails about paying for it, and the registrant's ride card. Keep it clear that a seat isn't confirmed until you've received the payment, and that cancelling the ride doesn't cancel the registration.",
+    type: "paragraphs",
+    // A default the platform can write (#2004): each sentence is how the
+    // software works (#2002). The organization collects the money, staff
+    // confirm it, and a ride and its registration are cancelled separately.
+    default: [
+      "You pay us for this ride. Your seat is held when you ask for it, and confirmed once we've received your payment. After that we'll send you the ride company's own waiver to complete.",
+      "The ride is separate from your registration: cancelling the ride doesn't cancel your registration.",
+    ],
+  },
+  {
     key: "events.photos_notice",
     page: "events",
     section: "events:registration",

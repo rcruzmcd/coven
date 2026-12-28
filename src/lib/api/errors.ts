@@ -294,6 +294,40 @@ const RPC_ERRORS: Record<
       "answers names a question this event does not have, or an answer that does not fit its question's kind, options or bounds.",
     field: "answers",
   },
+  // #2004
+  RIDE_NOT_OFFERED: {
+    code: "conflict",
+    message:
+      "This event offers no partner ride. GET /api/v1/t/{tenant}/events/{event} reports one in partner_ride.",
+    field: "partner_ride",
+  },
+  RIDE_DEADLINE_PASSED: {
+    code: "conflict",
+    message: "The deadline for this event's partner ride has passed.",
+    field: "partner_ride",
+  },
+  RIDE_FULL: {
+    code: "conflict",
+    message: "The partner ride does not have that many seats left.",
+    field: "partner_ride",
+  },
+  RIDE_SEATS_INVALID: {
+    code: "invalid_request",
+    message: "partner_ride cannot name more riders than party_size.",
+    field: "partner_ride",
+  },
+  RIDE_RIDERS_INVALID: {
+    code: "invalid_request",
+    message:
+      "partner_ride needs one name of up to 120 characters for each seat.",
+    field: "partner_ride",
+  },
+  RIDE_PAYMENT_METHOD_INVALID: {
+    code: "invalid_request",
+    message:
+      "partner_ride.payment_method must be the key of one of the ride's payment_methods.",
+    field: "partner_ride",
+  },
   INVALID_RIDER_PROFILE: {
     code: "invalid_request",
     message:

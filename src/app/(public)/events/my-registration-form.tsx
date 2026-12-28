@@ -23,6 +23,16 @@ import {
 import { MINORS_ASKED_FIELD } from "@/lib/minors";
 import { PhotoConsentNotice } from "@/components/photo-consent-notice";
 import { CarpoolCostNotice } from "@/components/carpool-cost-notice";
+import { PartnerRideFieldset } from "@/components/partner-ride-fields";
+import { PartnerRideReview } from "@/components/partner-ride-review";
+import { writtenParagraphs } from "@/lib/event-carpools";
+import {
+  rideRequestError,
+  rideRequestFrom,
+  setRideFields,
+  type RideDraft,
+  type RideOffer,
+} from "@/lib/partner-ride-request";
 import { waiverAcceptanceLabel } from "@/lib/photo-consent";
 import { RegistrationOptionCountsField } from "@/components/registration-option-counts-field";
 import { RegistrationQuestionsFields } from "@/components/registration-questions-fields";
@@ -55,7 +65,10 @@ import {
   setContactFields,
   type ContactValues,
 } from "@/lib/registration-contact";
-import { MY_PATH_PREFIX } from "@/lib/constituent/paths";
+import {
+  MY_PATH_PREFIX,
+  myRegistrationClaimPath,
+} from "@/lib/constituent/paths";
 import type { MyContactDetails } from "@/lib/constituent/contact";
 import { registerMyselfForEventAction } from "./my-registration-actions";
 import type { WaiverOnFile } from "./my-registration";
@@ -97,6 +110,8 @@ export function MyEventRegistrationForm({
   minorAccompaniment = [],
   photoConsent = [],
   carpoolCostNotice = [],
+  rideOffer = null,
+  rideNotice = [],
   photosNotice = "",
   registrationOptions = null,
   registrationQuestions = [],
@@ -157,6 +172,13 @@ export function MyEventRegistrationForm({
    * carpools -- renders nothing. Notice only: no box, nothing sent back.
    */
   carpoolCostNotice?: string[];
+  /**
+   * The partner ride on offer (#2004), asked for on "This event". Null for an
+   * event that offers none, which leaves this form exactly as it was.
+   */
+  rideOffer?: RideOffer | null;
+  /** `events.partner_ride_notice`, shown with the ride. */
+  rideNotice?: string[];
   /** `events.photos_notice` (#1555), under the address it is about. */
   photosNotice?: string;
   /**
@@ -205,6 +227,9 @@ export function MyEventRegistrationForm({
   const [optionCounts, setOptionCountsState] = useState<OptionCounts>({});
   // #1501. Nothing chosen and every box unticked: a preselected answer is one
   // the form gave on their behalf, and a pre-ticked consent is no consent.
+  // #2004. No ride until they ask for one.
+  const [ride, setRide] = useState<RideDraft | null>(null);
+  const besideCarpool = writtenParagraphs(carpoolCostNotice).length > 0;
   const [answerDraft, setAnswerDraft] = useState<AnswerDraft>(() =>
     emptyAnswerDraft(registrationQuestions),
   );
@@ -224,7 +249,7 @@ export function MyEventRegistrationForm({
     message: string;
     step: RegistrationStep;
   } | null>(null);
-  const [registered, setRegistered] = useState(false);
+  const [registrationId, setRegistrationId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const onFile =
@@ -265,6 +290,19 @@ export function MyEventRegistrationForm({
       return;
     }
 
+    const rideRequest = ride && rideRequestFrom(ride);
+    if (rideOffer && rideRequest) {
+      const message = rideRequestError(
+        rideRequest,
+        rideOffer,
+        Number(partySize),
+      );
+      if (message) {
+        setError({ message, step: "event" });
+        return;
+      }
+    }
+
     const formData = new FormData();
     formData.set("partySize", partySize);
     if (minimumAge && adultsOnlyConfirmed) {
@@ -275,6 +313,7 @@ export function MyEventRegistrationForm({
     if (profileQuestions.length > 0) {
       setAnswersField(formData, profileAnswers, PROFILE_ANSWERS_FIELD);
     }
+    if (rideRequest) setRideFields(formData, rideRequest);
     formData.set("notes", notes);
     formData.set("phone", phone);
     formData.set("pronouns", pronouns);
@@ -310,11 +349,11 @@ export function MyEventRegistrationForm({
       }
       trackForm("event_registration", "form_completed", { event_id: eventId });
       setProfileAnswersNotSaved(result.profileAnswersError);
-      setRegistered(true);
+      setRegistrationId(result.registrationId);
     });
   }
 
-  if (registered) {
+  if (registrationId) {
     return (
       <Alert>
         <div className="rainbow-accent mb-2 w-10" />
@@ -329,6 +368,18 @@ export function MyEventRegistrationForm({
             </Link>
             .
           </span>
+          {ride && (
+            <span className="mt-3 block">
+              Your ride seats are held.{" "}
+              <Link
+                href={myRegistrationClaimPath(registrationId)}
+                className="underline"
+              >
+                See how to pay
+              </Link>
+              .
+            </span>
+          )}
           {profileAnswersNotSaved && (
             <span className="mt-3 block">{profileAnswersNotSaved}</span>
           )}
@@ -338,10 +389,11 @@ export function MyEventRegistrationForm({
   }
 
   // Something to agree to or be told, or the agreement already on file. With
-  // neither -- a tenant with no agreement, no photo paragraphs and no carpool
-  // notice -- the last step is the summary alone.
+  // neither -- a tenant with no agreement, no photo paragraphs, no carpool
+  // notice and no ride asked for -- the last step is the summary alone.
   const hasReview =
     waiver !== null ||
+    ride !== null ||
     [...photoConsent, ...carpoolCostNotice].some((paragraph) =>
       paragraph.trim(),
     );
@@ -483,6 +535,19 @@ export function MyEventRegistrationForm({
             skippable
           />
           <CarpoolCostNotice paragraphs={carpoolCostNotice} />
+          {rideOffer && (
+            <PartnerRideFieldset
+              idPrefix="my-registration"
+              offer={rideOffer}
+              notice={rideNotice}
+              besideCarpool={besideCarpool}
+              draft={ride}
+              onChange={setRide}
+              partySize={Number(partySize)}
+              riderName={displayName}
+              disabled={isPending}
+            />
+          )}
 
           <Field>
             <FieldLabel htmlFor="my-registration-notes">
@@ -519,6 +584,7 @@ export function MyEventRegistrationForm({
             ...answerSummaryRows(registrationQuestions, answers),
             ...answerSummaryRows(profileQuestions, profileAnswers),
           ],
+          ride,
           notes,
         }),
       }}
@@ -534,6 +600,14 @@ export function MyEventRegistrationForm({
                 anything (#1376). */}
             <PhotoConsentNotice paragraphs={photoConsent} />
             <CarpoolCostNotice paragraphs={carpoolCostNotice} />
+            {rideOffer && ride && (
+              <PartnerRideReview
+                offer={rideOffer}
+                draft={ride}
+                notice={rideNotice}
+                besideCarpool={besideCarpool}
+              />
+            )}
 
             {/* Immediately above the button that acts on it, the same placement
                 the anonymous form uses. This form carries no privacy notice --

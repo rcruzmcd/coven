@@ -14,6 +14,10 @@ import {
   toRegistrantCarpool,
   type RegistrantCarpool,
 } from "@/lib/carpool-assignment";
+import {
+  toRegistrantRide,
+  type RegistrantRide,
+} from "@/lib/partner-ride-request";
 
 /** What a live answers link opens (#1502). Nothing about the registrant but a first name. */
 export type AnswerLink = {
@@ -35,6 +39,11 @@ export type AnswerLink = {
    * `car` null until they are placed in one; null on every other event.
    */
   carpool: RegistrantCarpool | null;
+  /**
+   * Their partner ride and the event's offer (#2004); null on an event with
+   * neither.
+   */
+  ride: RegistrantRide | null;
 };
 
 export type AnswerLinkLookup =
@@ -73,7 +82,7 @@ export async function lookUpAnswerLink(
   const supabase = await createSupabaseServerClient();
   const tokenHash = hashConfirmationToken(token);
   const ipAddress = await getClientIp();
-  const [{ data, error }, carpool] = await Promise.all([
+  const [{ data, error }, carpool, ride] = await Promise.all([
     supabase.rpc("get_registration_answer_request", {
       p_token_hash: tokenHash,
       p_ip_address: ipAddress,
@@ -81,6 +90,11 @@ export async function lookUpAnswerLink(
     // #1651. Its own read, refused for the same tokens; a failure here only
     // costs the page its carpool card.
     supabase.rpc("registration_carpool_by_token", {
+      p_token_hash: tokenHash,
+      p_ip_address: ipAddress,
+    }),
+    // #2004, on the same terms.
+    supabase.rpc("ride_booking_by_token", {
       p_token_hash: tokenHash,
       p_ip_address: ipAddress,
     }),
@@ -112,6 +126,7 @@ export async function lookUpAnswerLink(
         ? { ...raw.contact, preferred_contact_detail: null }
         : null,
       carpool: carpool.error ? null : toRegistrantCarpool(carpool.data),
+      ride: ride.error ? null : toRegistrantRide(ride.data),
     },
   };
 }

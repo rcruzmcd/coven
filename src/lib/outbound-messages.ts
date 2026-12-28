@@ -66,6 +66,13 @@ export const CARPOOL_ASSIGNMENT_KIND = "carpool_assignment";
  */
 export const EVENT_REMINDER_KIND = "event_reminder";
 
+/**
+ * How to pay for partner ride seats asked for after registering (#2004). Not a
+ * notification kind, for #1502's reason: it answers something they just asked
+ * for. The org-wide switch governs it.
+ */
+export const PARTNER_RIDE_REQUEST_KIND = "partner_ride_request";
+
 /** Matching the check constraints on `outbound_messages`. */
 export const MAX_MESSAGE_SUBJECT_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 5000;

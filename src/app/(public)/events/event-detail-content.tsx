@@ -57,7 +57,14 @@ import {
 } from "./my-registration";
 import type { AccountOffer } from "@/lib/constituent/account-offer";
 import type { RegistrationOptionsQuestion } from "@/lib/registration-options";
-import { loadRegistrationOptions } from "./registration-options-data";
+import {
+  loadRegistrationOptions,
+  loadRideOffer,
+} from "./registration-options-data";
+import {
+  PARTNER_RIDE_NOTICE_KEY,
+  type RideOffer,
+} from "@/lib/partner-ride-request";
 import { loadRegistrationQuestions } from "./registration-questions-data";
 import type {
   RegistrationAnswers,
@@ -110,6 +117,8 @@ function EventDetailBody({
   minorAccompaniment,
   photoConsent,
   carpoolCostNotice,
+  rideOffer,
+  rideNotice,
   photosNotice,
   registrationOptions,
   registrationQuestions,
@@ -150,6 +159,9 @@ function EventDetailBody({
   photoConsent: string[];
   /** The carpool cost-split notice (#1650), empty unless the event organizes carpools. */
   carpoolCostNotice: string[];
+  /** The partner ride on offer (#2004), or null. */
+  rideOffer: RideOffer | null;
+  rideNotice: string[];
   /** `events.photos_notice` (#1555): blank on a tenant that sends no photos. */
   photosNotice: string;
   /** The event's registration question (#1407), or null. */
@@ -196,6 +208,8 @@ function EventDetailBody({
       minorAccompaniment={minorAccompaniment}
       photoConsent={photoConsent}
       carpoolCostNotice={carpoolCostNotice}
+      rideOffer={rideOffer}
+      rideNotice={rideNotice}
       photosNotice={photosNotice}
       registrationOptions={registrationOptions}
       registrationQuestions={registrationQuestions}
@@ -295,6 +309,8 @@ function EventDetailBody({
                   minorAccompaniment={minorAccompaniment}
                   photoConsent={photoConsent}
                   carpoolCostNotice={carpoolCostNotice}
+                  rideOffer={rideOffer}
+                  rideNotice={rideNotice}
                   photosNotice={photosNotice}
                   registrationOptions={registrationOptions}
                   registrationQuestions={registrationQuestions}
@@ -391,6 +407,11 @@ export async function EventDetailContent({
   const registrationOptions = event.registration_enabled
     ? await loadRegistrationOptions(supabase, event.id)
     : null;
+  // The partner ride (#2004), under the same condition.
+  const rideOffer = event.registration_enabled
+    ? await loadRideOffer(supabase, event.id)
+    : null;
+  const rideNotice = content.paragraphs(PARTNER_RIDE_NOTICE_KEY);
   // And its typed questions (#1501), under the same condition.
   const registrationQuestions = event.registration_enabled
     ? await loadRegistrationQuestions(supabase, event.id)
@@ -528,6 +549,8 @@ export async function EventDetailContent({
             minorAccompaniment={minorAccompaniment}
             photoConsent={photoConsent}
             carpoolCostNotice={carpoolCostNotice}
+            rideOffer={rideOffer}
+            rideNotice={rideNotice}
             photosNotice={photosNotice}
             registrationOptions={registrationOptions}
             registrationQuestions={registrationQuestions}

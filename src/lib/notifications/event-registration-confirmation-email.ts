@@ -25,6 +25,12 @@ import {
   carpoolCostNoticeHtml,
   carpoolCostNoticeText,
 } from "@/lib/notifications/carpool-cost-notice-email";
+import {
+  RIDE_LINK_LABEL,
+  rideSectionHtml,
+  rideSectionText,
+  type RideEmailSection,
+} from "@/lib/notifications/partner-ride-email";
 
 /**
  * The confirmation a registrant gets after signing up for a public event
@@ -125,6 +131,11 @@ export type EventRegistrationConfirmation = {
    * carpools. Omitted or empty -- every other event -- renders nothing.
    */
   carpoolNotice?: readonly string[];
+  /**
+   * The partner ride seats they asked for (#2004), with how to pay. Omitted or
+   * null -- no ride, or a cancelled one -- renders nothing.
+   */
+  ride?: RideEmailSection | null;
   eventId: string;
   /** The tenant's own origin, from tenantMailContext(). */
   siteUrl: string;
@@ -160,6 +171,9 @@ export function renderEventRegistrationConfirmationEmail(
     "A calendar file is attached, so you can add it to your own calendar.";
   const answersLink = confirmation.answersLink ?? null;
   const carpoolNotice = confirmation.carpoolNotice ?? [];
+  const ride = confirmation.ride ?? null;
+  // The page behind the link has the ride card too (#2004).
+  const answersLinkLabel = ride ? RIDE_LINK_LABEL : CHANGE_ANSWERS_LINK_LABEL;
   const answersLinkNote = answersLink
     ? `Plans changed? You can change your answers until ${inEventZone(answersLink.expiresAt, confirmation.timeZone)}. The link is just for you, so please don't forward it.`
     : "";
@@ -187,9 +201,10 @@ export function renderEventRegistrationConfirmationEmail(
     words.greeting,
     details,
     answersText,
+    rideSectionText(ride),
     carpoolCostNoticeText(carpoolNotice),
     answersLink
-      ? `${CHANGE_ANSWERS_LINK_LABEL}: ${answersLink.url}\n${answersLinkNote}`
+      ? `${answersLinkLabel}: ${answersLink.url}\n${answersLinkNote}`
       : "",
     note,
     `Event details: ${url}`,
@@ -223,10 +238,11 @@ export function renderEventRegistrationConfirmationEmail(
     copyParagraphHtml(words.intro, "margin: 0 0 8px;"),
     `  <ul style="margin: 0 0 20px; padding-left: 20px;">\n${rowsHtml}\n  </ul>`,
     answersHtml,
+    rideSectionHtml(ride),
     carpoolCostNoticeHtml(carpoolNotice),
     answersLink
       ? [
-          `  <p style="margin: 0 0 4px;"><a href="${escapeHtml(answersLink.url)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">${escapeHtml(CHANGE_ANSWERS_LINK_LABEL)}</a></p>`,
+          `  <p style="margin: 0 0 4px;"><a href="${escapeHtml(answersLink.url)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">${escapeHtml(answersLinkLabel)}</a></p>`,
           `  <p style="color: ${palette.muted}; font-size: 14px; margin: 0 0 20px;">${escapeHtml(answersLinkNote)}</p>`,
         ].join("\n")
       : "",

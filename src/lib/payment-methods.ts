@@ -11,7 +11,9 @@
 /**
  * One way a tenant accepts payment outside the system. `key` is what a record
  * stores and what a public form submits; `label` is what the payer sees;
- * `handle` and `instructions` reach them only once they have asked.
+ * `handle` and `instructions` reach
+ * a gear requester only once they have asked, and a partner ride's on the
+ * registration form's review step (#2004).
  */
 export type PaymentMethod = {
   key: string;

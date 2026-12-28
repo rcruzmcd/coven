@@ -11,6 +11,11 @@ import {
 } from "@/lib/registration-questions";
 import { RegistrationContactCard } from "@/app/(public)/events/registration-contact-card";
 import { CarpoolAssignmentCard } from "@/components/carpool-assignment-card";
+import { PartnerRideCard } from "@/components/partner-ride-card";
+import {
+  PARTNER_RIDE_NOTICE_KEY,
+  toRegistrantRide,
+} from "@/lib/partner-ride-request";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
 import { toRegistrantCarpool } from "@/lib/carpool-assignment";
 import { PhotoConsentCard } from "./photo-consent-card";
@@ -155,6 +160,22 @@ export default async function MyRegistrationPage({
     />
   ) : null;
 
+  // #2004. Their seats on the partner ride, or the offer of some. Same person
+  // resolution, so somebody else's id renders nothing.
+  const { data: rideData } = await supabase.rpc("my_ride_booking", {
+    p_registration_id: registrationId,
+  });
+  const ride = toRegistrantRide(rideData);
+  const rideCard = ride ? (
+    <PartnerRideCard
+      target={{ kind: "my", registrationId }}
+      ride={ride}
+      orgName={site.name ?? "the organizers"}
+      notice={content.paragraphs(PARTNER_RIDE_NOTICE_KEY)}
+      besideCarpool={carpool !== null}
+    />
+  ) : null;
+
   return (
     <ClaimHandoff
       title="Your registration"
@@ -162,12 +183,14 @@ export default async function MyRegistrationPage({
       record={{ kind: "registration", id: registrationId }}
       personId={personId}
       after={
+        rideCard ||
         carpoolCard ||
         contactCard ||
         optionsCard ||
         answersCard ||
         photo?.asked ? (
           <div className="flex flex-col gap-6">
+            {rideCard}
             {carpoolCard}
             {contactCard}
             {optionsCard}

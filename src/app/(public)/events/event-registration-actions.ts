@@ -17,6 +17,10 @@ import {
 } from "@/lib/adults-only";
 import { PRONOUNS_TOO_LONG_ERROR } from "@/lib/pronouns";
 import { REGISTRATION_OPTION_ERROR_MESSAGES } from "@/lib/registration-options";
+import {
+  PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
+  rideRpcParams,
+} from "@/lib/partner-ride-request";
 import { REGISTRATION_ANSWER_ERROR_MESSAGES } from "@/lib/registration-questions";
 import { REGISTRATION_CONTACT_ERROR_MESSAGES } from "@/lib/registration-contact";
 import {
@@ -95,6 +99,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   // #1647. The form checks these before sending, so reaching this means a
   // client that did not.
   ...REGISTRATION_CONTACT_ERROR_MESSAGES,
+  // #2004
+  ...PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
 };
 
 // Public, unauthenticated action: anyone can register for a published event
@@ -169,6 +175,8 @@ export async function registerForEventAction(
     // #1417. Sent as ticked; the RPC ignores it on an event that is not 18+.
     p_adults_only_confirmed: parsed.data.adults_only_confirmed,
     p_preview: preview || undefined,
+    // #2004. Absent unless they asked for seats.
+    ...rideRpcParams(formData),
     // No `p_photo_consent` (#1376). The parameter is still there, declared
     // `default null`, and the RPC is unchanged -- but the form has no box, so
     // there is nothing to send and `null` is the correct resting state: no
