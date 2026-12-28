@@ -483,6 +483,82 @@ describe("writes", () => {
     expect(await response.json()).toEqual({ status: null });
   });
 
+  // #2004
+  test("an event's partner ride is listed without its handles, and booked by registering", async () => {
+    const { data: tenant } = await service
+      .from("tenants")
+      .select("id")
+      .eq("slug", SLUG)
+      .single();
+    const tenantId = tenant!.id as string;
+    const read = async () =>
+      eventResponse.parse(
+        await (
+          await getEvent(
+            apiRequest(`/api/v1/t/${SLUG}/events/${eventId}`),
+            params({ tenant: SLUG, event: eventId }),
+          )
+        ).json(),
+      ).event.partner_ride;
+    expect(await read()).toBeNull();
+
+    const setup = [
+      await service.from("app_settings").insert({
+        tenant_id: tenantId,
+        key: "partner_rides.payment_methods",
+        value: [
+          { key: "venmo", label: "Venmo", handle: "@secret", instructions: "" },
+        ],
+      }),
+      await service.from("event_partner_rides").insert({
+        tenant_id: tenantId,
+        event_id: eventId,
+        company_name: "Snow Bus Co",
+        price_per_seat: 45,
+        seats: 2,
+        payment_methods: ["venmo"],
+      }),
+      await service
+        .from("events")
+        .update({ partner_ride_enabled: true })
+        .eq("id", eventId),
+    ];
+    expect(setup.map(({ error }) => error)).toEqual([null, null, null]);
+
+    try {
+      expect(await read()).toMatchObject({
+        seats_left: 2,
+        accepting_requests: true,
+        payment_methods: [{ key: "venmo", label: "Venmo" }],
+      });
+      const book = (riders: string[], partySize = 2) =>
+        postRegistration(
+          apiRequest(`/api/v1/t/${SLUG}/events/${eventId}/registrations`, {
+            method: "POST",
+            body: JSON.stringify({
+              name: "API Rider",
+              email: uniqueEmail("api-ride"),
+              party_size: partySize,
+              partner_ride: { rider_names: riders, payment_method: "venmo" },
+            }),
+          }),
+          params({ tenant: SLUG, event: eventId }),
+        );
+      expect((await book(["Ana", "Ben"], 1)).status).toBe(422);
+      expect((await book(["Ana", "Ben"])).status).toBe(201);
+      expect(await read()).toMatchObject({
+        seats_left: 0,
+        accepting_requests: false,
+      });
+      expect((await book(["Cy"])).status).toBe(409);
+    } finally {
+      await service
+        .from("events")
+        .update({ partner_ride_enabled: false })
+        .eq("id", eventId);
+    }
+  });
+
   test("registering, then attaching a rider profile to that registration", async () => {
     const registered = await postRegistration(
       apiRequest(`/api/v1/t/${SLUG}/events/${eventId}/registrations`, {

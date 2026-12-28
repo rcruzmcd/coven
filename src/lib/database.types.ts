@@ -12452,6 +12452,18 @@ export type Database = {
         Args: { p_registration_id: string };
         Returns: undefined;
       };
+      cancel_my_ride: {
+        Args: { p_registration_id: string };
+        Returns: undefined;
+      };
+      cancel_registrant_ride: {
+        Args: { p_registration_id: string; p_tenant_id: string };
+        Returns: undefined;
+      };
+      cancel_ride_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: undefined;
+      };
       carpool_assignment_card: {
         Args: { p_registration_id: string };
         Returns: Json;
@@ -13507,6 +13519,10 @@ export type Database = {
         Args: { p_from_event_id?: string; p_to_event_id?: string };
         Returns: string;
       };
+      my_active_registration_tenant: {
+        Args: { p_registration_id: string };
+        Returns: string;
+      };
       my_constituent_person_id: {
         Args: { p_module_key?: string };
         Returns: string;
@@ -14028,6 +14044,10 @@ export type Database = {
           uploaded_at: string;
         }[];
       };
+      public_event_partner_ride: {
+        Args: { p_event_id: string };
+        Returns: Json;
+      };
       public_event_person_questions: {
         Args: { p_event_id: string };
         Returns: {
@@ -14273,6 +14293,9 @@ export type Database = {
           p_preferred_contact_method?: string;
           p_preview?: boolean;
           p_pronouns?: string;
+          p_ride_payment_method?: string;
+          p_ride_rider_names?: string[];
+          p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
         };
@@ -14300,11 +14323,15 @@ export type Database = {
           p_preferred_contact_detail?: string;
           p_preferred_contact_method?: string;
           p_pronouns?: string;
+          p_ride_payment_method?: string;
+          p_ride_rider_names?: string[];
+          p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
         };
         Returns: string;
       };
+      registrant_ride: { Args: { p_registration_id: string }; Returns: Json };
       registration_asks_about_minors: { Args: never; Returns: boolean };
       registration_carpool_by_token: {
         Args: { p_ip_address: unknown; p_token_hash: string };
@@ -14494,6 +14521,18 @@ export type Database = {
         Args: { p_fingerprint: string; p_paths: string[]; p_post_id: string };
         Returns: string[];
       };
+      report_my_ride_payment: {
+        Args: { p_registration_id: string };
+        Returns: undefined;
+      };
+      report_registrant_ride_payment: {
+        Args: { p_registration_id: string; p_tenant_id: string };
+        Returns: undefined;
+      };
+      report_ride_payment_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: undefined;
+      };
       request_gear_item: {
         Args: {
           p_email: string;
@@ -14556,13 +14595,42 @@ export type Database = {
           tenant_id: string;
         }[];
       };
+      request_my_ride: {
+        Args: {
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+        };
+        Returns: string;
+      };
       request_preview_event_id: { Args: never; Returns: string };
+      request_registrant_ride: {
+        Args: {
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+          p_tenant_id: string;
+        };
+        Returns: string;
+      };
       request_registration_answers: {
         Args: { p_event_id: string; p_requests: Json };
         Returns: {
           expires_at: string;
           registration_id: string;
         }[];
+      };
+      request_ride_by_token: {
+        Args: {
+          p_ip_address: unknown;
+          p_payment_method: string;
+          p_rider_names: string[];
+          p_seats: number;
+          p_token_hash: string;
+        };
+        Returns: string;
       };
       request_tenant_slug: { Args: never; Returns: string };
       require_platform_operator: { Args: never; Returns: undefined };
@@ -14781,6 +14849,10 @@ export type Database = {
         Returns: Json;
       };
       ride_booking_card: { Args: { p_registration_id: string }; Returns: Json };
+      ride_offer: {
+        Args: { p_event_id: string; p_tenant_id: string };
+        Returns: Json;
+      };
       ride_payment_methods: { Args: never; Returns: Json };
       ride_seats_held: {
         Args: { p_event_id: string; p_tenant_id: string };

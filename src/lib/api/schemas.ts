@@ -223,6 +223,27 @@ export const eventRegistrationSchema = z
         description:
           "Answers to the event's registration_questions, keyed by question id, once for the whole registration: an option id for single_choice (or {other: text} where allow_other is true), an array of option ids for multi_choice, text for short_text, a whole number for number, true or false for consent, {place_id} for place (or {other: text} where the question allows it). Leave out a question whose show_if is not met; an archived option is refused. Required when any visible question is required.",
       }),
+    // #2004. Refused with the registration, never dropped from it: a person
+    // told they have a ride must have one.
+    partner_ride: z
+      .object({
+        rider_names: z
+          .array(z.string().trim().min(1).max(120))
+          .min(1)
+          .max(100)
+          .meta({
+            description:
+              "Who is taking the ride, one name per seat, and no more than party_size.",
+          }),
+        payment_method: z.string().trim().min(1).max(50).meta({
+          description: "The key of one of the ride's payment_methods.",
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "Seats on the event's partner ride. Omit it for none; send it only when GET /events/{event} reports a partner_ride. The seats are held, not confirmed, until the organization receives the payment. How much, how to pay and the reference code are in the confirmation email.",
+      }),
   })
   .meta({ id: "EventRegistration" });
 

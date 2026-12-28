@@ -8,6 +8,8 @@ import { lookUpAnswerLink } from "./answer-link";
 import { AnswersForm } from "./answers-form";
 import { RegistrationContactCard } from "@/app/(public)/events/registration-contact-card";
 import { CarpoolAssignmentCard } from "@/components/carpool-assignment-card";
+import { PartnerRideCard } from "@/components/partner-ride-card";
+import { PARTNER_RIDE_NOTICE_KEY } from "@/lib/partner-ride-request";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPublicSite } from "@/lib/public-site";
@@ -59,9 +61,10 @@ export default async function RegistrationAnswersPage({
   }
 
   const { link } = lookup;
-  const site = link.carpool
-    ? await getPublicSite(await createSupabaseServerClient())
-    : null;
+  const site =
+    link.carpool || link.ride
+      ? await getPublicSite(await createSupabaseServerClient())
+      : null;
   return (
     <PageShell>
       <Heading>{link.eventName}</Heading>
@@ -72,11 +75,23 @@ export default async function RegistrationAnswersPage({
             ? "here are this event's questions. Answer what you can and save — you can come back to this link to change an answer until the event ends."
             : link.contact
               ? "you can change how we reach you here until the event ends."
-              : link.carpool
-                ? "here's your carpool for this event. Come back to this link to see any changes."
-                : "this event has no questions to answer any more. There's nothing to do here."}
+              : link.ride
+                ? "here's your ride for this event. Come back to this link to see any changes."
+                : link.carpool
+                  ? "here's your carpool for this event. Come back to this link to see any changes."
+                  : "this event has no questions to answer any more. There's nothing to do here."}
         </p>
-        {/* #1651. First, since for most registrants on a carpool event this
+        {/* #2004. Before everything: it may be waiting on a payment. */}
+        {link.ride && site ? (
+          <PartnerRideCard
+            target={{ kind: "link", token }}
+            ride={link.ride}
+            orgName={site.name ?? "the organizers"}
+            notice={site.content.paragraphs(PARTNER_RIDE_NOTICE_KEY)}
+            besideCarpool={link.carpool !== null}
+          />
+        ) : null}
+        {/* #1651. Next, since for most registrants on a carpool event this
             link is the only place they see their car. */}
         {link.carpool && site ? (
           <CarpoolAssignmentCard

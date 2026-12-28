@@ -22,6 +22,10 @@ import {
   parseAnswersField,
   REGISTRATION_ANSWER_ERROR_MESSAGES,
 } from "@/lib/registration-questions";
+import {
+  PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
+  rideRpcParams,
+} from "@/lib/partner-ride-request";
 import { parseAttendedBefore } from "@/lib/attended-before";
 import {
   parseRegistrationContact,
@@ -83,6 +87,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   ...REGISTRATION_ANSWER_ERROR_MESSAGES,
   // #1647, as on the anonymous path.
   ...REGISTRATION_CONTACT_ERROR_MESSAGES,
+  // #2004
+  ...PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
 };
 
 /**
@@ -176,6 +182,8 @@ export async function registerMyselfForEventAction(
     p_answers: answers.answers ?? undefined,
     // #1417. The RPC ignores it on an event that is not 18+.
     p_adults_only_confirmed: parseAdultsOnlyConfirmed(formData),
+    // #2004. Absent unless they asked for seats.
+    ...rideRpcParams(formData),
     // No `p_photo_consent` (#1376). The parameter is still there, declared
     // `default null`, and the RPC is unchanged -- but this form has no box, so
     // there is no answer to send and `null` is the correct resting state: no

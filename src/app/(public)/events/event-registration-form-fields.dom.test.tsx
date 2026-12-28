@@ -29,6 +29,7 @@ const { EventRegistrationForm } =
 
 import { PHOTO_CONSENT_HEADING } from "@/lib/photo-consent";
 import { CARPOOL_COST_NOTICE_HEADING } from "@/lib/event-carpools";
+import type { RideOffer } from "@/lib/partner-ride-request";
 import type { RegistrationQuestion } from "@/lib/registration-questions";
 
 // Structural rather than `typeof userEvent`: the default export and what
@@ -1117,5 +1118,116 @@ describe("EventRegistrationForm's photos notice (#1555)", () => {
     render(<EventRegistrationForm eventId="event-1" photosNotice="  " />);
     expect(screen.getByLabelText(/Email/)).not.toHaveAccessibleDescription();
     expect(screen.queryByText(/photos/i)).toBeNull();
+  });
+});
+
+describe("EventRegistrationForm on an event with a partner ride (#2004)", () => {
+  const OFFER: RideOffer = {
+    companyName: "Snow Bus Co",
+    pickupDetails: "Union Square, 6 AM",
+    returnDetails: null,
+    pricePerSeat: 45,
+    seatsLeft: 5,
+    paymentDeadline: "2027-01-10T17:00:00Z",
+    deadlinePassed: false,
+    timeZone: "America/New_York",
+    paymentMethods: [
+      {
+        key: "venmo",
+        label: "Venmo",
+        handle: "@org-pays",
+        instructions: "Friends and family, please.",
+      },
+    ],
+  };
+  const rideBox = () =>
+    screen.getByRole("checkbox", { name: "Request seats on this ride" });
+
+  beforeEach(() => {
+    registerForEventActionMock.mockClear();
+  });
+
+  function show(rideOffer: RideOffer | null) {
+    render(
+      <EventRegistrationForm
+        eventId="event-1"
+        asksAboutMinors={false}
+        rideOffer={rideOffer}
+        rideNotice={["Not confirmed until paid."]}
+      />,
+    );
+  }
+
+  test("asks for a ride, says what will be due, and points at the way to pay", async () => {
+    registerForEventActionMock.mockResolvedValueOnce({
+      success: true,
+      registrationId: "reg-1",
+      answersPath: "/events/e/event-1/answers?t=x",
+      profileAnswersError: null,
+    });
+    show(OFFER);
+    await fillAboutYou();
+    await toThisEvent();
+    expect(screen.getByText("$45.00 per seat")).toBeVisible();
+    await userEvent.click(rideBox());
+    // Whoever is registering, until they say otherwise.
+    expect(screen.getByLabelText(/Rider's name/)).toHaveValue("Jane");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByText("1 seat: Jane")).toBeVisible();
+    expect(screen.getByText("Venmo: @org-pays")).toBeVisible();
+    // On the ride itself too, a step back and hidden.
+    expect(
+      screen.getAllByText(/^Jan 10, 2027.*12:00 PM EST$/).at(-1),
+    ).toBeVisible();
+    expect(screen.getByText(/register before you pay/)).toBeVisible();
+
+    await submit();
+    expect(lastSubmission()).toMatchObject({
+      rideSeats: "1",
+      rideRider: "Jane",
+      ridePaymentMethod: "venmo",
+    });
+    expect(
+      await screen.findByRole("link", { name: "Pay for your ride" }),
+    ).toHaveAttribute("href", "/events/e/event-1/answers?t=x");
+  });
+
+  test("a ride that filled up meanwhile keeps the form, on its step", async () => {
+    registerForEventActionMock.mockResolvedValueOnce({
+      error: "There aren't enough seats left.",
+      step: "event",
+    });
+    show(OFFER);
+    await fillAboutYou();
+    await toThisEvent();
+    await userEvent.click(rideBox());
+    await submit();
+    expect(
+      await screen.findByText("There aren't enough seats left."),
+    ).toBeVisible();
+    expect(rideBox()).toBeChecked();
+    expect(screen.getByLabelText(/Rider's name/)).toHaveValue("Jane");
+  });
+
+  test("is optional, and a full one says so without stopping anybody", async () => {
+    show({ ...OFFER, seatsLeft: 0 });
+    await fillAboutYou();
+    await toThisEvent();
+    expect(screen.getByText(/This ride is full/)).toBeVisible();
+    expect(
+      screen.queryByRole("checkbox", { name: /Request seats/ }),
+    ).toBeNull();
+    await submit();
+    expect(lastSubmission().rideSeats).toBeUndefined();
+  });
+
+  test("says nothing about a ride where there is none", async () => {
+    show(null);
+    await fillAboutYou();
+    await toThisEvent();
+    expect(screen.queryByText(/ride/i)).toBeNull();
+    await submit();
+    expect(Object.keys(lastSubmission()).join()).not.toMatch(/ride/i);
   });
 });

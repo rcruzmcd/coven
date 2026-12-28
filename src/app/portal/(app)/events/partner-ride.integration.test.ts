@@ -375,16 +375,12 @@ describe("the waiver link", () => {
       p_ip_address: uniqueIp(),
     });
     if (error) throw error;
-    return data as Record<string, unknown> | null;
+    return (data as { booking: Record<string, unknown> | null } | null)
+      ?.booking;
   }
 
   test("reaches a registrant's own link only once confirmed", async () => {
     const eventId = await rideEvent({ seats: "20" });
-    // A link is only issued for an event that uses one; carpools do.
-    await adminClient
-      .from("events")
-      .update({ carpools_enabled: true })
-      .eq("id", eventId);
     const id = await registration(eventId);
     expect(await byToken(id)).toBeNull();
 
@@ -416,9 +412,10 @@ describe("the waiver link", () => {
     expect((await byToken(id))?.waiver_url).toBeNull();
     await adminClient
       .from("events")
-      .update({ partner_ride_enabled: false })
+      // Carpools keep a link worth issuing.
+      .update({ partner_ride_enabled: false, carpools_enabled: true })
       .eq("id", eventId);
-    expect(await byToken(id)).toBeNull();
+    expect(await byToken(id)).toBeUndefined();
   });
 
   test("is closed to anon and to a signed-in registrant reading the tables", async () => {
@@ -474,8 +471,10 @@ describe("the waiver link", () => {
     }
 
     const read = async (id: string) =>
-      (await registrant.rpc("my_ride_booking", { p_registration_id: id }))
-        .data as Record<string, unknown> | null;
+      (
+        (await registrant.rpc("my_ride_booking", { p_registration_id: id }))
+          .data as { booking: Record<string, unknown> | null } | null
+      )?.booking ?? null;
     expect(await read(mine)).toMatchObject({
       status: "requested",
       waiver_url: null,

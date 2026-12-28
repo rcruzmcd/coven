@@ -121,6 +121,21 @@ registration accepts whatever is in force at the moment it lands.
 Where no waiver is in force — which is almost every organization — omit both
 and nothing changes.
 
+## Partner rides
+
+Where `GET /events/{event}` returns a `partner_ride` (#2004), a registration may
+ask for seats on it with `partner_ride: { rider_names, payment_method }`: one
+name per seat, no more than `party_size`, and one of the ride's
+`payment_methods` keys. It is optional. The seats are booked with the
+registration or not at all: a ride that is full or past its deadline refuses the
+whole registration with `conflict`, so offer to register without it.
+
+The seats are held, **not confirmed**, until the organization receives the
+payment. The amount, how to pay, the reference code and a link to report the
+payment are in the confirmation email, not in this API's response.
+
+## Photo consent
+
 `photo_consent` is the other field that depends on configuration, and it is
 never a gate (#599, #1376). Its type and its optionality have not changed; what
 it records has. Where `GET /content` returns a non-empty
