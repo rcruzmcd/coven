@@ -378,15 +378,28 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
   },
   {
     // #2003. Only on an event with Offer a partner ride on. The switch stays
-    // on Registration, as Carpools' does and for its reason.
+    // on Registration, as Carpools' does and for its reason. The bookings are
+    // a page of their own (#2005), which this card links to.
     value: "partner-ride",
     area: "registrations",
     label: "Partner ride",
-    keywords: ["bus", "shuttle", "transport", "company", "seats", "waiver"],
+    keywords: [
+      "bus",
+      "shuttle",
+      "transport",
+      "company",
+      "seats",
+      "waiver",
+      "payments",
+      "riders",
+    ],
     group: "guests",
     kind: "plain",
     shownWhen: "partnerRideEnabled",
-    render: (ctx) => <PartnerRideTab event={ctx.event} />,
+    sharedData: ["registrants"],
+    render: (ctx) => (
+      <PartnerRideTab event={ctx.event} registrants={ctx.shared.registrants} />
+    ),
     settingsActions: (ctx) => (
       <PartnerRideSettingsDialog event={ctx.event} onSaved={ctx.onSaved} />
     ),

@@ -66,6 +66,7 @@ export function RideRequestFields({
   onChange,
   partySize,
   disabled,
+  paymentLabel = "How will you pay?",
 }: {
   idPrefix: string;
   offer: RideOffer;
@@ -73,6 +74,8 @@ export function RideRequestFields({
   onChange: (draft: RideDraft) => void;
   partySize: number;
   disabled?: boolean;
+  /** Staff adding a booking (#2005) are choosing for somebody else. */
+  paymentLabel?: string;
 }) {
   const max = maxRideSeats(offer, partySize);
   const seats = rideDraftSeats(draft, max);
@@ -129,7 +132,7 @@ export function RideRequestFields({
       ))}
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-ride-payment`} required>
-          How will you pay?
+          {paymentLabel}
         </FieldLabel>
         <Select
           value={draft.paymentMethod || null}

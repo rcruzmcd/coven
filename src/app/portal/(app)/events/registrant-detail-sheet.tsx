@@ -20,6 +20,12 @@ import {
   carpoolsHref,
   type EventCarpools,
 } from "@/lib/event-carpools";
+import {
+  partnerRideHref,
+  rideBookingsByRegistration,
+  rideLine,
+  type EventRide,
+} from "@/lib/partner-ride-bookings";
 import Link from "next/link";
 import { RegistrantBadges } from "./registrant-badges";
 import type { RegistrationQuestion } from "@/lib/registration-questions";
@@ -104,6 +110,7 @@ export function RegistrantDetailSheet({
   canEditProfileAnswers = false,
   groupChat = null,
   carpools = null,
+  ride = null,
   onClosed,
   onSent,
   onAnswersSaved,
@@ -124,6 +131,8 @@ export function RegistrantDetailSheet({
   groupChat?: EventGroupChat;
   /** The event's carpool plan (#1649); null when its switch is off. */
   carpools?: EventCarpools;
+  /** The event's partner ride (#2005); null without one. */
+  ride?: EventRide;
   /**
    * Whether this organization takes a participant waiver today (#686), which
    * is what separates "we never asked" from "this registration predates the
@@ -294,6 +303,18 @@ export function RegistrantDetailSheet({
                   {carpoolLine(
                     carpoolAssignments(carpools.cars).get(registrant.id) ??
                       null,
+                  )}
+                </Link>
+              </ReadOnlyField>
+            )}
+            {ride && (
+              <ReadOnlyField label="Ride" htmlFor="registrant-ride">
+                <Link
+                  href={partnerRideHref(registrant.event_id)}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {rideLine(
+                    rideBookingsByRegistration(ride).get(registrant.id) ?? null,
                   )}
                 </Link>
               </ReadOnlyField>

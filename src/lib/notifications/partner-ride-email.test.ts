@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test";
+import type { RideBooking } from "@/lib/partner-ride-request";
+import {
+  renderRideConfirmedEmail,
+  renderRideRequestEmail,
+} from "./partner-ride-email";
+
+const booking: RideBooking = {
+  status: "confirmed",
+  companyName: "Snow <Bus> Co",
+  pickupDetails: "Union Square, 6 AM",
+  returnDetails: null,
+  seats: 1,
+  amount: 45,
+  paymentDeadline: "2026-12-20T17:00:00Z",
+  referenceCode: "RIDE-ABC234",
+  paymentMethod: {
+    key: "venmo",
+    label: "Venmo",
+    handle: "@org",
+    instructions: "",
+  },
+  riders: [{ name: "Ana", waiverCompleted: false }],
+  waiverUrl: "https://bus.example/waiver?a=1&b=2",
+  waiverInstructions: "Bring ID.\nArrive early.",
+};
+
+function message(extra: Partial<RideBooking> = {}) {
+  return {
+    firstName: "Ana",
+    eventName: "Snow Day",
+    siteUrl: "https://org.example",
+    section: {
+      booking: { ...booking, ...extra },
+      orgName: "Example Org",
+      notice: [],
+      besideCarpool: false,
+      timeZone: "America/New_York",
+    },
+  };
+}
+
+describe("renderRideConfirmedEmail", () => {
+  test("carries the waiver link and instructions, escaped, and no payment ask", () => {
+    const email = renderRideConfirmedEmail(message());
+    expect(email.subject).toBe(
+      "Your ride to Snow Day is confirmed: complete the waiver",
+    );
+    expect(email.text).toContain(
+      "Open the waiver: https://bus.example/waiver?a=1&b=2",
+    );
+    expect(email.text).toContain("Bring ID.\nArrive early.");
+    expect(email.html).toContain(
+      'href="https://bus.example/waiver?a=1&amp;b=2"',
+    );
+    expect(email.html).toContain("Snow &lt;Bus&gt; Co");
+    expect(email.text).not.toContain("Amount due");
+  });
+
+  test("says nothing about a waiver the ride doesn't have", () => {
+    const email = renderRideConfirmedEmail(
+      message({ waiverUrl: null, waiverInstructions: null }),
+    );
+    expect(email.subject).toBe("Your ride to Snow Day is confirmed");
+    expect(email.text.toLowerCase()).not.toContain("waiver");
+  });
+});
+
+test("seats staff added are emailed how to pay, with no link", () => {
+  const email = renderRideRequestEmail({
+    ...message({
+      status: "requested",
+      waiverUrl: null,
+      waiverInstructions: null,
+    }),
+    url: null,
+  });
+  expect(email.text).toContain("RIDE-ABC234");
+  expect(email.text).not.toContain("tell us you've paid");
+  expect(email.html).not.toContain("null");
+});

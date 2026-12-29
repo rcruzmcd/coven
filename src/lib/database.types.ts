@@ -4441,6 +4441,7 @@ export type Database = {
           created_at: string;
           event_id: string;
           id: string;
+          instructions_sent_at: string | null;
           payment_method: string;
           payment_reported_at: string | null;
           payment_reported_by: string | null;
@@ -4463,6 +4464,7 @@ export type Database = {
           created_at?: string;
           event_id: string;
           id?: string;
+          instructions_sent_at?: string | null;
           payment_method: string;
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
@@ -4485,6 +4487,7 @@ export type Database = {
           created_at?: string;
           event_id?: string;
           id?: string;
+          instructions_sent_at?: string | null;
           payment_method?: string;
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
@@ -12278,6 +12281,16 @@ export type Database = {
         Args: { p_inventory_item_id: string; p_request_id: string };
         Returns: undefined;
       };
+      add_ride_booking: {
+        Args: {
+          p_event_id: string;
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+        };
+        Returns: string;
+      };
       add_social_post_event_media: {
         Args: { p_media_ids: string[]; p_post_id: string };
         Returns: number;
@@ -12555,6 +12568,13 @@ export type Database = {
           person_id: string;
           previous_email: string;
           tenant_id: string;
+        }[];
+      };
+      confirm_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: {
+          instructions_sent_at: string;
+          newly_confirmed: boolean;
         }[];
       };
       copy_content_pack: {
@@ -12912,6 +12932,13 @@ export type Database = {
           p_money: boolean;
         };
         Returns: Json;
+      };
+      event_ride_markers: {
+        Args: { p_event_id: string };
+        Returns: {
+          name: string;
+          user_id: string;
+        }[];
       };
       event_tiered_giveaway_id: {
         Args: { p_event_id: string };
@@ -14430,6 +14457,10 @@ export type Database = {
         Args: { p_event_id: string; p_inventory_item_id: string };
         Returns: undefined;
       };
+      release_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
+      };
       released_numbered_inventory_tags: {
         Args: { p_movement_ids: string[] };
         Returns: {
@@ -14849,6 +14880,38 @@ export type Database = {
         Returns: Json;
       };
       ride_booking_card: { Args: { p_registration_id: string }; Returns: Json };
+      ride_booking_for_staff: {
+        Args: { p_booking_id: string };
+        Returns: {
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          confirmed_at: string | null;
+          confirmed_by: string | null;
+          created_at: string;
+          event_id: string;
+          id: string;
+          instructions_sent_at: string | null;
+          payment_method: string;
+          payment_reported_at: string | null;
+          payment_reported_by: string | null;
+          reference_code: string;
+          refunded_at: string | null;
+          refunded_by: string | null;
+          registration_id: string;
+          seats: number;
+          status: string;
+          tenant_id: string;
+          unit_price: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "event_ride_bookings";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       ride_offer: {
         Args: { p_event_id: string; p_tenant_id: string };
         Returns: Json;
@@ -15237,6 +15300,10 @@ export type Database = {
         Args: { p_methods: Json };
         Returns: undefined;
       };
+      set_ride_rider_waiver: {
+        Args: { p_done: boolean; p_rider_id: string };
+        Returns: undefined;
+      };
       set_social_post_featured_gear: {
         Args: { p_item_id?: string; p_post_id: string };
         Returns: string;
@@ -15512,6 +15579,10 @@ export type Database = {
       unassign_numbered_inventory_tag: {
         Args: { p_item_id: string };
         Returns: string;
+      };
+      undo_ride_confirmation: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
       };
       unlink_person_account: {
         Args: { p_person_id: string };
