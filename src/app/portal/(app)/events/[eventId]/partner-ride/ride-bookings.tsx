@@ -3,7 +3,14 @@
 import { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Ban, Mail, MoreHorizontal, Search, Undo2 } from "lucide-react";
+import {
+  Ban,
+  HandCoins,
+  Mail,
+  MoreHorizontal,
+  Search,
+  Undo2,
+} from "lucide-react";
 import { runAction } from "@/components/portal/action-toast";
 import {
   PortalDataTable,
@@ -40,17 +47,21 @@ import {
   RIDE_FILTERS,
   rideEmailReceipt,
   rideFigures,
+  rideRefund,
   rideStatus,
   riderName,
   waiversDone,
   type EventRide,
   type RideFilter,
+  type RideRefund,
   type StaffRideBooking,
 } from "@/lib/partner-ride-bookings";
 import {
+  cancelPaidRideAction,
   confirmRidePaymentAction,
   releaseRideSeatsAction,
   resendRideInstructionsAction,
+  setRideRefundAction,
   setRiderWaiverAction,
   undoRideConfirmationAction,
 } from "../../partner-ride-actions";
@@ -65,8 +76,22 @@ const FILTER_PARAM = "show";
 const QUERY_PARAM = "q";
 
 type Confirming = {
-  kind: "confirm" | "undo" | "release";
+  kind:
+    "confirm" | "undo" | "release" | "cancel" | "refunded" | "kept" | "reopen";
   booking: StaffRideBooking;
+};
+
+/** The choices that settle a refund, or take that back. */
+const REFUND_OUTCOMES: Partial<Record<Confirming["kind"], RideRefund>> = {
+  refunded: "refunded",
+  kept: "kept",
+  reopen: "due",
+};
+
+const REFUND_RECEIPTS: Record<RideRefund, string> = {
+  refunded: "is marked refunded.",
+  kept: "is marked as kept.",
+  due: "is due a refund again.",
 };
 
 function registrantHref(eventId: string, registrationId: string): string {
@@ -156,8 +181,20 @@ export function RideBookings({
 
   function carryOut({ kind, booking }: Confirming) {
     const target = { eventId, bookingId: booking.id };
+    const outcome = REFUND_OUTCOMES[kind];
     startTransition(async () => {
-      if (kind === "confirm") {
+      if (outcome) {
+        await runAction(() => setRideRefundAction({ ...target, outcome }), {
+          success: `${booking.name}'s payment ${REFUND_RECEIPTS[outcome]}`,
+          onSuccess: refresh,
+        });
+      } else if (kind === "cancel") {
+        await runAction(() => cancelPaidRideAction(target), {
+          success: `${booking.name}'s ride is cancelled.`,
+          description: `${formatCurrency(booking.amount)} is due back to them.`,
+          onSuccess: refresh,
+        });
+      } else if (kind === "confirm") {
         await runAction(() => confirmRidePaymentAction(target), {
           success: `${booking.name}'s payment is confirmed.`,
           description: ({ email }) =>
@@ -231,8 +268,8 @@ export function RideBookings({
         key: "riders",
         label: "Riders",
         sortValue: (booking) => booking.seats,
-        hideBelow: "lg",
-        cellClassName: "min-w-32 max-w-64 whitespace-normal",
+        hideBelow: "xl",
+        cellClassName: "min-w-28 max-w-64 whitespace-normal",
         render: (booking) => (
           <span className="break-words">
             {booking.seats}:{" "}
@@ -246,7 +283,7 @@ export function RideBookings({
         key: "amount",
         label: "Amount",
         sortValue: (booking) => booking.amount,
-        hideBelow: "sm",
+        hideBelow: "lg",
         cellClassName: "tabular-nums",
         render: (booking) => formatCurrency(booking.amount),
       },
@@ -262,7 +299,7 @@ export function RideBookings({
         key: "reference",
         label: "Reference",
         sortValue: (booking) => booking.referenceCode,
-        hideBelow: "md",
+        hideBelow: "xl",
         cellClassName: "font-mono text-xs whitespace-nowrap",
         render: (booking) => booking.referenceCode,
       },
@@ -278,8 +315,8 @@ export function RideBookings({
         label: "Waivers done",
         sortValue: (booking) =>
           booking.status === "confirmed" ? waiversDone(booking) : null,
-        hideBelow: "md",
-        cellClassName: "min-w-36 max-w-64 whitespace-normal",
+        hideBelow: "lg",
+        cellClassName: "min-w-32 max-w-64 whitespace-normal",
         render: (booking) =>
           booking.status === "confirmed" ? (
             <ul className="flex flex-col gap-1">
@@ -501,6 +538,19 @@ function FilterButton({
   );
 }
 
+/** Who last moved the money, and when. */
+function statusTitle(booking: StaffRideBooking): string | undefined {
+  const line = (verb: string, at: string | null, by: string | null) =>
+    at ? `${verb} ${formatInstantDate(at)}${by ? ` by ${by}` : ""}` : undefined;
+  if (booking.status === "confirmed") {
+    return line("Confirmed", booking.confirmedAt, booking.confirmedByName);
+  }
+  return (
+    line("Refunded", booking.refundedAt, booking.refundSettledByName) ??
+    line("Kept", booking.refundKeptAt, booking.refundSettledByName)
+  );
+}
+
 function BookingStatus({ booking }: { booking: StaffRideBooking }) {
   const { label, tone } = rideStatus(booking);
   return (
@@ -508,11 +558,7 @@ function BookingStatus({ booking }: { booking: StaffRideBooking }) {
       <StatusBadge
         tone={tone}
         className="font-normal"
-        title={
-          booking.status === "confirmed" && booking.confirmedAt
-            ? `Confirmed ${formatInstantDate(booking.confirmedAt)}${booking.confirmedByName ? ` by ${booking.confirmedByName}` : ""}`
-            : undefined
-        }
+        title={statusTitle(booking)}
       >
         {label}
       </StatusBadge>
@@ -520,6 +566,9 @@ function BookingStatus({ booking }: { booking: StaffRideBooking }) {
         <StatusBadge tone="danger" className="font-normal">
           Past deadline
         </StatusBadge>
+      )}
+      {rideRefund(booking) && (
+        <span className="app-muted text-xs">Cancelled</span>
       )}
       {booking.status === "confirmed" && (
         <span className="app-muted text-xs">
@@ -545,7 +594,11 @@ function RowActions({
   onChoose: (kind: Confirming["kind"]) => void;
   onResend: () => void;
 }) {
-  if (booking.status === "cancelled") return null;
+  if (booking.status === "cancelled") {
+    return (
+      <RefundActions booking={booking} pending={pending} onChoose={onChoose} />
+    );
+  }
   const awaiting = isAwaitingPayment(booking);
   const mayResend = canEmail && booking.hasEmail;
   return (
@@ -626,7 +679,79 @@ function RowActions({
               >
                 <Undo2 /> Undo confirmation
               </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={pending}
+                onClick={() => onChoose("cancel")}
+              >
+                <Ban /> Cancel ride
+              </DropdownMenuItem>
             </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
+/** #2006. A cancelled booking has something left to do only if it was paid. */
+function RefundActions({
+  booking,
+  pending,
+  onChoose,
+}: {
+  booking: StaffRideBooking;
+  pending: boolean;
+  onChoose: (kind: Confirming["kind"]) => void;
+}) {
+  const refund = rideRefund(booking);
+  if (!refund) return null;
+  return (
+    <span className="flex items-center justify-end gap-1">
+      {refund === "due" && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label={`Mark ${booking.name} refunded`}
+          disabled={pending}
+          focusableWhenDisabled
+          ref={keepFocusOnRemoval}
+          onClick={() => onChoose("refunded")}
+        >
+          <span className="max-sm:hidden">Mark </span>
+          <span className="max-sm:capitalize">refunded</span>
+        </Button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`More actions for ${booking.name}`}
+              data-row-menu-trigger=""
+            />
+          }
+        >
+          <MoreHorizontal />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          {refund === "due" ? (
+            <DropdownMenuItem
+              disabled={pending}
+              onClick={() => onChoose("kept")}
+            >
+              <HandCoins /> Not refunding
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              disabled={pending}
+              onClick={() => onChoose("reopen")}
+            >
+              <Undo2 /> Mark refund due again
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -674,6 +799,33 @@ function changeCopy(
         }They stay registered for the event, and aren't emailed about this.`,
         action: "Release seats",
       };
+    case "cancel":
+      return {
+        title: `Cancel ${booking.name}'s ride?`,
+        description: `${booking.seats === 1 ? "The seat is" : "The seats are"} available to others right away, and ${formatCurrency(booking.amount)} is marked as a refund due. They stay registered for the event, and aren't emailed about this.`,
+        action: "Cancel ride",
+      };
+    case "refunded":
+      return {
+        title: `Mark ${formatCurrency(booking.amount)} refunded to ${booking.name}?`,
+        description: `This only records it, so send the money by ${booking.paymentMethod} first. It comes off the event's revenue today.`,
+        action: "Mark refunded",
+      };
+    case "kept":
+      return {
+        title: `Keep ${booking.name}'s ${formatCurrency(booking.amount)}?`,
+        description:
+          "It stays in the event's revenue and is no longer listed as a refund due. They aren't emailed about this.",
+        action: "Keep payment",
+      };
+    case "reopen":
+      return {
+        title: `Mark ${booking.name}'s refund due again?`,
+        description: booking.refundedAt
+          ? `Use this if the ${formatCurrency(booking.amount)} wasn't sent back. It counts as the event's revenue again until it is.`
+          : `${formatCurrency(booking.amount)} goes back on the list of refunds due.`,
+        action: "Mark refund due",
+      };
   }
 }
 
@@ -703,10 +855,15 @@ function ConfirmChange({
             <AlertDialogDescription>{copy.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>
+              {/* "Cancel" beside "Cancel ride" would read as the same thing. */}
+              {confirming.kind === "cancel" ? "Keep ride" : "Cancel"}
+            </AlertDialogCancel>
             <AlertDialogAction
               variant={
-                confirming.kind === "release" ? "destructive" : "default"
+                confirming.kind === "release" || confirming.kind === "cancel"
+                  ? "destructive"
+                  : "default"
               }
               onClick={() => {
                 onClose();

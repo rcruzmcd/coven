@@ -26,6 +26,8 @@ export type EventReportMoneyRows = {
   sales: { amount: Amount; tax: Amount }[];
   revenue: { source: string; amount: Amount }[];
   giveaway_ticket_sales: { amount: Amount; quantity: number }[];
+  /** Payments and (negative) refunds. Absent from a snapshot before #2006. */
+  partner_ride?: { amount: Amount }[];
   /** `sponsor_id` is set when the gift is a sponsorship's cash mirror. */
   monetary_donations: { amount: Amount; sponsor_id: string | null }[];
   expenses: { status: string; amount: Amount }[];
@@ -67,7 +69,7 @@ export type EventReportData = {
 };
 
 export type IncomeStream = {
-  /** A revenue source key, `merchandise`, `giveaway_tickets`, `cash_donations` or `cash_sponsorships`. */
+  /** A revenue source key, `merchandise`, `giveaway_tickets`, `partner_ride`, `cash_donations` or `cash_sponsorships`. */
   key: string;
   count: number;
   total: number;
@@ -169,6 +171,10 @@ export function computeEventMoney(
     ...THIS_EVENT,
     amount: row.amount,
   }));
+  const partnerRide = (rows.partner_ride ?? []).map((row) => ({
+    ...THIS_EVENT,
+    amount: row.amount,
+  }));
   const donations = rows.monetary_donations.map((row) => ({
     ...THIS_EVENT,
     amount: row.amount,
@@ -185,6 +191,7 @@ export function computeEventMoney(
     donations,
     sales,
     giveawayTicketSales,
+    partnerRide,
   );
 
   // A sponsorship's cash is mirrored into monetary_donations; it is counted
@@ -195,9 +202,12 @@ export function computeEventMoney(
   );
 
   const incomeStreams: IncomeStream[] = [
-    ...summarizeRevenueBySource(revenue, sales, giveawayTicketSales).map(
-      ({ source, count, total }) => ({ key: source, count, total }),
-    ),
+    ...summarizeRevenueBySource(
+      revenue,
+      sales,
+      giveawayTicketSales,
+      partnerRide,
+    ).map(({ source, count, total }) => ({ key: source, count, total })),
     {
       key: CASH_DONATIONS_STREAM,
       count: plainDonations.length,

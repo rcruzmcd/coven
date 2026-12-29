@@ -36,7 +36,7 @@ import { personDisplayName } from "@/lib/format";
 import { todayInZone, utcDateFromIsoDay } from "@/lib/time";
 import {
   computeFinanceSummary,
-  type FinanceReportData,
+  toFinanceReportData,
 } from "../../finance/reports/summary";
 import { OPEN_GRANT_STATUSES, type GrantStatus } from "../grants/grant-form";
 import {
@@ -292,16 +292,7 @@ async function readFinanceActivity(
 
   if (rollup.error) return UNAVAILABLE_ERROR;
 
-  const raw = (rollup.data ?? {}) as Partial<FinanceReportData>;
-  const summary = computeFinanceSummary({
-    revenue: raw.revenue ?? [],
-    expenses: raw.expenses ?? [],
-    reimbursements: raw.reimbursements ?? [],
-    in_kind_items: raw.in_kind_items ?? [],
-    monetary_donations: raw.monetary_donations ?? [],
-    sales: raw.sales ?? [],
-    giveaway_ticket_sales: raw.giveaway_ticket_sales ?? [],
-  });
+  const summary = computeFinanceSummary(toFinanceReportData(rollup.data));
 
   const outstandingRows = (reimbursements?.data ?? []) as AmountRow[];
   const budgetRows = (eventBudgets?.data ?? []) as BudgetRow[];

@@ -31,6 +31,8 @@ function booking(
     confirmedByName: null,
     instructionsSentAt: null,
     refundedAt: null,
+    refundKeptAt: null,
+    refundSettledByName: null,
     pastDeadline: false,
     riders: [
       {
@@ -70,6 +72,11 @@ const bookings = [
     status: "cancelled",
     confirmedAt: NOW,
     refundedAt: NOW,
+  }),
+  booking("kept", {
+    status: "cancelled",
+    confirmedAt: NOW,
+    refundKeptAt: NOW,
   }),
 ];
 const ride: NonNullable<EventRide> = {
@@ -125,6 +132,7 @@ test("figures leave out cancelled bookings and never go below zero", () => {
     left: 4,
     toCheck: 1,
     waiversOutstanding: 1,
+    refundsDue: 1,
   });
   expect(rideFigures({ ...ride, seats: 2 }).left).toBe(0);
 });
@@ -141,6 +149,9 @@ test("a registration's line is its live booking, else a refund it is owed", () =
     "2 seats · Confirmed · 1 of 2 waivers",
   );
   expect(rideLine(byId.get("reg-unpaid") ?? null)).toBe("1 seat · Unpaid");
+  expect(rideLine(bookings.find((row) => row.id === "refund")!)).toBe(
+    "4 seats · Cancelled · Refund due",
+  );
   expect(rideLine(null)).toBe("No ride");
 });
 

@@ -67,6 +67,7 @@ type ReportPayload = {
     event_id: string | null;
     event_name: string | null;
   }[];
+  partner_ride: { amount: string | number; event_id: string }[];
 };
 
 async function report(
@@ -473,6 +474,7 @@ describe("get_finance_report_data period filtering", () => {
       monetary_donations: [],
       sales: [],
       giveaway_ticket_sales: [],
+      partner_ride: [],
     });
   });
 

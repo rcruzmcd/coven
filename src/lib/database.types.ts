@@ -4446,6 +4446,8 @@ export type Database = {
           payment_reported_at: string | null;
           payment_reported_by: string | null;
           reference_code: string;
+          refund_kept_at: string | null;
+          refund_kept_by: string | null;
           refunded_at: string | null;
           refunded_by: string | null;
           registration_id: string;
@@ -4469,6 +4471,8 @@ export type Database = {
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
           reference_code: string;
+          refund_kept_at?: string | null;
+          refund_kept_by?: string | null;
           refunded_at?: string | null;
           refunded_by?: string | null;
           registration_id: string;
@@ -4492,6 +4496,8 @@ export type Database = {
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
           reference_code?: string;
+          refund_kept_at?: string | null;
+          refund_kept_by?: string | null;
           refunded_at?: string | null;
           refunded_by?: string | null;
           registration_id?: string;
@@ -12469,6 +12475,10 @@ export type Database = {
         Args: { p_registration_id: string };
         Returns: undefined;
       };
+      cancel_paid_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
+      };
       cancel_registrant_ride: {
         Args: { p_registration_id: string; p_tenant_id: string };
         Returns: undefined;
@@ -12932,6 +12942,15 @@ export type Database = {
           p_money: boolean;
         };
         Returns: Json;
+      };
+      event_ride_income: {
+        Args: { p_event_id: string };
+        Returns: {
+          payments: number;
+          refunds_due: number;
+          refunds_due_amount: number;
+          total: number;
+        }[];
       };
       event_ride_markers: {
         Args: { p_event_id: string };
@@ -14895,6 +14914,8 @@ export type Database = {
           payment_reported_at: string | null;
           payment_reported_by: string | null;
           reference_code: string;
+          refund_kept_at: string | null;
+          refund_kept_by: string | null;
           refunded_at: string | null;
           refunded_by: string | null;
           registration_id: string;
@@ -14911,6 +14932,15 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      ride_income_rows: {
+        Args: { p_event_id?: string; p_tenant_id: string };
+        Returns: {
+          amount: number;
+          booking_id: string;
+          event_id: string;
+          occurred_at: string;
+        }[];
       };
       ride_offer: {
         Args: { p_event_id: string; p_tenant_id: string };
@@ -15298,6 +15328,10 @@ export type Database = {
       };
       set_ride_payment_methods: {
         Args: { p_methods: Json };
+        Returns: undefined;
+      };
+      set_ride_refund: {
+        Args: { p_booking_id: string; p_outcome: string };
         Returns: undefined;
       };
       set_ride_rider_waiver: {

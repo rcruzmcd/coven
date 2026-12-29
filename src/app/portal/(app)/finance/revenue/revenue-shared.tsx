@@ -61,3 +61,13 @@ export type EventOption = { id: string; name: string };
 
 export const REVENUE_COLUMNS =
   "id, event_id, source, amount, received_date, notes, events(name)";
+
+/** What an event's partner ride brought in (#2006), from its bookings. */
+export type PartnerRideIncome = {
+  /** Confirmed payments less refunds. */
+  total: number;
+  payments: number;
+  /** Cancelled and not yet settled; still inside `total`. */
+  refundsDue: number;
+  refundsDueAmount: number;
+};

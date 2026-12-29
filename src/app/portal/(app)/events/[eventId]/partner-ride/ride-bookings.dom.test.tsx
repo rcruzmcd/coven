@@ -20,12 +20,16 @@ mock.module("next/navigation", () => ({
 
 const confirm = mock(async () => ({ success: true, email: "sent" }));
 const release = mock(async () => ({ success: true }));
+const cancelPaid = mock(async () => ({ success: true }));
+const refund = mock(async () => ({ success: true }));
 const waiver = mock(async () => ({ success: true }));
 mock.module("../../partner-ride-actions", () => ({
   addRideBookingAction: mock(),
+  cancelPaidRideAction: cancelPaid,
   confirmRidePaymentAction: confirm,
   releaseRideSeatsAction: release,
   resendRideInstructionsAction: mock(),
+  setRideRefundAction: refund,
   setRiderWaiverAction: waiver,
   undoRideConfirmationAction: mock(),
   updateEventPartnerRideAction: mock(),
@@ -54,6 +58,8 @@ function booking(
     confirmedByName: null,
     instructionsSentAt: null,
     refundedAt: null,
+    refundKeptAt: null,
+    refundSettledByName: null,
     pastDeadline: false,
     riders: [
       {
@@ -112,6 +118,8 @@ beforeEach(() => {
   search = "";
   confirm.mockClear();
   release.mockClear();
+  cancelPaid.mockClear();
+  refund.mockClear();
   waiver.mockClear();
 });
 afterEach(cleanup);
@@ -188,6 +196,85 @@ describe("RideBookings", () => {
         eventId: "e1",
         riderId: "rider-Cai",
         done: true,
+      }),
+    );
+  });
+
+  test("cancelling a paid ride says what is owed, then does it", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(
+      screen.getByRole("button", { name: "More actions for Cai" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Cancel ride" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("$45.00 is marked as a refund due");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancel ride" }),
+    );
+    await waitFor(() =>
+      expect(cancelPaid).toHaveBeenCalledWith({
+        eventId: "e1",
+        bookingId: "Cai",
+      }),
+    );
+  });
+
+  test("a refund due can be marked made or not being made, and taken back", async () => {
+    const user = userEvent.setup();
+    const paid = {
+      status: "cancelled",
+      confirmedAt: "2026-12-02T00:00:00Z",
+    } as const;
+    show({
+      ride: {
+        ...ride,
+        bookings: [
+          booking("Due", paid),
+          booking("Back", { ...paid, refundedAt: "2026-12-03T00:00:00Z" }),
+          booking("Never", { status: "cancelled" }),
+        ],
+      },
+    });
+    expect(
+      screen.queryByRole("button", { name: "More actions for Never" }),
+    ).toBeNull();
+
+    const choose = async (name: string, item: string, action: string) => {
+      await user.click(
+        screen.getByRole("button", { name: `More actions for ${name}` }),
+      );
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+      await user.click(await screen.findByRole("button", { name: action }));
+    };
+    await choose("Due", "Not refunding", "Keep payment");
+    await waitFor(() =>
+      expect(refund).toHaveBeenLastCalledWith({
+        eventId: "e1",
+        bookingId: "Due",
+        outcome: "kept",
+      }),
+    );
+    await choose("Back", "Mark refund due again", "Mark refund due");
+    await waitFor(() =>
+      expect(refund).toHaveBeenLastCalledWith({
+        eventId: "e1",
+        bookingId: "Back",
+        outcome: "due",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Mark Due refunded" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark refunded" }),
+    );
+    await waitFor(() =>
+      expect(refund).toHaveBeenLastCalledWith({
+        eventId: "e1",
+        bookingId: "Due",
+        outcome: "refunded",
       }),
     );
   });

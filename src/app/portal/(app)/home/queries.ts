@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isEventActiveToday, type EventWindow } from "@/lib/time";
 import {
   computeFinanceSummary,
+  toFinanceReportData,
   type FinanceReportData,
 } from "../finance/reports/summary";
 
@@ -107,16 +108,7 @@ async function loadFinanceReportData(
     p_from: from,
     p_to: to,
   });
-  const result = error ? {} : ((data ?? {}) as Partial<FinanceReportData>);
-  return {
-    revenue: result.revenue ?? [],
-    expenses: result.expenses ?? [],
-    reimbursements: result.reimbursements ?? [],
-    in_kind_items: result.in_kind_items ?? [],
-    monetary_donations: result.monetary_donations ?? [],
-    sales: result.sales ?? [],
-    giveaway_ticket_sales: result.giveaway_ticket_sales ?? [],
-  };
+  return toFinanceReportData(error ? null : data);
 }
 
 export async function getFinancialSummary(

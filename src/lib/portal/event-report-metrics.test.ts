@@ -18,6 +18,7 @@ import {
 import {
   GIVEAWAY_TICKETS_SOURCE,
   MERCHANDISE_SOURCE,
+  PARTNER_RIDE_SOURCE,
   summarizeByEvent,
 } from "@/app/portal/(app)/finance/reports/summary";
 
@@ -100,6 +101,17 @@ describe("computeEventMoney", () => {
       0,
     );
     expect(streamTotal).toBe(computeEventMoney(rows).income);
+  });
+
+  test("counts partner ride payments, less refunds, as a stream", () => {
+    const money = computeEventMoney({
+      ...EMPTY_MONEY,
+      partner_ride: [{ amount: "90" }, { amount: "45" }, { amount: "-45" }],
+    });
+    expect(money.income).toBe(90);
+    expect(money.incomeStreams).toEqual([
+      { key: PARTNER_RIDE_SOURCE, count: 3, total: 90 },
+    ]);
   });
 
   test("keeps sales tax out of income", () => {

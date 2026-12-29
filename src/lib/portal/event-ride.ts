@@ -23,6 +23,9 @@ type BookingRow = {
   confirmed_by: string | null;
   instructions_sent_at: string | null;
   refunded_at: string | null;
+  refunded_by: string | null;
+  refund_kept_at: string | null;
+  refund_kept_by: string | null;
   registration: {
     name: string | null;
     email: string | null;
@@ -72,12 +75,12 @@ export async function loadEventRide(
     supabase
       .from("event_ride_bookings")
       .select(
-        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, refunded_at, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
+        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
       )
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
       .overrideTypes<BookingRow[], { merge: false }>(),
-    // A failure only loses the "by" on a confirmation or a waiver.
+    // A failure only loses the "by" on a confirmation, a refund or a waiver.
     supabase.rpc("event_ride_markers", { p_event_id: eventId }),
     getRidePaymentMethods(supabase),
   ]);
@@ -119,6 +122,8 @@ export async function loadEventRide(
         confirmedByName: nameOf(row.confirmed_by),
         instructionsSentAt: row.instructions_sent_at,
         refundedAt: row.refunded_at,
+        refundKeptAt: row.refund_kept_at,
+        refundSettledByName: nameOf(row.refunded_by ?? row.refund_kept_by),
         pastDeadline: deadlinePassed && isAwaitingPayment(row),
         riders: [...row.riders]
           .sort((a, b) => a.position - b.position)

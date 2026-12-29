@@ -34,6 +34,10 @@ export type StaffRideBooking = {
   /** Null on a confirmed booking: the waiver email never went. */
   instructionsSentAt: string | null;
   refundedAt: string | null;
+  /** Staff decided not to refund it. Never set with `refundedAt`. */
+  refundKeptAt: string | null;
+  /** Who refunded it, or kept the payment. */
+  refundSettledByName: string | null;
   /** Unpaid, and the ride's payment deadline has gone by. */
   pastDeadline: boolean;
   riders: RideRider[];
@@ -81,15 +85,26 @@ export function waiversOutstanding(
     : 0;
 }
 
-/** Cancelled after its payment was confirmed, and not paid back. */
-export function isRefundDue(
-  booking: Pick<StaffRideBooking, "status" | "confirmedAt" | "refundedAt">,
-): boolean {
-  return (
-    booking.status === "cancelled" &&
-    booking.confirmedAt !== null &&
-    booking.refundedAt === null
-  );
+/** Where the refund on a booking stands; `set_ride_refund()`'s outcomes. */
+export type RideRefund = "due" | "refunded" | "kept";
+
+type RefundFields = Pick<
+  StaffRideBooking,
+  "status" | "confirmedAt" | "refundedAt" | "refundKeptAt"
+>;
+
+/** Null unless it was cancelled after its payment was confirmed. */
+export function rideRefund(booking: RefundFields): RideRefund | null {
+  if (booking.status !== "cancelled" || booking.confirmedAt === null) {
+    return null;
+  }
+  if (booking.refundedAt !== null) return "refunded";
+  return booking.refundKeptAt !== null ? "kept" : "due";
+}
+
+/** Cancelled after its payment was confirmed, and not settled either way. */
+export function isRefundDue(booking: RefundFields): boolean {
+  return rideRefund(booking) === "due";
 }
 
 // ---------------------------------------------------------------------------
@@ -170,12 +185,21 @@ export function rideFigures(ride: NonNullable<EventRide>) {
       (sum, booking) => sum + waiversOutstanding(booking),
       0,
     ),
+    refundsDue: ride.bookings.filter(isRefundDue).length,
   };
 }
 
-export function rideStatus(
-  booking: Pick<StaffRideBooking, "status" | "confirmedAt" | "refundedAt">,
-): { label: string; tone: StatusTone } {
+/** Each shown beside "Cancelled", which it implies. */
+const REFUND_STATUS: Record<RideRefund, { label: string; tone: StatusTone }> = {
+  due: { label: "Refund due", tone: "danger" },
+  refunded: { label: "Refunded", tone: "neutral" },
+  kept: { label: "Payment kept", tone: "neutral" },
+};
+
+export function rideStatus(booking: RefundFields): {
+  label: string;
+  tone: StatusTone;
+} {
   switch (booking.status) {
     case "requested":
       return { label: "Unpaid", tone: "neutral" };
@@ -183,10 +207,12 @@ export function rideStatus(
       return { label: "To check", tone: "warning" };
     case "confirmed":
       return { label: "Confirmed", tone: "success" };
-    case "cancelled":
-      return isRefundDue(booking)
-        ? { label: "Cancelled · Refund due", tone: "danger" }
+    case "cancelled": {
+      const refund = rideRefund(booking);
+      return refund
+        ? REFUND_STATUS[refund]
         : { label: "Cancelled", tone: "neutral" };
+    }
   }
 }
 
@@ -213,6 +239,7 @@ export function rideLine(booking: StaffRideBooking | null): string {
   if (!booking) return "No ride";
   return [
     `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`,
+    ...(rideRefund(booking) ? ["Cancelled"] : []),
     rideStatus(booking).label,
     ...(booking.status === "confirmed"
       ? [`${waiversDone(booking)} of ${booking.riders.length} waivers`]
@@ -224,7 +251,7 @@ export function rideLine(booking: StaffRideBooking | null): string {
 // The writes' refusals
 // ---------------------------------------------------------------------------
 
-/** The #2005 functions' exceptions, and create_ride_booking()'s, for staff. */
+/** The #2005 and #2006 functions' exceptions, and create_ride_booking()'s, for staff. */
 export const RIDE_BOOKING_ERRORS: Record<string, string> = {
   PERMISSION_DENIED: "You don't have permission to manage this event's ride.",
   RIDE_BOOKING_NOT_FOUND:
@@ -233,8 +260,11 @@ export const RIDE_BOOKING_ERRORS: Record<string, string> = {
   RIDE_CANCELLED:
     "Those seats have already been released. Add a new booking if they still want to ride.",
   RIDE_CONFIRMED:
-    "This booking's payment is confirmed. Undo the confirmation first if it was a mistake.",
+    "This booking's payment is confirmed. Cancel the ride instead, or undo the confirmation if it was a mistake.",
   RIDE_NOT_CONFIRMED: "This booking's payment isn't confirmed.",
+  RIDE_NO_REFUND: "This booking has no payment to refund.",
+  RIDE_REFUND_SETTLED:
+    "Somebody has already settled this refund. Reload the page to see how.",
   EVENT_NOT_FOUND: "This event no longer exists.",
   REGISTRANT_NOT_FOUND: "That registration is no longer on this event.",
   REGISTRANT_CANCELLED: "That registration has been cancelled.",
