@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkUser } from "@/lib/auth/current-user";
 import { checkPermission } from "@/lib/auth/permissions";
 import { checkEventAccess } from "@/lib/auth/event-access";
@@ -11,6 +12,23 @@ import {
   type PaymentMethod,
 } from "@/lib/payment-methods";
 import { PARTNER_RIDE_ERRORS, parsePartnerRideForm } from "@/lib/partner-ride";
+import {
+  partnerRideHref,
+  RIDE_BOOKING_ERRORS,
+  rideEmailReceipt,
+  type RideEmailOutcome,
+} from "@/lib/partner-ride-bookings";
+import type { RideRequest } from "@/lib/partner-ride-request";
+import {
+  sendRideConfirmedEmail,
+  sendRideRequestEmail,
+} from "@/lib/notifications/partner-ride-request";
+import {
+  actionError,
+  fromGuard,
+  type ActionFailure,
+} from "@/lib/portal/action-result";
+import { getRequestOrigin } from "@/lib/request-origin";
 import type { CreateEventResult } from "./actions";
 import type { RegistrationSettingsResult } from "./registration-settings-actions";
 
@@ -99,4 +117,225 @@ export async function updateRidePaymentMethodsAction(
 
   revalidatePath("/portal/events");
   return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// The booking list (#2005)
+// ---------------------------------------------------------------------------
+
+type BookingResult<T = Record<never, never>> =
+  ({ success: true } & T) | ActionFailure;
+
+type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/**
+ * One staff write to the bookings. Gated here and again in the function it
+ * calls, on managing the event's Registrations area, as the carpool board is.
+ */
+async function callRide<T>(
+  eventId: string,
+  call: (
+    supabase: Client,
+  ) => PromiseLike<{ data: T | null; error: { message: string } | null }>,
+  fallback: string,
+): Promise<
+  { supabase: Client; userId: string; data: T | null } | ActionFailure
+> {
+  const supabase = await createSupabaseServerClient();
+  const userResult = await checkUser(supabase);
+  if ("error" in userResult) return fromGuard("unauthenticated", userResult);
+  const denied = await checkEventAccess(supabase, {
+    table: "event_ride_bookings",
+    level: "manage",
+    eventId,
+  });
+  if (denied) return fromGuard("forbidden", denied);
+
+  const { data, error } = await call(supabase);
+  if (error) {
+    const message = RIDE_BOOKING_ERRORS[error.message];
+    return message
+      ? actionError("conflict", message)
+      : actionError("server_error", fallback);
+  }
+  return { supabase, userId: userResult.user.id, data };
+}
+
+/**
+ * The payment arrived. The one call that confirms it also emails the company's
+ * waiver, before answering, so staff are told whether it went. A failed send
+ * leaves the payment confirmed.
+ */
+export async function confirmRidePaymentAction(input: {
+  eventId: string;
+  bookingId: string;
+}): Promise<BookingResult<{ email: RideEmailOutcome | null }>> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("confirm_ride_booking", { p_booking_id: input.bookingId }),
+    "Could not confirm the payment. Please try again.",
+  );
+  if ("error" in result) return result;
+
+  // Null where somebody else had confirmed it already: their call sent it.
+  const confirmed = result.data?.[0];
+  const email = !confirmed?.newly_confirmed
+    ? null
+    : confirmed.instructions_sent_at
+      ? "already_sent"
+      : await sendRideConfirmedEmail(createSupabaseAdminClient(), {
+          bookingId: input.bookingId,
+          sentBy: result.userId,
+          fallbackOrigin: await getRequestOrigin(),
+          resend: false,
+        });
+
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true, email };
+}
+
+export async function undoRideConfirmationAction(input: {
+  eventId: string;
+  bookingId: string;
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("undo_ride_confirmation", { p_booking_id: input.bookingId }),
+    "Could not undo the confirmation. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
+export async function releaseRideSeatsAction(input: {
+  eventId: string;
+  bookingId: string;
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("release_ride_booking", { p_booking_id: input.bookingId }),
+    "Could not release the seats. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
+export async function setRiderWaiverAction(input: {
+  eventId: string;
+  riderId: string;
+  done: boolean;
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("set_ride_rider_waiver", {
+        p_rider_id: input.riderId,
+        p_done: input.done,
+      }),
+    "Could not update the waiver. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
+/**
+ * The waiver email again. On `events: manage` itself, like every other email
+ * staff choose to send a registrant: a per-event guest's confirmation sends
+ * the first, and no more.
+ */
+export async function resendRideInstructionsAction(input: {
+  eventId: string;
+  bookingId: string;
+}): Promise<BookingResult> {
+  const supabase = await createSupabaseServerClient();
+  const userResult = await checkUser(supabase);
+  if ("error" in userResult) return fromGuard("unauthenticated", userResult);
+  const denied = await checkPermission(supabase, "events", "manage");
+  if (denied) return fromGuard("forbidden", denied);
+
+  // Under the caller's session, so another tenant's booking isn't found; the
+  // send itself runs on the service role.
+  const { data: booking, error } = await supabase
+    .from("event_ride_bookings")
+    .select("id, status, event:events(partner_ride_enabled)")
+    .eq("id", input.bookingId)
+    .eq("event_id", input.eventId)
+    .maybeSingle<{
+      id: string;
+      status: string;
+      event: { partner_ride_enabled: boolean } | null;
+    }>();
+  if (error) {
+    return actionError(
+      "server_error",
+      "Could not send the instructions. Please try again.",
+    );
+  }
+  const refusal = !booking
+    ? "RIDE_BOOKING_NOT_FOUND"
+    : !booking.event?.partner_ride_enabled
+      ? "RIDE_NOT_OFFERED"
+      : booking.status !== "confirmed"
+        ? "RIDE_NOT_CONFIRMED"
+        : null;
+  if (refusal) return actionError("conflict", RIDE_BOOKING_ERRORS[refusal]);
+
+  const outcome = await sendRideConfirmedEmail(createSupabaseAdminClient(), {
+    bookingId: input.bookingId,
+    sentBy: userResult.user.id,
+    fallbackOrigin: await getRequestOrigin(),
+    resend: true,
+  });
+  revalidatePath(partnerRideHref(input.eventId));
+  return outcome === "sent"
+    ? { success: true }
+    : actionError(
+        outcome === "failed" ? "server_error" : "conflict",
+        rideEmailReceipt(outcome, "The waiver instructions"),
+      );
+}
+
+/** Seats for a registrant who asked in person; `email` says how to pay. */
+export async function addRideBookingAction(input: {
+  eventId: string;
+  registrationId: string;
+  request: RideRequest;
+  email: boolean;
+}): Promise<BookingResult<{ email: RideEmailOutcome | null }>> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("add_ride_booking", {
+        p_event_id: input.eventId,
+        p_registration_id: input.registrationId,
+        p_seats: input.request.seats,
+        p_rider_names: input.request.riderNames,
+        p_payment_method: input.request.paymentMethod,
+      }),
+    "Could not add the booking. Please try again.",
+  );
+  if ("error" in result) return result;
+
+  // Resend's rule: an email staff choose to send takes `events: manage`.
+  const mayEmail =
+    input.email &&
+    !(await checkPermission(result.supabase, "events", "manage"));
+  const email =
+    mayEmail && result.data
+      ? await sendRideRequestEmail(createSupabaseAdminClient(), {
+          bookingId: result.data,
+          answersToken: null,
+          fallbackOrigin: await getRequestOrigin(),
+          staffUserId: result.userId,
+        })
+      : null;
+
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true, email };
 }

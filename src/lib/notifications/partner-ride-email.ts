@@ -25,8 +25,8 @@ import {
  * registration confirmation, and the email for seats asked for later. The same
  * lines as the card, from the same functions.
  *
- * Never the company's waiver link, even for a confirmed booking: sending that
- * is its own email (#2005).
+ * The section never carries the company's waiver link, even for a confirmed
+ * booking: that is renderRideConfirmedEmail()'s, once (#2005).
  */
 export type RideEmailSection = {
   booking: RideBooking;
@@ -105,8 +105,11 @@ export function renderRideRequestEmail(message: {
   firstName: string;
   eventName: string;
   section: RideEmailSection;
-  /** Absolute: the answers link they asked from, or their page on `/my`. */
-  url: string;
+  /**
+   * Absolute: the answers link they asked from, or their page on `/my`. Null
+   * for seats staff added (#2005), whose registrant may have neither.
+   */
+  url: string | null;
   siteUrl: string;
   branding?: EmailBranding;
 }): RenderedEmail {
@@ -116,6 +119,7 @@ export function renderRideRequestEmail(message: {
   const firstName = message.firstName.trim();
   const greeting = firstName ? `Hi ${firstName},` : "Hi,";
   const eventName = message.eventName.trim() || "the event";
+  const { url } = message;
   const intro = `We got your ride request for ${eventName}. Here's how to pay for it.`;
   const linkNote = "The link is just for you, so please don't forward it.";
   const signoff = `— ${section.orgName}`;
@@ -126,7 +130,7 @@ export function renderRideRequestEmail(message: {
       greeting,
       intro,
       rideSectionText(section),
-      `${RIDE_LINK_LABEL}: ${message.url}\n${linkNote}`,
+      url ? `${RIDE_LINK_LABEL}: ${url}\n${linkNote}` : "",
       signoff,
     ]),
     html: renderEmailShell({
@@ -137,8 +141,80 @@ export function renderRideRequestEmail(message: {
         `  <p style="margin: 0 0 16px;">${escapeHtml(greeting)}</p>`,
         `  <p style="margin: 0 0 16px;">${escapeHtml(intro)}</p>`,
         rideSectionHtml(section),
-        `  <p style="margin: 0 0 4px;"><a href="${escapeHtml(message.url)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">${escapeHtml(RIDE_LINK_LABEL)}</a></p>`,
-        `  <p style="color: ${palette.muted}; font-size: 14px; margin: 0 0 20px;">${escapeHtml(linkNote)}</p>`,
+        ...(url
+          ? [
+              `  <p style="margin: 0 0 4px;"><a href="${escapeHtml(url)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">${escapeHtml(RIDE_LINK_LABEL)}</a></p>`,
+              `  <p style="color: ${palette.muted}; font-size: 14px; margin: 0 0 20px;">${escapeHtml(linkNote)}</p>`,
+            ]
+          : []),
+        `  <p style="color: ${palette.muted}; margin: 12px 0 0;">${escapeHtml(signoff)}</p>`,
+      ]),
+    }),
+  };
+}
+
+/**
+ * The payment is confirmed: the ride, then the company's waiver link and
+ * instructions (#2005). The only email that carries them. `section.booking`
+ * must be a confirmed one, which is the only kind `ride_booking_card()` gives
+ * a waiver to. A ride with neither saved says nothing about a waiver.
+ */
+export function renderRideConfirmedEmail(message: {
+  firstName: string;
+  eventName: string;
+  section: RideEmailSection;
+  siteUrl: string;
+  branding?: EmailBranding;
+}): RenderedEmail {
+  const { section } = message;
+  const { booking } = section;
+  const branding = message.branding ?? EMPTY_EMAIL_BRANDING;
+  const palette = emailPalette(branding);
+  const firstName = message.firstName.trim();
+  const greeting = firstName ? `Hi ${firstName},` : "Hi,";
+  const eventName = message.eventName.trim() || "the event";
+  const intro = `Your ride to ${eventName} is confirmed.`;
+  const signoff = `— ${section.orgName}`;
+  const { waiverUrl, waiverInstructions } = booking;
+  const hasWaiver = Boolean(waiverUrl || waiverInstructions);
+  const waiverHeading = "Next: the ride company's waiver";
+  const waiverIntro = `Each rider needs to complete a waiver with ${booking.companyName} before the ride.`;
+
+  return {
+    subject: hasWaiver
+      ? `Your ride to ${eventName} is confirmed: complete the waiver`
+      : `Your ride to ${eventName} is confirmed`,
+    text: joinTextBlocks([
+      greeting,
+      intro,
+      hasWaiver ? `${waiverHeading}\n${waiverIntro}` : "",
+      waiverInstructions ?? "",
+      waiverUrl ? `Open the waiver: ${waiverUrl}` : "",
+      rideSectionText(section),
+      signoff,
+    ]),
+    html: renderEmailShell({
+      orgName: section.orgName,
+      siteUrl: message.siteUrl,
+      branding,
+      bodyHtml: joinHtmlLines([
+        `  <p style="margin: 0 0 16px;">${escapeHtml(greeting)}</p>`,
+        `  <p style="margin: 0 0 16px;">${escapeHtml(intro)}</p>`,
+        ...(hasWaiver
+          ? [
+              `  <p style="margin: 0 0 8px;"><strong>${escapeHtml(waiverHeading)}</strong></p>`,
+              copyParagraphHtml(waiverIntro, "margin: 0 0 12px;"),
+            ]
+          : []),
+        ...(waiverInstructions
+          ? [copyParagraphHtml(waiverInstructions, "margin: 0 0 12px;")]
+          : []),
+        ...(waiverUrl
+          ? [
+              `  <p style="margin: 0 0 20px;"><a href="${escapeHtml(waiverUrl)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">Open the waiver</a></p>`,
+            ]
+          : []),
+        rideSectionHtml(section),
         `  <p style="color: ${palette.muted}; margin: 12px 0 0;">${escapeHtml(signoff)}</p>`,
       ]),
     }),

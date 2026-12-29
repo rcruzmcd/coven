@@ -1,0 +1,275 @@
+/**
+ * Staff's view of an event's partner ride bookings (#2005): the figures, the
+ * filters and the words, shared by the ride page, the event's card, the
+ * registrants list and the CSV. `@/lib/portal/event-ride` reads the rows.
+ */
+import type { StatusTone } from "@/components/portal/status-badge";
+import type { PaymentMethod } from "@/lib/payment-methods";
+import type { RideBookingStatus } from "@/lib/partner-ride-request";
+
+export type RideRider = {
+  id: string;
+  /** Null once the registration is anonymized. */
+  name: string | null;
+  waiverCompletedAt: string | null;
+  waiverMarkedByName: string | null;
+};
+
+export type StaffRideBooking = {
+  id: string;
+  registrationId: string;
+  /** Who registered. */
+  name: string;
+  hasEmail: boolean;
+  seats: number;
+  amount: number;
+  /** The method's name, or its key once it has left the tenant's list. */
+  paymentMethod: string;
+  referenceCode: string;
+  status: RideBookingStatus;
+  requestedAt: string;
+  paymentReportedAt: string | null;
+  confirmedAt: string | null;
+  confirmedByName: string | null;
+  /** Null on a confirmed booking: the waiver email never went. */
+  instructionsSentAt: string | null;
+  refundedAt: string | null;
+  /** Unpaid, and the ride's payment deadline has gone by. */
+  pastDeadline: boolean;
+  riders: RideRider[];
+};
+
+/** Null when the event's switch is off, or no ride has been set up. */
+export type EventRide = {
+  companyName: string;
+  seats: number;
+  pricePerSeat: number;
+  /** ISO; the event's start where staff set none. */
+  paymentDeadline: string;
+  /** The tenant's methods this ride takes. */
+  paymentMethods: PaymentMethod[];
+  bookings: StaffRideBooking[];
+} | null;
+
+export function partnerRideHref(eventId: string): string {
+  return `/portal/events/${encodeURIComponent(eventId)}/partner-ride`;
+}
+
+export function riderName(rider: Pick<RideRider, "name">, index: number) {
+  return rider.name ?? `Rider ${index + 1}`;
+}
+
+/** Requested or reported: holding seats nobody has confirmed the money for. */
+export function isAwaitingPayment(
+  booking: Pick<StaffRideBooking, "status">,
+): boolean {
+  return (
+    booking.status === "requested" || booking.status === "payment_reported"
+  );
+}
+
+export function waiversDone(booking: Pick<StaffRideBooking, "riders">): number {
+  return booking.riders.filter((rider) => rider.waiverCompletedAt).length;
+}
+
+/** How many riders on a paid booking still owe the company its waiver. */
+export function waiversOutstanding(
+  booking: Pick<StaffRideBooking, "status" | "riders">,
+): number {
+  return booking.status === "confirmed"
+    ? booking.riders.length - waiversDone(booking)
+    : 0;
+}
+
+/** Cancelled after its payment was confirmed, and not paid back. */
+export function isRefundDue(
+  booking: Pick<StaffRideBooking, "status" | "confirmedAt" | "refundedAt">,
+): boolean {
+  return (
+    booking.status === "cancelled" &&
+    booking.confirmedAt !== null &&
+    booking.refundedAt === null
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Filters
+// ---------------------------------------------------------------------------
+
+export const RIDE_FILTERS = [
+  {
+    key: "to-check",
+    label: "To check",
+    matches: (booking: StaffRideBooking) =>
+      booking.status === "payment_reported",
+  },
+  {
+    key: "unpaid",
+    label: "Unpaid",
+    matches: (booking: StaffRideBooking) => booking.status === "requested",
+  },
+  {
+    key: "past-deadline",
+    label: "Past deadline",
+    matches: (booking: StaffRideBooking) => booking.pastDeadline,
+  },
+  {
+    key: "waiver",
+    label: "Waiver outstanding",
+    matches: (booking: StaffRideBooking) => waiversOutstanding(booking) > 0,
+  },
+  { key: "refund", label: "Refund due", matches: isRefundDue },
+] as const;
+
+export type RideFilter = (typeof RIDE_FILTERS)[number]["key"];
+
+export function parseRideFilter(raw: string | null): RideFilter | null {
+  return RIDE_FILTERS.find((filter) => filter.key === raw)?.key ?? null;
+}
+
+/** `query` matches the registrant, a rider or the reference code. */
+export function filterRideBookings(
+  bookings: readonly StaffRideBooking[],
+  filter: RideFilter | null,
+  query = "",
+): StaffRideBooking[] {
+  const matches = RIDE_FILTERS.find((row) => row.key === filter)?.matches;
+  const needle = query.trim().toLowerCase();
+  return bookings.filter(
+    (booking) =>
+      (!matches || matches(booking)) &&
+      (!needle ||
+        [
+          booking.name,
+          booking.referenceCode,
+          ...booking.riders.map((rider) => rider.name ?? ""),
+        ].some((text) => text.toLowerCase().includes(needle))),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Figures and words
+// ---------------------------------------------------------------------------
+
+export function rideFigures(ride: NonNullable<EventRide>) {
+  const live = ride.bookings.filter(
+    (booking) => booking.status !== "cancelled",
+  );
+  const seatsOf = (rows: readonly StaffRideBooking[]) =>
+    rows.reduce((sum, booking) => sum + booking.seats, 0);
+  const held = seatsOf(live);
+  return {
+    total: ride.seats,
+    /** Every live booking, confirmed ones included. */
+    held,
+    confirmed: seatsOf(live.filter((row) => row.status === "confirmed")),
+    /** Never below zero: staff may lower the seats under what is held. */
+    left: Math.max(ride.seats - held, 0),
+    toCheck: live.filter((row) => row.status === "payment_reported").length,
+    waiversOutstanding: live.reduce(
+      (sum, booking) => sum + waiversOutstanding(booking),
+      0,
+    ),
+  };
+}
+
+export function rideStatus(
+  booking: Pick<StaffRideBooking, "status" | "confirmedAt" | "refundedAt">,
+): { label: string; tone: StatusTone } {
+  switch (booking.status) {
+    case "requested":
+      return { label: "Unpaid", tone: "neutral" };
+    case "payment_reported":
+      return { label: "To check", tone: "warning" };
+    case "confirmed":
+      return { label: "Confirmed", tone: "success" };
+    case "cancelled":
+      return isRefundDue(booking)
+        ? { label: "Cancelled · Refund due", tone: "danger" }
+        : { label: "Cancelled", tone: "neutral" };
+  }
+}
+
+/**
+ * Each registration's booking: its live one, or else a cancelled one that
+ * still owes a refund. One simply given up is no ride at all.
+ */
+export function rideBookingsByRegistration(
+  ride: NonNullable<EventRide>,
+): Map<string, StaffRideBooking> {
+  const byId = new Map<string, StaffRideBooking>();
+  for (const booking of ride.bookings) {
+    if (booking.status !== "cancelled") {
+      byId.set(booking.registrationId, booking);
+    } else if (isRefundDue(booking) && !byId.has(booking.registrationId)) {
+      byId.set(booking.registrationId, booking);
+    }
+  }
+  return byId;
+}
+
+/** "2 seats · Confirmed · 1 of 2 waivers", for the registrants surfaces. */
+export function rideLine(booking: StaffRideBooking | null): string {
+  if (!booking) return "No ride";
+  return [
+    `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`,
+    rideStatus(booking).label,
+    ...(booking.status === "confirmed"
+      ? [`${waiversDone(booking)} of ${booking.riders.length} waivers`]
+      : []),
+  ].join(" · ");
+}
+
+// ---------------------------------------------------------------------------
+// The writes' refusals
+// ---------------------------------------------------------------------------
+
+/** The #2005 functions' exceptions, and create_ride_booking()'s, for staff. */
+export const RIDE_BOOKING_ERRORS: Record<string, string> = {
+  PERMISSION_DENIED: "You don't have permission to manage this event's ride.",
+  RIDE_BOOKING_NOT_FOUND:
+    "That booking no longer exists. Reload the page and try again.",
+  RIDE_NOT_OFFERED: "This event no longer offers a partner ride.",
+  RIDE_CANCELLED:
+    "Those seats have already been released. Add a new booking if they still want to ride.",
+  RIDE_CONFIRMED:
+    "This booking's payment is confirmed. Undo the confirmation first if it was a mistake.",
+  RIDE_NOT_CONFIRMED: "This booking's payment isn't confirmed.",
+  EVENT_NOT_FOUND: "This event no longer exists.",
+  REGISTRANT_NOT_FOUND: "That registration is no longer on this event.",
+  REGISTRANT_CANCELLED: "That registration has been cancelled.",
+  RIDE_SEATS_INVALID:
+    "Choose at least one seat, and no more than the registration's party size.",
+  RIDE_RIDERS_INVALID: "Enter a name for each rider.",
+  RIDE_PAYMENT_METHOD_INVALID: "Choose how they'll pay.",
+  RIDE_ALREADY_BOOKED: "That registrant already has seats on this ride.",
+  RIDE_FULL: "There aren't enough seats left for that many riders.",
+};
+
+/** What became of an email a booking action tried to send. */
+export type RideEmailOutcome =
+  | "sent"
+  | "failed"
+  | "email_off"
+  | "no_address"
+  /** Already gone: this booking's, or a resend within the same minute. */
+  | "already_sent";
+
+/** After a confirmation or a new booking: what the registrant was sent. */
+export function rideEmailReceipt(
+  outcome: RideEmailOutcome,
+  what: "The waiver instructions" | "The payment instructions",
+): string {
+  switch (outcome) {
+    case "sent":
+      return `${what} were emailed.`;
+    case "failed":
+      return `${what} could not be emailed. Nothing was sent.`;
+    case "email_off":
+      return "Nothing was sent: outbound email is switched off for this organization.";
+    case "no_address":
+      return "Nothing was sent: this registration has no email address.";
+    case "already_sent":
+      return `${what} were already emailed, so nothing was sent this time.`;
+  }
+}

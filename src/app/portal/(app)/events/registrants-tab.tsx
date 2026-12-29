@@ -62,6 +62,11 @@ import {
   carpoolLine,
   type EventCarpools,
 } from "@/lib/event-carpools";
+import {
+  rideBookingsByRegistration,
+  rideLine,
+  type EventRide,
+} from "@/lib/partner-ride-bookings";
 import { EmptyState } from "@/components/portal/empty-state";
 
 const NO_QUESTIONS: RegistrationQuestion[] = [];
@@ -208,6 +213,38 @@ export function registrantCarpoolColumns(
   ];
 }
 
+/**
+ * #2005. "2 seats · Confirmed · 1 of 2 waivers" or "No ride", on an event with
+ * a partner ride; nothing on one without.
+ */
+export function registrantRideColumns(
+  ride: EventRide | undefined,
+): PortalDataTableColumn<EventRegistrant>[] {
+  if (!ride) return [];
+  const bookings = rideBookingsByRegistration(ride);
+  return [
+    {
+      key: "ride",
+      label: "Ride",
+      // Blank sorts last, so riders come together.
+      sortValue: (registrant) => {
+        const booking = bookings.get(registrant.id);
+        return booking ? rideLine(booking) : null;
+      },
+      hideBelow: "md",
+      cellClassName: "whitespace-nowrap",
+      render: (registrant) => {
+        const booking = bookings.get(registrant.id) ?? null;
+        return booking ? (
+          rideLine(booking)
+        ) : (
+          <span className="app-muted text-sm">{rideLine(null)}</span>
+        );
+      },
+    },
+  ];
+}
+
 /** The cell, and the cancelled list's "still in the chat" (#1648). */
 export function GroupChatState({
   registrant,
@@ -348,6 +385,8 @@ export function RegistrantsTab({
   const groupChat = data?.groupChat ?? null;
   // #1649. Undefined or null when the event's switch is off: no column.
   const carpools = data?.carpools;
+  // #2005. The same, for a partner ride.
+  const ride = data?.ride;
   const [notInChatOnly, setNotInChatOnly] = useState(false);
 
   // A notification can link straight at one registration (#742's shape). The
@@ -478,6 +517,7 @@ export function RegistrantsTab({
       ...registrantInstagramColumns(list, canManage),
       ...registrantGroupChatColumns(groupChat),
       ...registrantCarpoolColumns(carpools),
+      ...registrantRideColumns(ride),
       {
         key: "party_size",
         label: "Party size",
@@ -648,6 +688,7 @@ export function RegistrantsTab({
       list,
       groupChat,
       carpools,
+      ride,
       registrationOptions,
       registrationQuestions,
       showAttendedBefore,

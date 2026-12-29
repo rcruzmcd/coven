@@ -1,0 +1,133 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { offeredRideMethods } from "@/lib/partner-ride";
+import {
+  isAwaitingPayment,
+  type EventRide,
+  type StaffRideBooking,
+} from "@/lib/partner-ride-bookings";
+import type { RideBookingStatus } from "@/lib/partner-ride-request";
+import { getRidePaymentMethods } from "@/lib/registration-settings";
+
+type BookingRow = {
+  id: string;
+  registration_id: string;
+  seats: number;
+  unit_price: number;
+  payment_method: string;
+  reference_code: string;
+  status: RideBookingStatus;
+  created_at: string;
+  payment_reported_at: string | null;
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  instructions_sent_at: string | null;
+  refunded_at: string | null;
+  registration: {
+    name: string | null;
+    email: string | null;
+    is_test: boolean;
+  } | null;
+  riders: {
+    id: string;
+    position: number;
+    name: string | null;
+    waiver_completed_at: string | null;
+    waiver_marked_by: string | null;
+  }[];
+};
+
+/**
+ * The event's partner ride and every booking on it (#2005), read at
+ * `events: view` under RLS. Null when the switch is off, no ride is set up or
+ * the read fails, which hides every ride surface rather than showing figures
+ * it could not check. Test registrations (#1764) hold no seats and are left
+ * out; a cancelled registration's booking is kept, since it may owe a refund.
+ */
+export async function loadEventRide(
+  supabase: SupabaseClient,
+  eventId: string,
+): Promise<EventRide> {
+  const { data: event } = await supabase
+    .from("events")
+    .select(
+      "starts_at, partner_ride_enabled, ride:event_partner_rides(company_name, seats, price_per_seat, payment_deadline, payment_methods)",
+    )
+    .eq("id", eventId)
+    .maybeSingle<{
+      starts_at: string;
+      partner_ride_enabled: boolean;
+      ride: {
+        company_name: string;
+        seats: number;
+        price_per_seat: number;
+        payment_deadline: string | null;
+        payment_methods: string[];
+      } | null;
+    }>();
+  if (!event?.partner_ride_enabled || !event.ride) return null;
+  const { ride } = event;
+
+  const [bookings, markers, tenantMethods] = await Promise.all([
+    supabase
+      .from("event_ride_bookings")
+      .select(
+        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, refunded_at, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
+      )
+      .eq("event_id", eventId)
+      .order("created_at", { ascending: true })
+      .overrideTypes<BookingRow[], { merge: false }>(),
+    // A failure only loses the "by" on a confirmation or a waiver.
+    supabase.rpc("event_ride_markers", { p_event_id: eventId }),
+    getRidePaymentMethods(supabase),
+  ]);
+  if (bookings.error) return null;
+
+  const names = new Map(
+    ((markers.data ?? []) as { user_id: string; name: string | null }[]).map(
+      (row) => [row.user_id, row.name],
+    ),
+  );
+  const nameOf = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+  const methods = tenantMethods ?? [];
+  const paymentDeadline = ride.payment_deadline ?? event.starts_at;
+  const deadlinePassed = Date.parse(paymentDeadline) < Date.now();
+
+  return {
+    companyName: ride.company_name,
+    seats: ride.seats,
+    pricePerSeat: Number(ride.price_per_seat),
+    paymentDeadline,
+    paymentMethods: offeredRideMethods(ride, methods),
+    bookings: (bookings.data ?? [])
+      .filter((row) => !row.registration?.is_test)
+      .map((row): StaffRideBooking => ({
+        id: row.id,
+        registrationId: row.registration_id,
+        name: row.registration?.name?.trim() || "Registrant",
+        hasEmail: Boolean(row.registration?.email?.trim()),
+        seats: row.seats,
+        amount: row.seats * Number(row.unit_price),
+        paymentMethod:
+          methods.find((method) => method.key === row.payment_method)?.label ??
+          row.payment_method,
+        referenceCode: row.reference_code,
+        status: row.status,
+        requestedAt: row.created_at,
+        paymentReportedAt: row.payment_reported_at,
+        confirmedAt: row.confirmed_at,
+        confirmedByName: nameOf(row.confirmed_by),
+        instructionsSentAt: row.instructions_sent_at,
+        refundedAt: row.refunded_at,
+        pastDeadline: deadlinePassed && isAwaitingPayment(row),
+        riders: [...row.riders]
+          .sort((a, b) => a.position - b.position)
+          .map((rider) => ({
+            id: rider.id,
+            name: rider.name,
+            waiverCompletedAt: rider.waiver_completed_at,
+            waiverMarkedByName: nameOf(rider.waiver_marked_by),
+          })),
+      })),
+  };
+}
