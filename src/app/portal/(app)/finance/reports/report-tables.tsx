@@ -7,6 +7,7 @@ import {
 import { isRevenueSource, revenueSourceLabel } from "../revenue/revenue-shared";
 import {
   GIVEAWAY_TICKETS_SOURCE,
+  PARTNER_RIDE_SOURCE,
   type EventTotal,
   type SourceTotal,
 } from "./summary";
@@ -14,6 +15,7 @@ import { formatCurrency, formatNumber } from "@/lib/format";
 
 function sourceLabel(source: string) {
   if (source === GIVEAWAY_TICKETS_SOURCE) return "Giveaway tickets";
+  if (source === PARTNER_RIDE_SOURCE) return "Partner ride";
   return isRevenueSource(source) ? revenueSourceLabel(source) : source;
 }
 

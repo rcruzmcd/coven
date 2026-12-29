@@ -62,7 +62,7 @@ function RideSummary({
 export function RideFigures({ ride }: { ride: NonNullable<EventRide> }) {
   const figures = rideFigures(ride);
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
       {[
         { label: "Seats held", value: `${figures.held} of ${figures.total}` },
         {
@@ -74,6 +74,9 @@ export function RideFigures({ ride }: { ride: NonNullable<EventRide> }) {
           label: "Waivers outstanding",
           value: String(figures.waiversOutstanding),
         },
+        ...(figures.refundsDue > 0
+          ? [{ label: "Refunds due", value: String(figures.refundsDue) }]
+          : []),
       ].map((figure) => (
         <div
           key={figure.label}

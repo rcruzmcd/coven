@@ -14,6 +14,7 @@ import {
 import {
   GIVEAWAY_TICKETS_SOURCE,
   MERCHANDISE_SOURCE,
+  PARTNER_RIDE_SOURCE,
 } from "../finance/reports/summary";
 import {
   CASH_DONATIONS_STREAM,
@@ -36,6 +37,7 @@ import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 const STREAM_LABELS: Record<string, string> = {
   [MERCHANDISE_SOURCE]: "Sales",
   [GIVEAWAY_TICKETS_SOURCE]: "Giveaway tickets",
+  [PARTNER_RIDE_SOURCE]: "Partner ride",
   [CASH_DONATIONS_STREAM]: "Cash donations",
   [CASH_SPONSORSHIPS_STREAM]: "Cash sponsorships",
 };
@@ -45,6 +47,8 @@ const STREAM_CARDS: Record<string, TabValue | undefined> = {
   [MERCHANDISE_SOURCE]: "sales",
   [CASH_DONATIONS_STREAM]: "cash-donations",
   [GIVEAWAY_TICKETS_SOURCE]: "giveaway",
+  // Not the ride's own card, which goes when the event stops offering one.
+  [PARTNER_RIDE_SOURCE]: "revenue",
   [CASH_SPONSORSHIPS_STREAM]: "sponsors",
 };
 

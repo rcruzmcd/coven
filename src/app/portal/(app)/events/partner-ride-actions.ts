@@ -17,6 +17,7 @@ import {
   RIDE_BOOKING_ERRORS,
   rideEmailReceipt,
   type RideEmailOutcome,
+  type RideRefund,
 } from "@/lib/partner-ride-bookings";
 import type { RideRequest } from "@/lib/partner-ride-request";
 import {
@@ -219,6 +220,44 @@ export async function releaseRideSeatsAction(input: {
     (supabase) =>
       supabase.rpc("release_ride_booking", { p_booking_id: input.bookingId }),
     "Could not release the seats. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
+/** #2006. Cancels a ride that was paid for, which leaves its refund due. */
+export async function cancelPaidRideAction(input: {
+  eventId: string;
+  bookingId: string;
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("cancel_paid_ride_booking", {
+        p_booking_id: input.bookingId,
+      }),
+    "Could not cancel the ride. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
+/** #2006. Record-only: the money goes back outside the system. */
+export async function setRideRefundAction(input: {
+  eventId: string;
+  bookingId: string;
+  outcome: RideRefund;
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("set_ride_refund", {
+        p_booking_id: input.bookingId,
+        p_outcome: input.outcome,
+      }),
+    "Could not update the refund. Please try again.",
   );
   if ("error" in result) return result;
   revalidatePath(partnerRideHref(input.eventId));

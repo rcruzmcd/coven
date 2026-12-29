@@ -27,6 +27,8 @@ function booking(
     confirmedByName: null,
     instructionsSentAt: null,
     refundedAt: null,
+    refundKeptAt: null,
+    refundSettledByName: null,
     pastDeadline: false,
     riders: riders.map(([name, waiver], index) => ({
       id: `${registrationId}-${index}`,

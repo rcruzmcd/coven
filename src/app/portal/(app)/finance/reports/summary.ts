@@ -57,6 +57,14 @@ export type GiveawayTicketSaleReportRow = {
   event_name: string | null;
 };
 
+// Partner ride payments (#2006), derived from the bookings: a positive row per
+// confirmed payment and a negative one per refund, each on its own day.
+export type PartnerRideReportRow = {
+  amount: number | string | null;
+  event_id: string | null;
+  event_name: string | null;
+};
+
 export type FinanceReportData = {
   revenue: RevenueReportRow[];
   expenses: SpendReportRow[];
@@ -65,7 +73,23 @@ export type FinanceReportData = {
   monetary_donations: MonetaryDonationReportRow[];
   sales: SaleReportRow[];
   giveaway_ticket_sales: GiveawayTicketSaleReportRow[];
+  partner_ride: PartnerRideReportRow[];
 };
+
+/** The RPC's payload with every key present, whatever it left out. */
+export function toFinanceReportData(payload: unknown): FinanceReportData {
+  const rows = (payload ?? {}) as Partial<FinanceReportData>;
+  return {
+    revenue: rows.revenue ?? [],
+    expenses: rows.expenses ?? [],
+    reimbursements: rows.reimbursements ?? [],
+    in_kind_items: rows.in_kind_items ?? [],
+    monetary_donations: rows.monetary_donations ?? [],
+    sales: rows.sales ?? [],
+    giveaway_ticket_sales: rows.giveaway_ticket_sales ?? [],
+    partner_ride: rows.partner_ride ?? [],
+  };
+}
 
 export const SPEND_STATUSES = [
   "submitted",
@@ -83,6 +107,9 @@ export const MERCHANDISE_SOURCE = "merchandise";
 // Not an event_revenue source: the bucket giveaway ticket sales report under.
 export const GIVEAWAY_TICKETS_SOURCE = "giveaway_tickets";
 
+// Nor is this one: partner ride payments, net of refunds.
+export const PARTNER_RIDE_SOURCE = "partner_ride";
+
 export function toNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined) return 0;
   const numeric = typeof value === "string" ? Number(value) : value;
@@ -99,6 +126,7 @@ export function summarizeRevenueBySource(
   rows: RevenueReportRow[],
   sales: SaleReportRow[] = [],
   giveawayTicketSales: GiveawayTicketSaleReportRow[] = [],
+  partnerRide: PartnerRideReportRow[] = [],
 ): SourceTotal[] {
   const totals = new Map<string, SourceTotal>();
   const add = (key: string, amount: number | string | null) => {
@@ -113,6 +141,7 @@ export function summarizeRevenueBySource(
   for (const sale of giveawayTicketSales) {
     add(GIVEAWAY_TICKETS_SOURCE, sale.amount);
   }
+  for (const row of partnerRide) add(PARTNER_RIDE_SOURCE, row.amount);
 
   return [...totals.values()].sort((a, b) => b.total - a.total);
 }
@@ -167,6 +196,7 @@ export function summarizeByEvent(
   donations: MonetaryDonationReportRow[] = [],
   sales: SaleReportRow[] = [],
   giveawayTicketSales: GiveawayTicketSaleReportRow[] = [],
+  partnerRide: PartnerRideReportRow[] = [],
 ): EventTotal[] {
   const totals = new Map<string, EventTotal>();
 
@@ -192,7 +222,7 @@ export function summarizeByEvent(
   for (const row of sales) {
     entryFor(row.event_id, row.event_name).income += toNumber(row.amount);
   }
-  for (const row of giveawayTicketSales) {
+  for (const row of [...giveawayTicketSales, ...partnerRide]) {
     entryFor(row.event_id, row.event_name).income += toNumber(row.amount);
   }
   for (const row of spend) {
@@ -218,6 +248,8 @@ export type FinanceSummary = {
   salesTaxTotal: number;
   giveawayTicketTotal: number;
   giveawayTicketSaleCount: number;
+  /** Partner ride payments confirmed, less those refunded. */
+  partnerRideTotal: number;
   cashDonations: number;
   cashDonationCount: number;
   paidSpend: number;
@@ -243,13 +275,18 @@ export function computeFinanceSummary(data: FinanceReportData): FinanceSummary {
     (total, row) => total + toNumber(row.amount),
     0,
   );
-  // Income is gross cash in from trading: event revenue, merchandise sold at
-  // the register and giveaway tickets. Monetary donations stay their own
+  const partnerRideTotal = data.partner_ride.reduce(
+    (total, row) => total + toNumber(row.amount),
+    0,
+  );
+  // Income is cash in from trading: event revenue, merchandise sold at the
+  // register, giveaway tickets and partner rides net of refunds. Monetary donations stay their own
   // figure below.
   const income =
     data.revenue.reduce((total, row) => total + toNumber(row.amount), 0) +
     salesTotal +
-    giveawayTicketTotal;
+    giveawayTicketTotal +
+    partnerRideTotal;
   const cashDonations = data.monetary_donations.reduce(
     (total, row) => total + toNumber(row.amount),
     0,
@@ -264,6 +301,7 @@ export function computeFinanceSummary(data: FinanceReportData): FinanceSummary {
     salesTaxTotal,
     giveawayTicketTotal,
     giveawayTicketSaleCount: data.giveaway_ticket_sales.length,
+    partnerRideTotal,
     cashDonations,
     cashDonationCount: data.monetary_donations.length,
     paidSpend,

@@ -116,7 +116,7 @@ mock.module("../../finance/expenses/actions", () => ({
 }));
 mock.module("../../finance/revenue/actions", () => ({
   ...RevenueActions,
-  listEventRevenueAction: mock(async () => ({ data: [] })),
+  listEventRevenueAction: mock(async () => ({ data: [], partnerRide: null })),
 }));
 mock.module("../../finance/sales/actions", () => ({
   ...SalesActions,
