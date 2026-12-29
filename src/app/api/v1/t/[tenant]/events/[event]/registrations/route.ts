@@ -2,6 +2,7 @@ import { afterResponse } from "@/lib/api/after-response";
 import { publicWrite, unwrapId } from "@/lib/api/handler";
 import { eventRegistrationSchema } from "@/lib/api/schemas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { issueConfirmationAnswersLink } from "@/lib/notifications/registration-answer-self-links";
 import { sendEventRegistrationConfirmation } from "@/lib/notifications/submission-notifications";
 
 /**
@@ -62,14 +63,24 @@ const route = publicWrite<
         // #1417. `undefined` leaves the RPC's default, which an 18+ event
         // refuses.
         p_adults_only_confirmed: body.adults_only_confirmed ?? undefined,
+        // #2004. `undefined` for no ride; a ride that cannot be had refuses
+        // the registration.
+        p_ride_seats: body.partner_ride?.rider_names.length,
+        p_ride_rider_names: body.partner_ride?.rider_names,
+        p_ride_payment_method: body.partner_ride?.payment_method,
         p_ip_address: clientIp,
       }),
     );
 
     afterResponse(async () => {
-      await sendEventRegistrationConfirmation(createSupabaseAdminClient(), {
+      const admin = createSupabaseAdminClient();
+      await sendEventRegistrationConfirmation(admin, {
         registrationId: id,
         siteUrl,
+        // #2004. Where they say they have paid and see it confirmed.
+        answersLink: body.partner_ride
+          ? await issueConfirmationAnswersLink(admin, id)
+          : null,
       });
     });
 

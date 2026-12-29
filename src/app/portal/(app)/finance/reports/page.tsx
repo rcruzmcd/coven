@@ -18,6 +18,7 @@ import {
   summarizeByEvent,
   summarizeRevenueBySource,
   summarizeSpendByStatus,
+  toFinanceReportData,
   type FinanceReportData,
 } from "./summary";
 import {
@@ -100,16 +101,7 @@ export default async function FinancialReportsPage({
     if (error) {
       loadError = "Could not load financial reports. Please try again.";
     } else {
-      const result = (rpcData ?? {}) as Partial<FinanceReportData>;
-      data = {
-        revenue: result.revenue ?? [],
-        expenses: result.expenses ?? [],
-        reimbursements: result.reimbursements ?? [],
-        in_kind_items: result.in_kind_items ?? [],
-        monetary_donations: result.monetary_donations ?? [],
-        sales: result.sales ?? [],
-        giveaway_ticket_sales: result.giveaway_ticket_sales ?? [],
-      };
+      data = toFinanceReportData(rpcData);
     }
   }
 
@@ -119,6 +111,7 @@ export default async function FinancialReportsPage({
         data.revenue,
         data.sales,
         data.giveaway_ticket_sales,
+        data.partner_ride,
       )
     : [];
   const expensesByStatus = data ? summarizeSpendByStatus(data.expenses) : [];
@@ -132,6 +125,7 @@ export default async function FinancialReportsPage({
         data.monetary_donations,
         data.sales,
         data.giveaway_ticket_sales,
+        data.partner_ride,
       )
     : [];
 
@@ -142,7 +136,8 @@ export default async function FinancialReportsPage({
         {
           label: "Income",
           value: formatCurrency(summary.income),
-          caption: "Event revenue, merchandise sales and giveaway tickets",
+          caption:
+            "Event revenue, merchandise sales, giveaway tickets and partner rides, less ride refunds",
         },
         {
           label: "Merchandise sales",
@@ -199,8 +194,8 @@ export default async function FinancialReportsPage({
           <p className="app-muted mt-3 max-w-2xl text-sm">
             Summary of income, expenses, and donations across the selected
             period, computed live from event revenue, merchandise sales,
-            giveaway ticket sales, expenses, reimbursements, monetary donations,
-            and donation intake.
+            giveaway ticket sales, partner ride payments, expenses,
+            reimbursements, monetary donations, and donation intake.
           </p>
         </div>
       </div>

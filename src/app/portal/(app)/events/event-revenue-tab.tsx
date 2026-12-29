@@ -6,6 +6,7 @@ import { EditRevenueModal } from "../finance/revenue/edit-revenue-modal";
 import {
   revenueSourceLabel,
   type EventOption,
+  type PartnerRideIncome,
   type RevenueRow,
 } from "../finance/revenue/revenue-shared";
 import { useRegisterTabRefresh } from "@/hooks/use-tab-refresh";
@@ -16,8 +17,31 @@ import {
   type PortalDataTableColumn,
 } from "@/components/portal/data-table";
 import { TabLoadingSkeleton } from "@/components/portal/tab-loading-skeleton";
-import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { formatCalendarDate, formatCurrency, formatNumber } from "@/lib/format";
 import { EmptyState } from "@/components/portal/empty-state";
+
+/** Read-only: it follows the ride's bookings, so there is nothing to edit. */
+function PartnerRideLine({ income }: { income: PartnerRideIncome }) {
+  const { total, payments, refundsDue, refundsDueAmount } = income;
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
+      <div className="min-w-0">
+        <p className="font-medium">Partner ride</p>
+        <p className="app-muted text-xs">
+          From {formatNumber(payments)} confirmed{" "}
+          {payments === 1 ? "payment" : "payments"}, less refunds
+        </p>
+        {refundsDue > 0 && (
+          <p className="text-warning text-xs font-medium">
+            {formatNumber(refundsDue)} {refundsDue === 1 ? "refund" : "refunds"}{" "}
+            due ({formatCurrency(refundsDueAmount)}), still counted here
+          </p>
+        )}
+      </div>
+      <p className="font-semibold tabular-nums">{formatCurrency(total)}</p>
+    </div>
+  );
+}
 
 export function EventRevenueTab({
   eventId,
@@ -28,6 +52,9 @@ export function EventRevenueTab({
   mode: "view" | "edit";
 }) {
   const [revenue, setRevenue] = useState<RevenueRow[] | null>(null);
+  const [partnerRide, setPartnerRide] = useState<PartnerRideIncome | null>(
+    null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const eventOptions: EventOption[] = useMemo(
@@ -44,6 +71,7 @@ export function EventRevenueTab({
       } else {
         setLoadError(null);
         setRevenue(result.data);
+        setPartnerRide(result.partnerRide);
       }
     });
   }, [eventId]);
@@ -105,11 +133,17 @@ export function EventRevenueTab({
         </Alert>
       )}
 
+      {partnerRide && <PartnerRideLine income={partnerRide} />}
+
       {revenue === null ? (
         <TabLoadingSkeleton />
       ) : revenue.length === 0 ? (
         <EmptyState
-          title="No revenue recorded for this event yet"
+          title={
+            partnerRide
+              ? "No other revenue recorded for this event yet"
+              : "No revenue recorded for this event yet"
+          }
           description="Add the first entry with New Revenue above."
         />
       ) : (

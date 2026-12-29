@@ -184,6 +184,13 @@ export const DYNAMIC_ROUTE_SOURCES: Record<string, DynamicRouteSource> = {
     path: "/portal/events/cccccccc-0000-4000-8000-000000000001/carpools",
     expectHeading: "Carpools",
   },
+  // #2005. Linked only from the Partner ride card, which an event lists only
+  // with Offer a partner ride on. No seeded event has it on, so, like Carpools,
+  // this scans the switched-off state.
+  "/portal/events/[eventId]/partner-ride": {
+    path: "/portal/events/cccccccc-0000-4000-8000-000000000001/partner-ride",
+    expectHeading: "Partner ride",
+  },
   "/portal/people/[id]": {
     listPath: "/portal/people",
     linkPattern: /^\/portal\/people\/[0-9a-f-]{36}$/,

@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api/errors";
 import { publicRead, unwrap } from "@/lib/api/handler";
+import { rideClosedReason, toRideOffer } from "@/lib/partner-ride-request";
 import { toRegistrationQuestion } from "@/lib/registration-questions";
 
 /** One published event. A draft, a private one, or another tenant's is a 404. */
@@ -17,7 +18,7 @@ const route = publicRead<{ tenant: string; event: string }>(
 
     if (!event) throw new ApiError("not_found", "No such published event.");
 
-    const [sponsors, programs, options, questions] = await Promise.all([
+    const [sponsors, programs, options, questions, ride] = await Promise.all([
       supabase
         .from("public_event_sponsors")
         .select("sponsor_id, name, logo_url, website")
@@ -40,9 +41,12 @@ const route = publicRead<{ tenant: string; event: string }>(
         )
         .eq("event_id", params.event)
         .order("sort_order", { ascending: true }),
+      // #2004
+      supabase.rpc("public_event_partner_ride", { p_event_id: params.event }),
     ]);
 
     const optionRows = unwrap(options) ?? [];
+    const offer = toRideOffer(unwrap(ride));
 
     return {
       event: {
@@ -66,6 +70,21 @@ const route = publicRead<{ tenant: string; event: string }>(
           const question = toRegistrationQuestion(row);
           return question ? [question] : [];
         }),
+        // The handles and instructions stay out: they go to somebody who asks
+        // for a seat, in their confirmation.
+        partner_ride: offer && {
+          company_name: offer.companyName,
+          pickup_details: offer.pickupDetails,
+          return_details: offer.returnDetails,
+          price_per_seat: offer.pricePerSeat,
+          seats_left: offer.seatsLeft,
+          payment_deadline: offer.paymentDeadline,
+          accepting_requests: rideClosedReason(offer) === null,
+          payment_methods: offer.paymentMethods.map(({ key, label }) => ({
+            key,
+            label,
+          })),
+        },
       },
     };
   },

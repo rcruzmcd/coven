@@ -18,8 +18,8 @@ import {
   isOpenGearRequest,
   latestRequestMovementType,
   shippingAddressLines,
-  type PaymentMethod,
 } from "@/lib/gear-requests";
+import type { PaymentMethod } from "@/lib/payment-methods";
 import type { Lexicon } from "@/lib/lexicon";
 import { GearRequestStatusBadge } from "../request-status-badge";
 import { GearRequestAsIsBadge } from "../as-is-badge";

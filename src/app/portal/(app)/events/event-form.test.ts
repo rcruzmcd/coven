@@ -193,6 +193,7 @@ describe("parseEventRegistrationForm", () => {
         // Not sent, so left as it was (#1417, #1782).
         minimumAge: undefined,
         carpoolsEnabled: null,
+        partnerRideEnabled: null,
         asksProfileQuestions: null,
         requiresWaiver: null,
         showsPhotoNotice: null,

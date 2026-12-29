@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { toRideOffer, type RideOffer } from "@/lib/partner-ride-request";
 import type { RegistrationOptionsQuestion } from "@/lib/registration-options";
 
 /**
@@ -31,4 +32,18 @@ export async function loadRegistrationOptions(
       isFull: row.is_full === true,
     })),
   };
+}
+
+/**
+ * The partner ride an event offers (#2004), or null for the events that offer
+ * none. Stale seats left are harmless for the same reason: the RPC refuses.
+ */
+export async function loadRideOffer(
+  supabase: SupabaseClient,
+  eventId: string,
+): Promise<RideOffer | null> {
+  const { data } = await supabase.rpc("public_event_partner_ride", {
+    p_event_id: eventId,
+  });
+  return toRideOffer(data);
 }

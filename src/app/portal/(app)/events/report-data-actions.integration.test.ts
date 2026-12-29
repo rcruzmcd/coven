@@ -146,6 +146,7 @@ describe("get_event_report_data (integration)", () => {
       finance.monetary_donations,
       finance.sales,
       finance.giveaway_ticket_sales,
+      finance.partner_ride,
     ).find((entry) => entry.eventId === event.id);
 
     expect(row?.income).toBe(report.money!.income);

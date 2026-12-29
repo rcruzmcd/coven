@@ -43,6 +43,7 @@ import {
   registrantCarpoolColumns,
   registrantGroupChatColumns,
   registrantInstagramColumns,
+  registrantRideColumns,
 } from "../../registrants-tab";
 import { useRegistrantRowActions } from "../../use-registrant-row-actions";
 import {
@@ -212,6 +213,8 @@ export function RegistrantsPage({
   const groupChat = data?.groupChat ?? null;
   // #1649. Undefined or null when the event's switch is off: no column.
   const carpools = data?.carpools;
+  // #2005. The same, for a partner ride.
+  const ride = data?.ride;
   const asksRequired = questions.some((question) => question.required);
 
   const refreshRegistrants = registrantsData.refresh;
@@ -446,6 +449,7 @@ export function RegistrantsPage({
       ...registrantInstagramColumns(list, canManage),
       ...registrantGroupChatColumns(groupChat),
       ...registrantCarpoolColumns(carpools),
+      ...registrantRideColumns(ride),
       {
         key: "party_size",
         label: "Party",
@@ -573,6 +577,7 @@ export function RegistrantsPage({
       openDetail,
       groupChat,
       carpools,
+      ride,
       groupChatPending,
       selectedIds,
       toggleSelected,

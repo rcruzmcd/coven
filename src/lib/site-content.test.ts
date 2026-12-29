@@ -113,6 +113,14 @@ describe("the site content registry", () => {
     expect(carpool).toHaveLength(1);
     expect(carpool[0]).toContain("first name and Instagram handle");
     expect(carpool[0]).not.toMatch(/agree|consent/i);
+    // The partner ride notice too (#2004): seats are confirmed by payment,
+    // and a ride is cancelled apart from its registration.
+    const ride = DEFAULT_SITE_CONTENT.paragraphs(
+      "events.partner_ride_notice",
+    ).join(" ");
+    expect(ride).toContain("confirmed once we've received your payment");
+    expect(ride).toContain("doesn't cancel your registration");
+    expect(ride).not.toMatch(/agree|consent/i);
     // Whether an organization mails its photos out is its own practice
     // (#1555), so the registration form promises nothing until it says so.
     expect(DEFAULT_SITE_CONTENT.text("events.photos_notice")).toBe("");

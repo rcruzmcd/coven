@@ -302,11 +302,31 @@ const registrationQuestionSchema = z
       "One of the event's registration questions (#1501), answered once per registration in `answers`.",
   });
 
+const partnerRideSchema = z
+  .object({
+    company_name: z.string(),
+    pickup_details: z.union([z.string(), z.null()]),
+    return_details: z.union([z.string(), z.null()]),
+    price_per_seat: z.number(),
+    seats_left: z.int(),
+    payment_deadline: z.string(),
+    accepting_requests: z.boolean().meta({
+      description: "False once the ride is full or its deadline has passed.",
+    }),
+    payment_methods: z.array(z.object({ key: z.string(), label: z.string() })),
+  })
+  .meta({
+    id: "EventPartnerRide",
+    description:
+      "A ride the organization arranges with an outside company and collects payment for (#2004). Request seats with `partner_ride` when registering.",
+  });
+
 export const eventResponse = z
   .object({
     event: eventSchema.extend({
       registration_options: z.union([registrationOptionsSchema, z.null()]),
       registration_questions: z.array(registrationQuestionSchema),
+      partner_ride: z.union([partnerRideSchema, z.null()]),
     }),
   })
   .meta({ id: "EventResponse" });

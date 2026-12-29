@@ -1,3 +1,5 @@
+import { RIDE_LINK_LABEL } from "@/lib/notifications/partner-ride-email";
+import { RIDE_SEPARATE_FROM_CARPOOL } from "@/lib/partner-ride-request";
 import { describe, expect, test } from "bun:test";
 import {
   renderEventRegistrationConfirmationEmail,
@@ -499,5 +501,74 @@ describe("the tenant's shell (#1238)", () => {
       expect(text).not.toContain("Carpool");
       expect(html).not.toContain("Carpool");
     }
+  });
+
+  test("carries the partner ride and how to pay for it (#2004)", () => {
+    const ride = {
+      orgName: "Example Nonprofit",
+      notice: ["Not confirmed until paid."],
+      besideCarpool: true,
+      timeZone: "America/New_York",
+      booking: {
+        status: "requested" as const,
+        companyName: "Snow & Bus Co",
+        pickupDetails: "Union Square, 6 AM",
+        returnDetails: null,
+        seats: 2,
+        amount: 90,
+        paymentDeadline: "2027-01-10T17:00:00Z",
+        referenceCode: "RIDE-ABC234",
+        paymentMethod: {
+          key: "venmo",
+          label: "Venmo",
+          handle: "@org-pays",
+          instructions: "Friends and family, please.",
+        },
+        riders: [
+          { name: "Ana", waiverCompleted: false },
+          { name: "Ben", waiverCompleted: false },
+        ],
+        waiverUrl: null,
+        waiverInstructions: null,
+      },
+    };
+    const answersLink = {
+      url: "https://x.example/a?t=1",
+      expiresAt: "2027-01-12T17:00:00Z",
+    };
+    const { text, html } = renderEventRegistrationConfirmationEmail({
+      ...base,
+      ride,
+      answersLink,
+    });
+    for (const part of [
+      "$90.00",
+      "Venmo: @org-pays",
+      "RIDE-ABC234",
+      "Friends and family, please.",
+      "Not confirmed until paid.",
+      RIDE_SEPARATE_FROM_CARPOOL,
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).toMatch(/Pay by: Jan 10, 2027.*12:00 PM EST/);
+    expect(html).toContain("Snow &amp; Bus Co");
+    expect(text).toContain(`${RIDE_LINK_LABEL}: ${answersLink.url}`);
+
+    // Confirmed, a resend asks for no money and still leaves the waiver out.
+    const confirmed = renderEventRegistrationConfirmationEmail({
+      ...base,
+      ride: {
+        ...ride,
+        booking: {
+          ...ride.booking,
+          status: "confirmed",
+          waiverUrl: "https://bus.example/waiver",
+        },
+      },
+    });
+    expect(confirmed.text).toContain("your seats are confirmed");
+    expect(confirmed.text).not.toContain("Amount due");
+    expect(confirmed.text).not.toContain("bus.example");
   });
 });

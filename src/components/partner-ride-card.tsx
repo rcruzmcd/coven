@@ -1,0 +1,347 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  cancelRideAction,
+  reportRidePaymentAction,
+  requestRideAction,
+  type RideTarget,
+} from "@/app/(public)/events/ride-request-actions";
+import {
+  PartnerRideNotice,
+  RideLines,
+} from "@/components/partner-ride-details";
+import {
+  RideOfferDetails,
+  RideRequestFields,
+} from "@/components/partner-ride-fields";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { FieldGroup } from "@/components/ui/field";
+import { useActionWithRefresh } from "@/hooks/use-action-with-refresh";
+import {
+  newRideDraft,
+  RIDE_CARD_HEADING,
+  rideBookingLines,
+  rideClosedReason,
+  ridePaymentLines,
+  rideRequestError,
+  rideRequestFrom,
+  rideStatusText,
+  type RegistrantRide,
+  type RideBooking,
+  type RideOffer,
+} from "@/lib/partner-ride-request";
+
+/**
+ * "Your ride" (#2004), on the answers link and `/my/registration/[id]`: how to
+ * pay, where the payment stands, the company's waiver once it is confirmed,
+ * and a way to ask for seats for somebody who registered without them.
+ *
+ * Each action refreshes the page, so what is shown is always the database's
+ * answer rather than this component's guess at it.
+ */
+export function PartnerRideCard({
+  target,
+  ride,
+  orgName,
+  notice,
+  besideCarpool = false,
+}: {
+  target: RideTarget;
+  ride: RegistrantRide;
+  orgName: string;
+  /** `events.partner_ride_notice`. */
+  notice: readonly string[];
+  /** Whether the carpool cost notice is on the page too. */
+  besideCarpool?: boolean;
+}) {
+  const { booking, offer } = ride;
+  const live = booking && booking.status !== "cancelled";
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <h2 className="text-base font-medium">{RIDE_CARD_HEADING}</h2>
+        {booking && (
+          <p className="text-sm" role="status">
+            {rideStatusText(booking.status, orgName)}
+          </p>
+        )}
+        {live && (
+          <Booking
+            target={target}
+            booking={booking}
+            timeZone={ride.timeZone}
+            orgName={orgName}
+          />
+        )}
+        {!live && offer && (
+          <Offer target={target} offer={offer} partySize={ride.partySize} />
+        )}
+        {booking?.status !== "confirmed" && (
+          <PartnerRideNotice
+            paragraphs={notice}
+            besideCarpool={besideCarpool}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Booking({
+  target,
+  booking,
+  timeZone,
+  orgName,
+}: {
+  target: RideTarget;
+  booking: RideBooking;
+  timeZone: string;
+  orgName: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const { isPending, run } = useActionWithRefresh();
+  const confirmed = booking.status === "confirmed";
+
+  return (
+    <>
+      <RideLines lines={rideBookingLines(booking)} />
+      {confirmed ? (
+        <Waiver booking={booking} orgName={orgName} />
+      ) : (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-sm font-medium">How to pay</h3>
+          <RideLines
+            lines={ridePaymentLines({
+              amount: booking.amount,
+              method: booking.paymentMethod,
+              referenceCode: booking.referenceCode,
+              deadline: booking.paymentDeadline,
+              timeZone,
+            })}
+          />
+          {booking.paymentMethod.instructions && (
+            <p className="text-sm whitespace-pre-line">
+              {booking.paymentMethod.instructions}
+            </p>
+          )}
+          <p className="text-sm">
+            Put the reference code in your payment&apos;s note so we can match
+            it to you.
+          </p>
+        </section>
+      )}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {confirmed ? (
+        <p className="app-muted text-sm">
+          To change or cancel your ride, contact {orgName}.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {booking.status === "requested" && (
+            <Button
+              type="button"
+              disabled={isPending}
+              onClick={() => {
+                setError(null);
+                run(() => reportRidePaymentAction(target), {
+                  onError: setError,
+                });
+              }}
+            >
+              {isPending ? "Saving…" : "I've paid"}
+            </Button>
+          )}
+          <CancelRideButton
+            target={target}
+            orgName={orgName}
+            disabled={isPending}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Only ever has a link on a confirmed booking: the read leaves it out before. */
+function Waiver({
+  booking,
+  orgName,
+}: {
+  booking: RideBooking;
+  orgName: string;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="text-sm font-medium">The ride company&apos;s waiver</h3>
+      <p className="text-sm">
+        Each rider needs to complete a waiver with {booking.companyName} before
+        the trip.
+      </p>
+      {booking.waiverInstructions && (
+        <p className="text-sm whitespace-pre-line">
+          {booking.waiverInstructions}
+        </p>
+      )}
+      {booking.waiverUrl ? (
+        <a
+          href={booking.waiverUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonVariants({ className: "w-fit" })}
+        >
+          Open the waiver
+        </a>
+      ) : (
+        <p className="text-sm">{orgName} will send you the link.</p>
+      )}
+      <ul className="flex flex-col gap-1 text-sm">
+        {booking.riders.map((rider, index) => (
+          <li key={index} className="break-words">
+            {rider.name ?? `Rider ${index + 1}`}{" "}
+            <span className="app-muted">
+              ·{" "}
+              {rider.waiverCompleted
+                ? "Waiver done"
+                : "Waiver not marked done yet"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CancelRideButton({
+  target,
+  orgName,
+  disabled,
+}: {
+  target: RideTarget;
+  orgName: string;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { isPending, run } = useActionWithRefresh();
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) setOpen(next);
+      }}
+    >
+      <AlertDialogTrigger
+        render={<Button type="button" variant="outline" disabled={disabled} />}
+      >
+        Cancel ride
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Cancel your ride?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Your seats will be released. You&apos;ll still be registered for the
+            event. If you&apos;ve already sent a payment, contact {orgName}{" "}
+            about it.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>
+            Keep my ride
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={isPending}
+            onClick={() => {
+              setError(null);
+              run(() => cancelRideAction(target), {
+                onError: setError,
+                onSuccess: () => setOpen(false),
+              });
+            }}
+          >
+            {isPending ? "Cancelling…" : "Cancel ride"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function Offer({
+  target,
+  offer,
+  partySize,
+}: {
+  target: RideTarget;
+  offer: RideOffer;
+  partySize: number;
+}) {
+  const [draft, setDraft] = useState(() => newRideDraft(offer));
+  const [error, setError] = useState<string | null>(null);
+  const { isPending, run } = useActionWithRefresh();
+  const closed = rideClosedReason(offer);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const request = rideRequestFrom(draft);
+    const problem = rideRequestError(request, offer, partySize);
+    setError(problem);
+    if (problem) return;
+    run(() => requestRideAction(target, request), { onError: setError });
+  }
+
+  return (
+    <>
+      <RideOfferDetails offer={offer} />
+      {closed ? (
+        <p className="text-sm">{closed}</p>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <FieldGroup>
+            <RideRequestFields
+              idPrefix="your-ride"
+              offer={offer}
+              draft={draft}
+              onChange={setDraft}
+              partySize={partySize}
+              disabled={isPending}
+            />
+          </FieldGroup>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <Button type="submit" className="w-fit" disabled={isPending}>
+            {isPending ? "Requesting…" : "Request seats"}
+          </Button>
+        </form>
+      )}
+    </>
+  );
+}

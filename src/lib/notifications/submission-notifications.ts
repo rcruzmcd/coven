@@ -27,7 +27,8 @@ import { renderGearRequestConfirmationEmail } from "@/lib/notifications/gear-req
 import { formatRegistrationContact } from "@/lib/registration-contact";
 import { renderEventRegistrationConfirmationEmail } from "@/lib/notifications/event-registration-confirmation-email";
 import { loadCarpoolCostNotice } from "@/lib/notifications/carpool-cost-notice";
-import { toEventCarpoolNotice } from "@/lib/event-carpools";
+import { toEventCarpoolNotice, writtenParagraphs } from "@/lib/event-carpools";
+import { loadRideEmailSection } from "@/lib/notifications/partner-ride-request";
 import type { IssuedAnswersLink } from "@/lib/notifications/registration-answer-self-links";
 import { publicEventAnswersPath } from "@/app/(public)/events/event-path";
 import { renderVolunteerApplicationConfirmationEmail } from "@/lib/notifications/volunteer-application-confirmation-email";
@@ -40,8 +41,8 @@ import {
   PAYMENT_METHODS_SETTING_KEY,
   SHIPPING_INSTRUCTIONS_SETTING_KEY,
   isDeliveryMethod,
-  parsePaymentMethods,
 } from "@/lib/gear-requests";
+import { parsePaymentMethods } from "@/lib/payment-methods";
 import { personDisplayName } from "@/lib/format";
 
 /**
@@ -975,6 +976,7 @@ type ConfirmationEventRow = {
   confirmation_note: string | null;
   carpools_enabled: boolean;
   carpool_cost_notice: unknown;
+  partner_ride_enabled: boolean;
 };
 
 const EVENT_REGISTRATION_SELECT =
@@ -1088,7 +1090,7 @@ export async function sendEventRegistrationConfirmation(
       admin
         .from("events")
         .select(
-          "name, starts_at, ends_at, location, timezone, confirmation_note, carpools_enabled, carpool_cost_notice",
+          "name, starts_at, ends_at, location, timezone, confirmation_note, carpools_enabled, carpool_cost_notice, partner_ride_enabled",
         )
         .eq("id", data.event_id)
         .eq("tenant_id", data.tenant_id)
@@ -1149,6 +1151,16 @@ export async function sendEventRegistrationConfirmation(
     ? (toEventCarpoolNotice(registered.carpool_cost_notice) ??
       (await loadCarpoolCostNotice(admin, data.tenant_id)))
     : [];
+  // #2004. The same condition, on an event that offers a partner ride.
+  const ride = registered.partner_ride_enabled
+    ? await loadRideEmailSection(admin, {
+        tenantId: data.tenant_id,
+        registrationId: data.id,
+        orgName: mail.displayName,
+        timeZone: registered.timezone,
+        besideCarpool: writtenParagraphs(carpoolNotice).length > 0,
+      })
+    : null;
 
   return deliverEmail(admin, {
     tenantId: data.tenant_id,
@@ -1196,6 +1208,7 @@ export async function sendEventRegistrationConfirmation(
               }
             : null,
           carpoolNotice,
+          ride,
           eventId: data.event_id,
           siteUrl: mail.origin,
           branding: mail.branding,

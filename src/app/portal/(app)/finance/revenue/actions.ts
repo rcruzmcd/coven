@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   MERCHANDISE_RETIRED_MESSAGE,
   REVENUE_COLUMNS,
+  type PartnerRideIncome,
   type RevenueRow,
 } from "./revenue-shared";
 import { parseRevenueForm } from "./revenue-form";
@@ -122,9 +123,16 @@ export async function deleteRevenueAction(
   return { success: true };
 }
 
+/**
+ * One event's revenue: the rows typed in, and what its partner ride took
+ * (#2006), which is derived from the bookings and never typed.
+ */
 export async function listEventRevenueAction(
   eventId: string,
-): Promise<{ data: RevenueRow[] } | { error: string }> {
+): Promise<
+  | { data: RevenueRow[]; partnerRide: PartnerRideIncome | null }
+  | { error: string }
+> {
   const supabase = await createSupabaseServerClient();
   const permissionError = await checkPermission(
     supabase,
@@ -133,17 +141,31 @@ export async function listEventRevenueAction(
   );
   if (permissionError) return permissionError;
 
-  const { data, error } = await supabase
-    .from("event_revenue")
-    .select(REVENUE_COLUMNS)
-    .eq("event_id", eventId)
-    .order("received_date", { ascending: false })
-    .order("id", { ascending: true });
+  const [{ data, error }, ride] = await Promise.all([
+    supabase
+      .from("event_revenue")
+      .select(REVENUE_COLUMNS)
+      .eq("event_id", eventId)
+      .order("received_date", { ascending: false })
+      .order("id", { ascending: true }),
+    supabase.rpc("event_ride_income", { p_event_id: eventId }).maybeSingle(),
+  ]);
 
-  if (error) {
+  // A card missing its ride income would read as a wrong total.
+  if (error || ride.error) {
     return {
       error: "Could not load revenue for this event. Please try again.",
     };
   }
-  return { data: (data ?? []) as unknown as RevenueRow[] };
+  return {
+    data: (data ?? []) as unknown as RevenueRow[],
+    partnerRide: ride.data?.payments
+      ? {
+          total: Number(ride.data.total),
+          payments: ride.data.payments,
+          refundsDue: ride.data.refunds_due,
+          refundsDueAmount: Number(ride.data.refunds_due_amount),
+        }
+      : null,
+  };
 }

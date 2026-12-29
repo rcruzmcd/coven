@@ -66,6 +66,27 @@ export const CARPOOL_ASSIGNMENT_KIND = "carpool_assignment";
  */
 export const EVENT_REMINDER_KIND = "event_reminder";
 
+/**
+ * How to pay for partner ride seats asked for after registering (#2004). Not a
+ * notification kind, for #1502's reason: it answers something they just asked
+ * for. The org-wide switch governs it.
+ */
+export const PARTNER_RIDE_REQUEST_KIND = "partner_ride_request";
+
+/**
+ * The ride company's waiver link and instructions, sent when staff confirm a
+ * partner ride payment, and by Resend (#2005). Not a notification kind, for
+ * #1502's reason. The org-wide switch governs it.
+ */
+export const PARTNER_RIDE_CONFIRMED_KIND = "partner_ride_confirmed";
+
+/**
+ * Staff reminding a registrant to pay for their partner ride, or that a rider
+ * still owes the company its waiver (#2007). Not a notification kind, for
+ * #1502's reason. The org-wide switch governs it.
+ */
+export const PARTNER_RIDE_REMINDER_KIND = "partner_ride_reminder";
+
 /** Matching the check constraints on `outbound_messages`. */
 export const MAX_MESSAGE_SUBJECT_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 5000;
@@ -178,6 +199,15 @@ export function outboundMessageSenderLabel(
   }
   if (kind === CARPOOL_ASSIGNMENT_KIND) {
     return `Carpool assignment, sent by ${senderName}`;
+  }
+  if (kind === PARTNER_RIDE_REQUEST_KIND) {
+    return `How to pay for the ride, sent by ${senderName}`;
+  }
+  if (kind === PARTNER_RIDE_CONFIRMED_KIND) {
+    return `Ride waiver instructions, sent by ${senderName}`;
+  }
+  if (kind === PARTNER_RIDE_REMINDER_KIND) {
+    return `Ride reminder, sent by ${senderName}`;
   }
   return `Receipt, resent by ${senderName}`;
 }

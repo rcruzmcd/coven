@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parsePaymentMethods, type PaymentMethod } from "@/lib/payment-methods";
 
 /**
  * Whether registration asks about under-18s on the tenant the request host
@@ -70,6 +71,18 @@ export async function getRegistrationServiceArea(
       ? [{ id: item.id, kind: String(item.kind ?? ""), label: item.label }]
       : [],
   );
+}
+
+/**
+ * How the current tenant is paid for partner rides (#2003). Null when the
+ * caller may not read any event's ride, or the read failed.
+ */
+export async function getRidePaymentMethods(
+  supabase: SupabaseClient,
+): Promise<PaymentMethod[] | null> {
+  const { data, error } = await supabase.rpc("ride_payment_methods");
+  if (error || data === null) return null;
+  return parsePaymentMethods(data);
 }
 
 /**

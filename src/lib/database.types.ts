@@ -3602,6 +3602,82 @@ export type Database = {
           },
         ];
       };
+      event_partner_rides: {
+        Row: {
+          company_name: string;
+          created_at: string;
+          event_id: string;
+          id: string;
+          payment_deadline: string | null;
+          payment_methods: string[];
+          pickup_details: string | null;
+          price_per_seat: number;
+          return_details: string | null;
+          seats: number;
+          tenant_id: string;
+          updated_at: string;
+          updated_by: string | null;
+          waiver_instructions: string | null;
+          waiver_url: string | null;
+        };
+        Insert: {
+          company_name: string;
+          created_at?: string;
+          event_id: string;
+          id?: string;
+          payment_deadline?: string | null;
+          payment_methods?: string[];
+          pickup_details?: string | null;
+          price_per_seat: number;
+          return_details?: string | null;
+          seats: number;
+          tenant_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          waiver_instructions?: string | null;
+          waiver_url?: string | null;
+        };
+        Update: {
+          company_name?: string;
+          created_at?: string;
+          event_id?: string;
+          id?: string;
+          payment_deadline?: string | null;
+          payment_methods?: string[];
+          pickup_details?: string | null;
+          price_per_seat?: number;
+          return_details?: string | null;
+          seats?: number;
+          tenant_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          waiver_instructions?: string | null;
+          waiver_url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_partner_rides_event_fkey";
+            columns: ["tenant_id", "event_id"];
+            isOneToOne: true;
+            referencedRelation: "events";
+            referencedColumns: ["tenant_id", "id"];
+          },
+          {
+            foreignKeyName: "event_partner_rides_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "public_tenant";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_partner_rides_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "tenants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       event_programs: {
         Row: {
           event_id: string;
@@ -4294,6 +4370,178 @@ export type Database = {
           },
         ];
       };
+      event_ride_booking_riders: {
+        Row: {
+          booking_id: string;
+          event_id: string;
+          id: string;
+          name: string | null;
+          position: number;
+          tenant_id: string;
+          waiver_completed_at: string | null;
+          waiver_marked_by: string | null;
+        };
+        Insert: {
+          booking_id: string;
+          event_id: string;
+          id?: string;
+          name?: string | null;
+          position: number;
+          tenant_id?: string;
+          waiver_completed_at?: string | null;
+          waiver_marked_by?: string | null;
+        };
+        Update: {
+          booking_id?: string;
+          event_id?: string;
+          id?: string;
+          name?: string | null;
+          position?: number;
+          tenant_id?: string;
+          waiver_completed_at?: string | null;
+          waiver_marked_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_ride_booking_riders_booking_fkey";
+            columns: ["tenant_id", "booking_id"];
+            isOneToOne: false;
+            referencedRelation: "event_ride_bookings";
+            referencedColumns: ["tenant_id", "id"];
+          },
+          {
+            foreignKeyName: "event_ride_booking_riders_event_fkey";
+            columns: ["tenant_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["tenant_id", "id"];
+          },
+          {
+            foreignKeyName: "event_ride_booking_riders_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "public_tenant";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_ride_booking_riders_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "tenants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_ride_bookings: {
+        Row: {
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          confirmed_at: string | null;
+          confirmed_by: string | null;
+          created_at: string;
+          event_id: string;
+          id: string;
+          instructions_sent_at: string | null;
+          last_reminded_at: string | null;
+          payment_method: string;
+          payment_reported_at: string | null;
+          payment_reported_by: string | null;
+          reference_code: string;
+          refund_kept_at: string | null;
+          refund_kept_by: string | null;
+          refunded_at: string | null;
+          refunded_by: string | null;
+          registration_id: string;
+          seats: number;
+          status: string;
+          tenant_id: string;
+          unit_price: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
+          created_at?: string;
+          event_id: string;
+          id?: string;
+          instructions_sent_at?: string | null;
+          last_reminded_at?: string | null;
+          payment_method: string;
+          payment_reported_at?: string | null;
+          payment_reported_by?: string | null;
+          reference_code: string;
+          refund_kept_at?: string | null;
+          refund_kept_by?: string | null;
+          refunded_at?: string | null;
+          refunded_by?: string | null;
+          registration_id: string;
+          seats: number;
+          status?: string;
+          tenant_id?: string;
+          unit_price: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
+          created_at?: string;
+          event_id?: string;
+          id?: string;
+          instructions_sent_at?: string | null;
+          last_reminded_at?: string | null;
+          payment_method?: string;
+          payment_reported_at?: string | null;
+          payment_reported_by?: string | null;
+          reference_code?: string;
+          refund_kept_at?: string | null;
+          refund_kept_by?: string | null;
+          refunded_at?: string | null;
+          refunded_by?: string | null;
+          registration_id?: string;
+          seats?: number;
+          status?: string;
+          tenant_id?: string;
+          unit_price?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_ride_bookings_event_fkey";
+            columns: ["tenant_id", "event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["tenant_id", "id"];
+          },
+          {
+            foreignKeyName: "event_ride_bookings_registration_fkey";
+            columns: ["tenant_id", "registration_id"];
+            isOneToOne: false;
+            referencedRelation: "event_registrations";
+            referencedColumns: ["tenant_id", "id"];
+          },
+          {
+            foreignKeyName: "event_ride_bookings_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "public_tenant";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_ride_bookings_tenant_id_fkey";
+            columns: ["tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "tenants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       event_shifts: {
         Row: {
           created_at: string;
@@ -4756,6 +5004,7 @@ export type Database = {
           location: string | null;
           minimum_age: number | null;
           name: string;
+          partner_ride_enabled: boolean;
           registration_deadline: string | null;
           registration_enabled: boolean;
           registration_options_prompt: string | null;
@@ -4812,6 +5061,7 @@ export type Database = {
           location?: string | null;
           minimum_age?: number | null;
           name: string;
+          partner_ride_enabled?: boolean;
           registration_deadline?: string | null;
           registration_enabled?: boolean;
           registration_options_prompt?: string | null;
@@ -4868,6 +5118,7 @@ export type Database = {
           location?: string | null;
           minimum_age?: number | null;
           name?: string;
+          partner_ride_enabled?: boolean;
           registration_deadline?: string | null;
           registration_enabled?: boolean;
           registration_options_prompt?: string | null;
@@ -12039,6 +12290,16 @@ export type Database = {
         Args: { p_inventory_item_id: string; p_request_id: string };
         Returns: undefined;
       };
+      add_ride_booking: {
+        Args: {
+          p_event_id: string;
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+        };
+        Returns: string;
+      };
       add_social_post_event_media: {
         Args: { p_media_ids: string[]; p_post_id: string };
         Returns: number;
@@ -12213,6 +12474,22 @@ export type Database = {
         Args: { p_registration_id: string };
         Returns: undefined;
       };
+      cancel_my_ride: {
+        Args: { p_registration_id: string };
+        Returns: undefined;
+      };
+      cancel_paid_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
+      };
+      cancel_registrant_ride: {
+        Args: { p_registration_id: string; p_tenant_id: string };
+        Returns: undefined;
+      };
+      cancel_ride_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: undefined;
+      };
       carpool_assignment_card: {
         Args: { p_registration_id: string };
         Returns: Json;
@@ -12277,6 +12554,19 @@ export type Database = {
         Returns: string;
       };
       claim_pending_role_grants: { Args: never; Returns: number };
+      claim_ride_reminders: {
+        Args: {
+          p_booking_ids: string[];
+          p_event_id: string;
+          p_group: string;
+          p_include_recent: boolean;
+        };
+        Returns: {
+          booking_id: string;
+          previously_reminded_at: string;
+          reminded_at: string;
+        }[];
+      };
       complete_my_welcome: {
         Args: { p_current_release?: string };
         Returns: undefined;
@@ -12304,6 +12594,13 @@ export type Database = {
           person_id: string;
           previous_email: string;
           tenant_id: string;
+        }[];
+      };
+      confirm_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: {
+          instructions_sent_at: string;
+          newly_confirmed: boolean;
         }[];
       };
       copy_content_pack: {
@@ -12396,6 +12693,18 @@ export type Database = {
           p_prize_name: string;
           p_source_inventory_item_id?: string;
           p_source_monetary_donation_id?: string;
+        };
+        Returns: string;
+      };
+      create_ride_booking: {
+        Args: {
+          p_enforce_deadline?: boolean;
+          p_event_id: string;
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+          p_tenant_id: string;
         };
         Returns: string;
       };
@@ -12650,6 +12959,22 @@ export type Database = {
         };
         Returns: Json;
       };
+      event_ride_income: {
+        Args: { p_event_id: string };
+        Returns: {
+          payments: number;
+          refunds_due: number;
+          refunds_due_amount: number;
+          total: number;
+        }[];
+      };
+      event_ride_markers: {
+        Args: { p_event_id: string };
+        Returns: {
+          name: string;
+          user_id: string;
+        }[];
+      };
       event_tiered_giveaway_id: {
         Args: { p_event_id: string };
         Returns: string;
@@ -12715,6 +13040,10 @@ export type Database = {
           number: number;
           value: string;
         }[];
+      };
+      generate_ride_reference_code: {
+        Args: { p_tenant_id: string };
+        Returns: string;
       };
       generate_social_post_series_posts: {
         Args: {
@@ -13252,6 +13581,10 @@ export type Database = {
         Args: { p_from_event_id?: string; p_to_event_id?: string };
         Returns: string;
       };
+      my_active_registration_tenant: {
+        Args: { p_registration_id: string };
+        Returns: string;
+      };
       my_constituent_person_id: {
         Args: { p_module_key?: string };
         Returns: string;
@@ -13459,6 +13792,7 @@ export type Database = {
           value: Json;
         }[];
       };
+      my_ride_booking: { Args: { p_registration_id: string }; Returns: Json };
       my_roles: { Args: never; Returns: string[] };
       my_tenant_ids: { Args: never; Returns: string[] };
       my_volunteer_history: {
@@ -13772,6 +14106,10 @@ export type Database = {
           uploaded_at: string;
         }[];
       };
+      public_event_partner_ride: {
+        Args: { p_event_id: string };
+        Returns: Json;
+      };
       public_event_person_questions: {
         Args: { p_event_id: string };
         Returns: {
@@ -14017,6 +14355,9 @@ export type Database = {
           p_preferred_contact_method?: string;
           p_preview?: boolean;
           p_pronouns?: string;
+          p_ride_payment_method?: string;
+          p_ride_rider_names?: string[];
+          p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
         };
@@ -14044,11 +14385,15 @@ export type Database = {
           p_preferred_contact_detail?: string;
           p_preferred_contact_method?: string;
           p_pronouns?: string;
+          p_ride_payment_method?: string;
+          p_ride_rider_names?: string[];
+          p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
         };
         Returns: string;
       };
+      registrant_ride: { Args: { p_registration_id: string }; Returns: Json };
       registration_asks_about_minors: { Args: never; Returns: boolean };
       registration_carpool_by_token: {
         Args: { p_ip_address: unknown; p_token_hash: string };
@@ -14147,6 +14492,10 @@ export type Database = {
         Args: { p_event_id: string; p_inventory_item_id: string };
         Returns: undefined;
       };
+      release_ride_booking: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
+      };
       released_numbered_inventory_tags: {
         Args: { p_movement_ids: string[] };
         Returns: {
@@ -14194,6 +14543,7 @@ export type Database = {
           location: string | null;
           minimum_age: number | null;
           name: string;
+          partner_ride_enabled: boolean;
           registration_deadline: string | null;
           registration_enabled: boolean;
           registration_options_prompt: string | null;
@@ -14236,6 +14586,18 @@ export type Database = {
       replace_social_post_story_images: {
         Args: { p_fingerprint: string; p_paths: string[]; p_post_id: string };
         Returns: string[];
+      };
+      report_my_ride_payment: {
+        Args: { p_registration_id: string };
+        Returns: undefined;
+      };
+      report_registrant_ride_payment: {
+        Args: { p_registration_id: string; p_tenant_id: string };
+        Returns: undefined;
+      };
+      report_ride_payment_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: undefined;
       };
       request_gear_item: {
         Args: {
@@ -14299,13 +14661,42 @@ export type Database = {
           tenant_id: string;
         }[];
       };
+      request_my_ride: {
+        Args: {
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+        };
+        Returns: string;
+      };
       request_preview_event_id: { Args: never; Returns: string };
+      request_registrant_ride: {
+        Args: {
+          p_payment_method: string;
+          p_registration_id: string;
+          p_rider_names: string[];
+          p_seats: number;
+          p_tenant_id: string;
+        };
+        Returns: string;
+      };
       request_registration_answers: {
         Args: { p_event_id: string; p_requests: Json };
         Returns: {
           expires_at: string;
           registration_id: string;
         }[];
+      };
+      request_ride_by_token: {
+        Args: {
+          p_ip_address: unknown;
+          p_payment_method: string;
+          p_rider_names: string[];
+          p_seats: number;
+          p_token_hash: string;
+        };
+        Returns: string;
       };
       request_tenant_slug: { Args: never; Returns: string };
       require_platform_operator: { Args: never; Returns: undefined };
@@ -14519,6 +14910,64 @@ export type Database = {
         Args: { p_membership_id: string };
         Returns: undefined;
       };
+      ride_booking_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: Json;
+      };
+      ride_booking_card: { Args: { p_registration_id: string }; Returns: Json };
+      ride_booking_for_staff: {
+        Args: { p_booking_id: string };
+        Returns: {
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          confirmed_at: string | null;
+          confirmed_by: string | null;
+          created_at: string;
+          event_id: string;
+          id: string;
+          instructions_sent_at: string | null;
+          last_reminded_at: string | null;
+          payment_method: string;
+          payment_reported_at: string | null;
+          payment_reported_by: string | null;
+          reference_code: string;
+          refund_kept_at: string | null;
+          refund_kept_by: string | null;
+          refunded_at: string | null;
+          refunded_by: string | null;
+          registration_id: string;
+          seats: number;
+          status: string;
+          tenant_id: string;
+          unit_price: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "event_ride_bookings";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      ride_income_rows: {
+        Args: { p_event_id?: string; p_tenant_id: string };
+        Returns: {
+          amount: number;
+          booking_id: string;
+          event_id: string;
+          occurred_at: string;
+        }[];
+      };
+      ride_offer: {
+        Args: { p_event_id: string; p_tenant_id: string };
+        Returns: Json;
+      };
+      ride_payment_methods: { Args: never; Returns: Json };
+      ride_seats_held: {
+        Args: { p_event_id: string; p_tenant_id: string };
+        Returns: number;
+      };
       run_retention_purge: {
         Args: {
           p_as_of?: string;
@@ -14553,6 +15002,21 @@ export type Database = {
           p_seats: number;
         };
         Returns: string;
+      };
+      save_event_partner_ride: {
+        Args: {
+          p_company_name: string;
+          p_event_id: string;
+          p_payment_deadline: string;
+          p_payment_methods: string[];
+          p_pickup_details: string;
+          p_price_per_seat: number;
+          p_return_details: string;
+          p_seats: number;
+          p_waiver_instructions: string;
+          p_waiver_url: string;
+        };
+        Returns: undefined;
       };
       save_event_registration_options: {
         Args: { p_event_id: string; p_options: Json; p_prompt: string };
@@ -14879,6 +15343,18 @@ export type Database = {
         Args: { p_mode: string; p_policy_key: string };
         Returns: undefined;
       };
+      set_ride_payment_methods: {
+        Args: { p_methods: Json };
+        Returns: undefined;
+      };
+      set_ride_refund: {
+        Args: { p_booking_id: string; p_outcome: string };
+        Returns: undefined;
+      };
+      set_ride_rider_waiver: {
+        Args: { p_done: boolean; p_rider_id: string };
+        Returns: undefined;
+      };
       set_social_post_featured_gear: {
         Args: { p_item_id?: string; p_post_id: string };
         Returns: string;
@@ -15019,6 +15495,7 @@ export type Database = {
           location: string | null;
           minimum_age: number | null;
           name: string;
+          partner_ride_enabled: boolean;
           registration_deadline: string | null;
           registration_enabled: boolean;
           registration_options_prompt: string | null;
@@ -15144,11 +15621,19 @@ export type Database = {
         Args: { p_tenant_id: string };
         Returns: boolean;
       };
+      tenant_ride_payment_methods: {
+        Args: { p_tenant_id: string };
+        Returns: Json;
+      };
       tenant_service_area: { Args: { p_tenant_id: string }; Returns: string[] };
       trigger_retention_run: { Args: { p_dry_run?: boolean }; Returns: string };
       unassign_numbered_inventory_tag: {
         Args: { p_item_id: string };
         Returns: string;
+      };
+      undo_ride_confirmation: {
+        Args: { p_booking_id: string };
+        Returns: undefined;
       };
       unlink_person_account: {
         Args: { p_person_id: string };

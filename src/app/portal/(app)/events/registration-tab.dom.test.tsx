@@ -244,6 +244,13 @@ describe("RegistrationTab fields (#1778)", () => {
     ).toBeInTheDocument();
   });
 
+  test("keeps the partner ride switch, for the same reason (#2003)", () => {
+    renderTab(makeEvent({ partner_ride_enabled: true }));
+    expect(
+      screen.getByRole("switch", { name: "Offer a partner ride" }),
+    ).toBeChecked();
+  });
+
   test("is read-only once the report is submitted", () => {
     renderTab(makeEvent({ report_status: "submitted", capacity: 20 }));
 

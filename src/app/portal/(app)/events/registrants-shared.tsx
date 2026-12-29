@@ -447,6 +447,7 @@ export function RegistrantOverlays({
           canEditProfileAnswers={data?.canEditProfileAnswers ?? false}
           groupChat={data?.groupChat ?? null}
           carpools={data?.carpools ?? null}
+          ride={data?.ride ?? null}
           onClosed={onDetailClosed}
           onSent={onRegistrantsChanged}
           onAnswersSaved={onRegistrantsChanged}

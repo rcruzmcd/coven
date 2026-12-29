@@ -329,6 +329,7 @@ export async function updateEventRegistrationAction(
     registrationDeadline,
     minimumAge,
     carpoolsEnabled,
+    partnerRideEnabled,
     asksProfileQuestions,
     requiresWaiver,
     showsPhotoNotice,
@@ -344,6 +345,9 @@ export async function updateEventRegistrationAction(
       ...(carpoolsEnabled === null
         ? {}
         : { carpools_enabled: carpoolsEnabled }),
+      ...(partnerRideEnabled === null
+        ? {}
+        : { partner_ride_enabled: partnerRideEnabled }),
       ...(asksProfileQuestions === null
         ? {}
         : { asks_profile_questions: asksProfileQuestions }),

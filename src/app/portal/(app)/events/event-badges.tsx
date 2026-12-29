@@ -3,6 +3,8 @@ import {
   StatusBadge as StatusPill,
   type StatusTone,
 } from "@/components/portal/status-badge";
+import type { PartnerRide } from "@/lib/partner-ride";
+import type { PaymentMethod } from "@/lib/payment-methods";
 import type { EventRegistrationQuestion } from "./registration-questions-draft";
 
 export type EventLeadPerson = {
@@ -74,6 +76,14 @@ export type EventRow = {
    * the event detail page, where the Planning tab edits them.
    */
   carpools_enabled?: boolean;
+  /**
+   * #2003. The partner ride's switch, its saved settings (null until staff
+   * save them) and the organization's ride payment methods. Loaded by the
+   * event detail page, where the Partner ride card shows and edits them.
+   */
+  partner_ride_enabled?: boolean;
+  partner_ride?: PartnerRide | null;
+  ride_payment_methods?: PaymentMethod[];
   /**
    * #1952. The event's giving link and its settings. Loaded by the event
    * detail page, where the Giving card shows and edits them.

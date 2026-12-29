@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   computeFinanceSummary,
   GIVEAWAY_TICKETS_SOURCE,
+  PARTNER_RIDE_SOURCE,
+  toFinanceReportData,
   NO_EVENT_LABEL,
   summarizeByEvent,
   summarizeRevenueBySource,
@@ -259,6 +261,7 @@ describe("computeFinanceSummary", () => {
       },
     ],
     giveaway_ticket_sales: [],
+    partner_ride: [],
   };
 
   test("nets cash income and monetary donations against paid spend", () => {
@@ -335,6 +338,7 @@ describe("computeFinanceSummary", () => {
         monetary_donations: [],
         sales: [],
         giveaway_ticket_sales: [],
+        partner_ride: [],
       }),
     ).toEqual({
       income: 0,
@@ -343,6 +347,7 @@ describe("computeFinanceSummary", () => {
       salesTaxTotal: 0,
       giveawayTicketTotal: 0,
       giveawayTicketSaleCount: 0,
+      partnerRideTotal: 0,
       cashDonations: 0,
       cashDonationCount: 0,
       paidSpend: 0,
@@ -372,6 +377,7 @@ describe("giveaway ticket sales", () => {
       monetary_donations: [],
       sales: [],
       giveaway_ticket_sales: tickets,
+      partner_ride: [],
     });
     expect(summary.giveawayTicketTotal).toBe(50);
     expect(summary.giveawayTicketSaleCount).toBe(2);
@@ -389,5 +395,31 @@ describe("giveaway ticket sales", () => {
     expect(summarizeByEvent([], [], [], [], tickets)).toEqual([
       { eventId: "e1", eventName: "Jam", income: 50, paidSpend: 0, net: 50 },
     ]);
+  });
+});
+
+// #2006: a refund is its own negative row, so it comes off the day it is made.
+describe("partner ride payments", () => {
+  const paid = { amount: "90", event_id: "e1", event_name: "Jam" };
+  const refund = { ...paid, amount: "-90" };
+
+  test("count as income under a source and an event of their own", () => {
+    const summary = computeFinanceSummary(
+      toFinanceReportData({ partner_ride: [paid] }),
+    );
+    expect(summary.partnerRideTotal).toBe(90);
+    expect(summary.income).toBe(90);
+    expect(summary.net).toBe(90);
+    expect(summarizeRevenueBySource([], [], [], [paid])).toEqual([
+      { source: PARTNER_RIDE_SOURCE, count: 1, total: 90 },
+    ]);
+    expect(summarizeByEvent([], [], [], [], [], [paid])[0].income).toBe(90);
+  });
+
+  test("net to nothing once refunded, and below it in a later period", () => {
+    const net = (rows: object[]) =>
+      computeFinanceSummary(toFinanceReportData({ partner_ride: rows })).net;
+    expect(net([paid, refund])).toBe(0);
+    expect(net([refund])).toBe(-90);
   });
 });

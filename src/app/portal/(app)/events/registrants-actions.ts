@@ -119,6 +119,8 @@ import {
 } from "@/lib/registration-group-chat";
 import type { EventCarpools } from "@/lib/event-carpools";
 import { loadEventCarpools } from "@/lib/portal/event-carpools";
+import type { EventRide } from "@/lib/partner-ride-bookings";
+import { loadEventRide } from "@/lib/portal/event-ride";
 import { withPlaceRegions, type PlaceRegion } from "@/lib/places/place-regions";
 
 /**
@@ -413,6 +415,11 @@ export type EventRegistrantsData = {
    * leaves every surface as it was. Absent on data built elsewhere.
    */
   carpools?: EventCarpools;
+  /**
+   * The event's partner ride and its bookings (#2005), null when the switch
+   * is off or no ride is set up. Absent on data built elsewhere.
+   */
+  ride?: EventRide;
 };
 
 /**
@@ -590,22 +597,28 @@ export async function listEventRegistrantsAction(
   // shows, because that condition does not depend on this flag.
   const photoConsentInForce =
     (await supabase.rpc("tenant_asks_photo_consent")).data === true;
-  const [registrationOptions, registrationQuestions, groupChat, carpools] =
-    await Promise.all([
-      loadRegistrationOptions(supabase, eventId, registrants),
-      loadRegistrationQuestions(supabase, eventId),
-      loadGroupChat(supabase, eventId),
-      loadEventCarpools(
-        supabase,
-        eventId,
-        registrants.map((row) => ({
-          registrationId: row.id,
-          name: row.name,
-          partySize: row.party_size,
-          answersChangedAt: row.answers_changed_at,
-        })),
-      ),
-    ]);
+  const [
+    registrationOptions,
+    registrationQuestions,
+    groupChat,
+    carpools,
+    ride,
+  ] = await Promise.all([
+    loadRegistrationOptions(supabase, eventId, registrants),
+    loadRegistrationQuestions(supabase, eventId),
+    loadGroupChat(supabase, eventId),
+    loadEventCarpools(
+      supabase,
+      eventId,
+      registrants.map((row) => ({
+        registrationId: row.id,
+        name: row.name,
+        partySize: row.party_size,
+        answersChangedAt: row.answers_changed_at,
+      })),
+    ),
+    loadEventRide(supabase, eventId),
+  ]);
 
   if (!canManage) {
     return {
@@ -621,6 +634,7 @@ export async function listEventRegistrantsAction(
         registrationQuestions,
         groupChat,
         carpools,
+        ride,
       },
     };
   }
@@ -735,6 +749,7 @@ export async function listEventRegistrantsAction(
         hasPermission(permissions, "person_answers", "manage"),
       groupChat,
       carpools,
+      ride,
     },
   };
 }

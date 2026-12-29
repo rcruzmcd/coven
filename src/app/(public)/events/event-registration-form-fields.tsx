@@ -34,6 +34,16 @@ import {
 import { MINORS_ASKED_FIELD } from "@/lib/minors";
 import { PhotoConsentNotice } from "@/components/photo-consent-notice";
 import { CarpoolCostNotice } from "@/components/carpool-cost-notice";
+import { PartnerRideFieldset } from "@/components/partner-ride-fields";
+import { PartnerRideReview } from "@/components/partner-ride-review";
+import { writtenParagraphs } from "@/lib/event-carpools";
+import {
+  rideRequestError,
+  rideRequestFrom,
+  setRideFields,
+  type RideDraft,
+  type RideOffer,
+} from "@/lib/partner-ride-request";
 import { waiverAcceptanceLabel } from "@/lib/photo-consent";
 import { RegistrationOptionCountsField } from "@/components/registration-option-counts-field";
 import { RegistrationQuestionsFields } from "@/components/registration-questions-fields";
@@ -102,6 +112,8 @@ export function EventRegistrationForm({
   minorAccompaniment = [],
   photoConsent = [],
   carpoolCostNotice = [],
+  rideOffer = null,
+  rideNotice = [],
   photosNotice = "",
   registrationOptions = null,
   registrationQuestions = [],
@@ -176,6 +188,13 @@ export function EventRegistrationForm({
    */
   carpoolCostNotice?: string[];
   /**
+   * The partner ride on offer (#2004), asked for on "This event". Null for an
+   * event that offers none, which leaves this form exactly as it was.
+   */
+  rideOffer?: RideOffer | null;
+  /** `events.partner_ride_notice`, shown with the ride. */
+  rideNotice?: string[];
+  /**
    * `events.photos_notice` (#1555): one sentence under the email field saying
    * the address will also carry the event's photos. Blank renders nothing.
    */
@@ -227,6 +246,9 @@ export function EventRegistrationForm({
   const [optionCounts, setOptionCountsState] = useState<OptionCounts>({});
   // #1501. Nothing chosen and every box unticked: a preselected answer is one
   // the form gave on their behalf, and a pre-ticked consent is no consent.
+  // #2004. No ride until they ask for one.
+  const [ride, setRide] = useState<RideDraft | null>(null);
+  const besideCarpool = writtenParagraphs(carpoolCostNotice).length > 0;
   const [answerDraft, setAnswerDraft] = useState<AnswerDraft>(() =>
     emptyAnswerDraft(registrationQuestions),
   );
@@ -288,6 +310,19 @@ export function EventRegistrationForm({
       return;
     }
 
+    const rideRequest = ride && rideRequestFrom(ride);
+    if (rideOffer && rideRequest) {
+      const message = rideRequestError(
+        rideRequest,
+        rideOffer,
+        Number(partySize),
+      );
+      if (message) {
+        setError({ message, step: "event" });
+        return;
+      }
+    }
+
     const formData = new FormData();
     formData.set("name", name);
     formData.set("email", email);
@@ -315,6 +350,7 @@ export function EventRegistrationForm({
     if (profileQuestions.length > 0) {
       setAnswersField(formData, profileAnswers, PROFILE_ANSWERS_FIELD);
     }
+    if (rideRequest) setRideFields(formData, rideRequest);
     formData.set("notes", notes);
     formData.set("company", company);
     if (preview) formData.set(PREVIEW_FIELD, "1");
@@ -368,11 +404,12 @@ export function EventRegistrationForm({
                   href={answersPath}
                   className={cn(buttonVariants({ variant: "secondary" }))}
                 >
-                  {CHANGE_ANSWERS_LINK_LABEL}
+                  {ride ? "Pay for your ride" : CHANGE_ANSWERS_LINK_LABEL}
                 </a>
                 <span className="app-muted mt-2 block text-sm">
-                  Plans changed? You can change your answers until the event
-                  ends — the link is in your email too.
+                  {ride
+                    ? "Your ride seats are held, not confirmed. This link has how to pay and your reference code, and is in your email too."
+                    : "Plans changed? You can change your answers until the event ends — the link is in your email too."}
                 </span>
               </span>
             )}
@@ -567,6 +604,19 @@ export function EventRegistrationForm({
             skippable
           />
           <CarpoolCostNotice paragraphs={carpoolCostNotice} />
+          {rideOffer && (
+            <PartnerRideFieldset
+              idPrefix="registration"
+              offer={rideOffer}
+              notice={rideNotice}
+              besideCarpool={besideCarpool}
+              draft={ride}
+              onChange={setRide}
+              partySize={Number(partySize)}
+              riderName={name}
+              disabled={isPending}
+            />
+          )}
           <Field>
             <FieldLabel htmlFor="registration-notes">Notes</FieldLabel>
             <Textarea
@@ -598,6 +648,7 @@ export function EventRegistrationForm({
             ...answerSummaryRows(registrationQuestions, answers),
             ...answerSummaryRows(profileQuestions, profileAnswers),
           ],
+          ride,
           notes,
         }),
       }}
@@ -616,6 +667,14 @@ export function EventRegistrationForm({
               two shapes have to avoid (#686). */}
           <PhotoConsentNotice paragraphs={photoConsent} />
           <CarpoolCostNotice paragraphs={carpoolCostNotice} />
+          {rideOffer && ride && (
+            <PartnerRideReview
+              offer={rideOffer}
+              draft={ride}
+              notice={rideNotice}
+              besideCarpool={besideCarpool}
+            />
+          )}
 
           {/* After the notice and beside the button, which is the order the
               artwork submission form argues for and for the same reason: the
