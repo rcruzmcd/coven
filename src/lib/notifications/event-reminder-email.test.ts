@@ -38,6 +38,7 @@ const base: EventReminderMessage = {
   location: "Loveland <Pass>",
   intro: null,
   carpool: null,
+  ride: null,
   answersLink: {
     url: "https://chattersnow.example/events/e/abc/answers?t=secret-token",
     expiresAt: "2026-03-14T23:00:00.000Z",
@@ -112,5 +113,72 @@ describe("renderEventReminderEmail (#1652)", () => {
     expect(summary).toContain("What: Pride Ride Day");
     expect(summary).toContain("Car: Car 2");
     expect(summary).not.toContain("secret-token");
+  });
+});
+
+describe("the partner ride in the reminder (#2007)", () => {
+  const ride = (
+    status: "requested" | "confirmed",
+    waiverCompleted = false,
+  ): NonNullable<EventReminderMessage["ride"]> => ({
+    booking: {
+      status,
+      companyName: "Snow Bus Co",
+      pickupDetails: "Union Square, 6 AM",
+      returnDetails: null,
+      seats: 2,
+      amount: 90,
+      paymentDeadline: "2026-03-10T17:00:00Z",
+      referenceCode: "RIDE-ABC234",
+      paymentMethod: {
+        key: "venmo",
+        label: "Venmo",
+        handle: "@org",
+        instructions: "",
+      },
+      riders: [
+        { name: "Ana", waiverCompleted: true },
+        { name: "Ben", waiverCompleted },
+      ],
+      waiverUrl: status === "confirmed" ? "https://bus.example/waiver" : null,
+      waiverInstructions: null,
+    },
+    orgName: "Chatter Snow",
+    notice: [],
+    besideCarpool: false,
+    timeZone: "America/Denver",
+  });
+
+  test("says nothing about a ride without a booking", () => {
+    expect(renderEventReminderEmail(base).text).not.toContain("ride:");
+  });
+
+  test("a confirmed ride shows the pickup and whose waiver is missing, not its link", () => {
+    const message = { ...base, ride: ride("confirmed") };
+    const { text, html } = renderEventReminderEmail(message);
+    expect(text).toContain("Union Square, 6 AM");
+    expect(text).toContain("Snow Bus Co's waiver for Ben.");
+    expect(text).toContain("See your ride: ");
+    expect(text).not.toContain("Amount due");
+    expect(text + html).not.toContain("bus.example");
+    expect(eventReminderSummary(message)).toContain("waiver for Ben");
+  });
+
+  test("nothing is missing once every waiver is done", () => {
+    const { text } = renderEventReminderEmail({
+      ...base,
+      ride: ride("confirmed", true),
+    });
+    expect(text).not.toContain("Still needed");
+  });
+
+  test("an unpaid ride says how to pay", () => {
+    const { text } = renderEventReminderEmail({
+      ...base,
+      ride: ride("requested"),
+    });
+    expect(text).toContain("Amount due: $90.00");
+    expect(text).toContain("RIDE-ABC234");
+    expect(text).not.toContain("Still needed");
   });
 });

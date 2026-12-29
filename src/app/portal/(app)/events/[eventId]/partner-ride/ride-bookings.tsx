@@ -56,6 +56,7 @@ import {
   type RideRefund,
   type StaffRideBooking,
 } from "@/lib/partner-ride-bookings";
+import { RIDE_REMINDER_ERRORS } from "@/lib/ride-reminders";
 import {
   cancelPaidRideAction,
   confirmRidePaymentAction,
@@ -71,6 +72,7 @@ import {
   AddRideBookingDialog,
   type RideCandidate,
 } from "./add-ride-booking-dialog";
+import { SendRideRemindersDialog } from "./send-ride-reminders-dialog";
 
 const FILTER_PARAM = "show";
 const QUERY_PARAM = "q";
@@ -128,6 +130,7 @@ export function RideBookings({
   canManage,
   canEmail,
   emailEnabled,
+  eventOver,
 }: {
   eventId: string;
   eventName: string;
@@ -141,6 +144,8 @@ export function RideBookings({
   canEmail: boolean;
   /** The organization's outbound email switch. */
   emailEnabled: boolean;
+  /** Ended or cancelled: nobody is reminded about its ride. */
+  eventOver: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -177,7 +182,13 @@ export function RideBookings({
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const addBlocked = addBlockedReason(ride, candidates);
+  const remindBlocked = eventOver
+    ? RIDE_REMINDER_ERRORS.EVENT_OVER
+    : emailEnabled
+      ? null
+      : "Reminders can't be sent: outbound email is switched off.";
 
   function carryOut({ kind, booking }: Confirming) {
     const target = { eventId, bookingId: booking.id };
@@ -403,6 +414,19 @@ export function RideBookings({
               >
                 + Add a booking
               </Button>
+              {canEmail && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={remindBlocked !== null}
+                  aria-describedby={
+                    remindBlocked ? "ride-remind-blocked" : undefined
+                  }
+                  onClick={() => setReminding(true)}
+                >
+                  Send reminders
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 nativeButton={false}
@@ -419,6 +443,11 @@ export function RideBookings({
             {addBlocked && (
               <p id="ride-add-blocked" className="app-muted text-xs">
                 {addBlocked}
+              </p>
+            )}
+            {canEmail && remindBlocked && (
+              <p id="ride-remind-blocked" className="app-muted text-xs">
+                {remindBlocked}
               </p>
             )}
           </div>
@@ -507,6 +536,15 @@ export function RideBookings({
           onSaved={refresh}
         />
       )}
+      {reminding && (
+        <SendRideRemindersDialog
+          eventId={eventId}
+          eventName={eventName}
+          ride={ride}
+          onOpenChange={setReminding}
+          onSent={refresh}
+        />
+      )}
     </div>
   );
 }
@@ -575,6 +613,11 @@ function BookingStatus({ booking }: { booking: StaffRideBooking }) {
           {booking.instructionsSentAt
             ? `Instructions sent ${formatInstantDate(booking.instructionsSentAt)}`
             : "Instructions not sent"}
+        </span>
+      )}
+      {booking.status !== "cancelled" && booking.lastRemindedAt && (
+        <span className="app-muted text-xs">
+          Reminded {formatInstantDate(booking.lastRemindedAt)}
         </span>
       )}
     </span>

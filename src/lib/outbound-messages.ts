@@ -80,6 +80,13 @@ export const PARTNER_RIDE_REQUEST_KIND = "partner_ride_request";
  */
 export const PARTNER_RIDE_CONFIRMED_KIND = "partner_ride_confirmed";
 
+/**
+ * Staff reminding a registrant to pay for their partner ride, or that a rider
+ * still owes the company its waiver (#2007). Not a notification kind, for
+ * #1502's reason. The org-wide switch governs it.
+ */
+export const PARTNER_RIDE_REMINDER_KIND = "partner_ride_reminder";
+
 /** Matching the check constraints on `outbound_messages`. */
 export const MAX_MESSAGE_SUBJECT_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 5000;
@@ -198,6 +205,9 @@ export function outboundMessageSenderLabel(
   }
   if (kind === PARTNER_RIDE_CONFIRMED_KIND) {
     return `Ride waiver instructions, sent by ${senderName}`;
+  }
+  if (kind === PARTNER_RIDE_REMINDER_KIND) {
+    return `Ride reminder, sent by ${senderName}`;
   }
   return `Receipt, resent by ${senderName}`;
 }

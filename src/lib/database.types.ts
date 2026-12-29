@@ -4442,6 +4442,7 @@ export type Database = {
           event_id: string;
           id: string;
           instructions_sent_at: string | null;
+          last_reminded_at: string | null;
           payment_method: string;
           payment_reported_at: string | null;
           payment_reported_by: string | null;
@@ -4467,6 +4468,7 @@ export type Database = {
           event_id: string;
           id?: string;
           instructions_sent_at?: string | null;
+          last_reminded_at?: string | null;
           payment_method: string;
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
@@ -4492,6 +4494,7 @@ export type Database = {
           event_id?: string;
           id?: string;
           instructions_sent_at?: string | null;
+          last_reminded_at?: string | null;
           payment_method?: string;
           payment_reported_at?: string | null;
           payment_reported_by?: string | null;
@@ -12551,6 +12554,19 @@ export type Database = {
         Returns: string;
       };
       claim_pending_role_grants: { Args: never; Returns: number };
+      claim_ride_reminders: {
+        Args: {
+          p_booking_ids: string[];
+          p_event_id: string;
+          p_group: string;
+          p_include_recent: boolean;
+        };
+        Returns: {
+          booking_id: string;
+          previously_reminded_at: string;
+          reminded_at: string;
+        }[];
+      };
       complete_my_welcome: {
         Args: { p_current_release?: string };
         Returns: undefined;
@@ -14910,6 +14926,7 @@ export type Database = {
           event_id: string;
           id: string;
           instructions_sent_at: string | null;
+          last_reminded_at: string | null;
           payment_method: string;
           payment_reported_at: string | null;
           payment_reported_by: string | null;

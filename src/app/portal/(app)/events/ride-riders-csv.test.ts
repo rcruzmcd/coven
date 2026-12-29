@@ -26,6 +26,7 @@ function booking(
     confirmedAt: status === "confirmed" ? "2026-12-02T00:00:00Z" : null,
     confirmedByName: null,
     instructionsSentAt: null,
+    lastRemindedAt: null,
     refundedAt: null,
     refundKeptAt: null,
     refundSettledByName: null,

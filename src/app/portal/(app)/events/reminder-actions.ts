@@ -111,6 +111,8 @@ export async function previewEventReminderAction(input: {
           notice: eventCarpoolNotice(event.carpool_cost_notice, context.notice),
         }
       : null,
+    // Only somebody with a booking gets the ride section (#2007).
+    ride: null,
     answersLink: {
       url: `${origin}${publicEventAnswersPath(event.id, "preview")}`,
       expiresAt: event.ends_at ?? event.starts_at,

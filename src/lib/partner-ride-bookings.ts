@@ -33,6 +33,8 @@ export type StaffRideBooking = {
   confirmedByName: string | null;
   /** Null on a confirmed booking: the waiver email never went. */
   instructionsSentAt: string | null;
+  /** The last payment or waiver reminder staff sent (#2007). */
+  lastRemindedAt: string | null;
   refundedAt: string | null;
   /** Staff decided not to refund it. Never set with `refundedAt`. */
   refundKeptAt: string | null;
@@ -52,6 +54,8 @@ export type EventRide = {
   paymentDeadline: string;
   /** The tenant's methods this ride takes. */
   paymentMethods: PaymentMethod[];
+  /** Whether the company's waiver link or instructions are saved. */
+  hasWaiver: boolean;
   bookings: StaffRideBooking[];
 } | null;
 

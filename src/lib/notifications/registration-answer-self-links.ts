@@ -34,19 +34,36 @@ export type IssuedAnswersLink = { token: string; expiresAt: string };
  * registration, an event that has ended -- or the write failed, which costs
  * the registrant the link and nothing else.
  */
-export async function issueConfirmationAnswersLink(
+export function issueConfirmationAnswersLink(
   admin: SupabaseClient,
   registrationId: string,
+): Promise<IssuedAnswersLink | null> {
+  return issueAnswersLink(admin, registrationId, "confirmation");
+}
+
+/** The same, for a reminder: the event's (#1652) or its ride's (#2007). */
+export function issueReminderAnswersLink(
+  admin: SupabaseClient,
+  registrationId: string,
+): Promise<IssuedAnswersLink | null> {
+  return issueAnswersLink(admin, registrationId, "reminder");
+}
+
+async function issueAnswersLink(
+  admin: SupabaseClient,
+  registrationId: string,
+  source: "confirmation" | "reminder",
 ): Promise<IssuedAnswersLink | null> {
   const { token, hash } = mintConfirmationToken();
   const { data, error } = await admin.rpc("issue_registration_answer_link", {
     p_registration_id: registrationId,
     p_token_hash: hash,
-    p_source: "confirmation",
+    p_source: source,
   });
   if (error) {
     console.error(
-      "[registration-answer-link] could not issue a confirmation link",
+      "[registration-answer-link] could not issue a link",
+      { source },
       error,
     );
     return null;

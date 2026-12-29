@@ -22,6 +22,7 @@ const confirm = mock(async () => ({ success: true, email: "sent" }));
 const release = mock(async () => ({ success: true }));
 const cancelPaid = mock(async () => ({ success: true }));
 const refund = mock(async () => ({ success: true }));
+const remind = mock(async () => ({ success: true, recipients: 1 }));
 const waiver = mock(async () => ({ success: true }));
 mock.module("../../partner-ride-actions", () => ({
   addRideBookingAction: mock(),
@@ -29,6 +30,7 @@ mock.module("../../partner-ride-actions", () => ({
   confirmRidePaymentAction: confirm,
   releaseRideSeatsAction: release,
   resendRideInstructionsAction: mock(),
+  sendRideRemindersAction: remind,
   setRideRefundAction: refund,
   setRiderWaiverAction: waiver,
   undoRideConfirmationAction: mock(),
@@ -57,6 +59,7 @@ function booking(
     confirmedAt: null,
     confirmedByName: null,
     instructionsSentAt: null,
+    lastRemindedAt: null,
     refundedAt: null,
     refundKeptAt: null,
     refundSettledByName: null,
@@ -81,6 +84,7 @@ const ride: NonNullable<EventRide> = {
   paymentMethods: [
     { key: "venmo", label: "Venmo", handle: "@org", instructions: "" },
   ],
+  hasWaiver: true,
   bookings: [
     booking("Uma"),
     booking("Pia", { status: "payment_reported" }),
@@ -103,6 +107,7 @@ function show(props: Partial<Parameters<typeof RideBookings>[0]> = {}) {
       canManage
       canEmail
       emailEnabled
+      eventOver={false}
       {...props}
     />,
   );
@@ -121,6 +126,7 @@ beforeEach(() => {
   cancelPaid.mockClear();
   refund.mockClear();
   waiver.mockClear();
+  remind.mockClear();
 });
 afterEach(cleanup);
 
@@ -291,5 +297,54 @@ describe("RideBookings", () => {
         .getByRole("checkbox", { name: "Waiver done for Rider Cai" })
         .getAttribute("aria-disabled"),
     ).toBe("true");
+  });
+
+  test("reminders count each group and send the group, not a list", async () => {
+    const user = userEvent.setup();
+    show({
+      ride: {
+        ...ride,
+        bookings: [
+          ...ride.bookings,
+          booking("Rae", { lastRemindedAt: new Date().toISOString() }),
+        ],
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Send reminders" }));
+    const dialog = await screen.findByRole("dialog");
+    const status = () => within(dialog).getByRole("status").textContent;
+    expect(status()).toBe(
+      "This will email 1 registrant; 1 was reminded in the last 24 hours.",
+    );
+    expect(dialog.textContent).toContain("Reminder: pay for your ride");
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: /Include anyone/ }),
+    );
+    expect(status()).toBe("This will email 2 registrants.");
+
+    await user.click(
+      within(dialog).getByRole("radio", { name: "Waiver outstanding" }),
+    );
+    expect(dialog.textContent).toContain("Reminder: complete the waiver");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Send to 1 registrant" }),
+    );
+    await waitFor(() =>
+      expect(remind).toHaveBeenCalledWith({
+        eventId: "e1",
+        batchId: expect.any(String),
+        group: "waiver",
+        includeRecent: true,
+      }),
+    );
+  });
+
+  test("reminders are off once the event is over, and absent without the role", () => {
+    show({ eventOver: true });
+    const button = screen.getByRole("button", { name: "Send reminders" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    show({ canEmail: false });
+    expect(screen.queryByRole("button", { name: "Send reminders" })).toBeNull();
   });
 });
