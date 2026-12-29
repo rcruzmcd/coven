@@ -37,8 +37,8 @@ export const RECENTLY_ASKED_MS = 24 * 60 * 60 * 1000;
 /**
  * Who issued a registration's current link (#1591): staff asking, the
  * registration confirmation and its resends, a second registration attempt
- * with the same address, the carpool assignment email (#1651), or the event
- * reminder (#1652).
+ * with the same address, the carpool assignment email (#1651), or a reminder:
+ * the event's (#1652) or a partner ride's (#2007).
  */
 export type AnswerRequestSource =
   | "staff"

@@ -30,6 +30,7 @@ function booking(
     confirmedAt: null,
     confirmedByName: null,
     instructionsSentAt: null,
+    lastRemindedAt: null,
     refundedAt: null,
     refundKeptAt: null,
     refundSettledByName: null,
@@ -85,6 +86,7 @@ const ride: NonNullable<EventRide> = {
   pricePerSeat: 45,
   paymentDeadline: NOW,
   paymentMethods: [],
+  hasWaiver: true,
   bookings,
 };
 

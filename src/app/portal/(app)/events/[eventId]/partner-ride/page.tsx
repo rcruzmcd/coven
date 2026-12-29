@@ -9,6 +9,7 @@ import {
 import { getMyEventGrant, reachesEventArea } from "@/lib/auth/event-access";
 import { getOrgEmailEnabled } from "@/lib/notifications/settings";
 import { loadEventRide } from "@/lib/portal/event-ride";
+import { eventHasEnded } from "@/lib/time";
 import { PortalBreadcrumbs } from "@/components/portal/breadcrumbs";
 import { Card, CardContent } from "@/components/ui/card";
 import { RideBookings } from "./ride-bookings";
@@ -50,7 +51,9 @@ export default async function EventPartnerRidePage({
     await Promise.all([
       supabase
         .from("events")
-        .select("id, name, starts_at, timezone, partner_ride_enabled")
+        .select(
+          "id, name, status, starts_at, ends_at, timezone, partner_ride_enabled",
+        )
         .eq("id", eventId)
         .maybeSingle(),
       loadEventRide(supabase, eventId),
@@ -152,6 +155,7 @@ export default async function EventPartnerRidePage({
         // Emails staff choose to send take the role itself, not a grant.
         canEmail={hasPermission(permissions, "events", "manage")}
         emailEnabled={emailEnabled}
+        eventOver={event.status === "cancelled" || eventHasEnded(event)}
       />
     </>
   );

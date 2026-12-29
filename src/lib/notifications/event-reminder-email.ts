@@ -21,6 +21,14 @@ import {
   renderEmailShell,
   type EmailBranding,
 } from "@/lib/notifications/email-shell";
+import {
+  rideLinkLabel,
+  rideSectionHtml,
+  rideSectionText,
+  rideWaiverMissingText,
+  type RideEmailSection,
+} from "@/lib/notifications/partner-ride-email";
+import { RIDE_CARD_HEADING, rideStatusText } from "@/lib/partner-ride-request";
 import type { RenderedEmail } from "@/lib/notifications/rendered-email";
 import { CHANGE_ANSWERS_LINK_LABEL } from "@/lib/registration-answer-requests";
 import { reminderIntro } from "@/lib/event-reminders";
@@ -29,8 +37,9 @@ import { DATE_TIME_WITH_ZONE, formatDateTimeInZone } from "@/lib/time";
 /**
  * The reminder a registrant gets N days before the event (#1652): when and
  * where, in the event's own zone and labelled, their carpool (#1651) on an
- * event that organizes them, and a fresh answers link (#1591) -- the newest
- * email always works, and close to the day is when plans change.
+ * event that organizes them, their partner ride if they booked one (#2007),
+ * and a fresh answers link (#1591) -- the newest email always works, and close
+ * to the day is when plans change.
  *
  * The carpool section is the assignment email's lines and notice, built from
  * carpool_assignment_card(), so it shows nothing about a car-mate the card
@@ -56,6 +65,11 @@ export type EventReminderMessage = {
    * registrant in no car yet.
    */
   carpool: { car: CarpoolAssignment | null; notice: readonly string[] } | null;
+  /**
+   * Their partner ride (#2007): the pickup, and what is still owed. Null for
+   * anybody without a live booking, who is told nothing about it.
+   */
+  ride: RideEmailSection | null;
   /** Absolute, token included. Null where none could be issued. */
   answersLink: { url: string; expiresAt: string } | null;
   /** `/my/registration/[id]`, absolute, for a tenant with accounts on. */
@@ -79,13 +93,19 @@ export function eventReminderSubject(
 }
 
 /**
- * What the message history keeps: the details and the carpool lines, never
- * the link, whose token must not be stored.
+ * What the message history keeps: the details, the carpool lines and where the
+ * ride stands, never the link, whose token must not be stored.
  */
 export function eventReminderSummary(message: EventReminderMessage): string {
   return [
     ...detailRows(message).map(([label, value]) => `${label}: ${value}`),
     ...carpoolText(message).split("\n").filter(Boolean),
+    ...(message.ride
+      ? [
+          `${RIDE_CARD_HEADING}: ${rideStatusText(message.ride.booking.status, message.orgName)}`,
+          rideWaiverMissingText(message.ride.booking),
+        ].filter(Boolean)
+      : []),
   ].join("\n");
 }
 
@@ -99,19 +119,30 @@ export function renderEventReminderEmail(
   const intro = reminderIntro(message.intro);
   const rows = detailRows(message);
   const link = message.answersLink;
+  const { ride } = message;
+  const waiverMissing = ride ? rideWaiverMissingText(ride.booking) : "";
+  const alsoOnLink = [
+    ...(message.carpool ? ["carpool"] : []),
+    ...(ride ? ["ride"] : []),
+  ].join(" and ");
   const linkNote = link
-    ? `Plans changed? Use this link to change your answers or how we reach you${message.carpool ? ", or to see your carpool" : ""}, until ${inEventZone(link.expiresAt, message.timeZone)}. It's just for you, so please don't forward it — it replaces any earlier link we sent.`
+    ? `Plans changed? Use this link to change your answers or how we reach you${alsoOnLink ? `, or to see your ${alsoOnLink}` : ""}, until ${inEventZone(link.expiresAt, message.timeZone)}. It's just for you, so please don't forward it — it replaces any earlier link we sent.`
     : "";
   const signoff = `— ${message.orgName}`;
-  const linkLabel = message.carpool
-    ? CARPOOL_LINK_LABEL
-    : CHANGE_ANSWERS_LINK_LABEL;
+  // What is still owed on the ride comes first: it is what the link is for.
+  const linkLabel = ride
+    ? rideLinkLabel(ride.booking)
+    : message.carpool
+      ? CARPOOL_LINK_LABEL
+      : CHANGE_ANSWERS_LINK_LABEL;
 
   const text = joinTextBlocks([
     greeting,
     [intro, ...rows.map(([label, value]) => `  ${label}: ${value}`)].join("\n"),
     carpoolText(message),
     message.carpool?.car ? carpoolCostNoticeText(message.carpool.notice) : "",
+    rideSectionText(ride),
+    waiverMissing,
     link ? `${linkLabel}: ${link.url}\n${linkNote}` : "",
     message.accountUrl
       ? `${EVENT_REMINDER_ACCOUNT_LINK_LABEL}: ${message.accountUrl}`
@@ -156,6 +187,10 @@ export function renderEventReminderEmail(
       copyParagraphHtml(intro, "margin: 0 0 8px;"),
       listHtml(rows),
       carpoolHtml,
+      rideSectionHtml(ride),
+      waiverMissing
+        ? copyParagraphHtml(waiverMissing, "margin: 0 0 20px;")
+        : "",
       link
         ? [
             linkHtml(link.url, linkLabel),

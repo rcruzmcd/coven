@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkUser } from "@/lib/auth/current-user";
@@ -22,8 +23,20 @@ import {
 import type { RideRequest } from "@/lib/partner-ride-request";
 import {
   sendRideConfirmedEmail,
+  sendRideReminders,
   sendRideRequestEmail,
+  type RideReminderBatch,
 } from "@/lib/notifications/partner-ride-request";
+import { RECORD_MESSAGE_ERRORS } from "@/lib/notifications/record-message";
+import { getOrgEmailEnabled } from "@/lib/notifications/settings";
+import { loadEventRide } from "@/lib/portal/event-ride";
+import {
+  isRideReminderGroup,
+  resolveRideReminders,
+  RIDE_REMINDER_ERRORS,
+  rideReminderBlocked,
+  type RideReminderGroup,
+} from "@/lib/ride-reminders";
 import {
   actionError,
   fromGuard,
@@ -377,4 +390,89 @@ export async function addRideBookingAction(input: {
 
   revalidatePath(partnerRideHref(input.eventId));
   return { success: true, email };
+}
+
+/**
+ * #2007. Reminds everybody in one group, on `events: manage` itself like
+ * Resend. Who that is comes from the same rule the dialog counted with, never
+ * from the browser; claim_ride_reminders() then stamps them before the
+ * response, and only the sending is deferred.
+ */
+export async function sendRideRemindersAction(input: {
+  eventId: string;
+  batchId: string;
+  group: RideReminderGroup;
+  includeRecent: boolean;
+}): Promise<BookingResult<{ recipients: number }>> {
+  const supabase = await createSupabaseServerClient();
+  const userResult = await checkUser(supabase);
+  if ("error" in userResult) return fromGuard("unauthenticated", userResult);
+  const denied = await checkPermission(supabase, "events", "manage");
+  if (denied) return fromGuard("forbidden", denied);
+
+  if (!isRideReminderGroup(input.group)) {
+    return actionError("server_error", RIDE_REMINDER_ERRORS.FAILED);
+  }
+  const [ride, emailEnabled] = await Promise.all([
+    loadEventRide(supabase, input.eventId),
+    getOrgEmailEnabled(supabase),
+  ]);
+  if (!ride) return actionError("server_error", RIDE_REMINDER_ERRORS.FAILED);
+  const refusal = emailEnabled
+    ? rideReminderBlocked(ride, input.group)
+    : RECORD_MESSAGE_ERRORS.EMAIL_OFF;
+  if (refusal) return actionError("conflict", refusal);
+
+  const includeRecent = input.includeRecent === true;
+  const { recipients } = resolveRideReminders(ride.bookings, input.group, {
+    includeRecent,
+  });
+  if (recipients.length === 0) {
+    return actionError("conflict", RIDE_REMINDER_ERRORS.NO_RECIPIENTS);
+  }
+
+  const { data, error } = await supabase.rpc("claim_ride_reminders", {
+    p_event_id: input.eventId,
+    p_booking_ids: recipients.map((booking) => booking.id),
+    p_group: input.group,
+    p_include_recent: includeRecent,
+  });
+  if (error) {
+    const message =
+      error.message === "RIDE_EVENT_OVER"
+        ? RIDE_REMINDER_ERRORS.EVENT_OVER
+        : RIDE_BOOKING_ERRORS[error.message];
+    return message
+      ? actionError("conflict", message)
+      : actionError("server_error", RIDE_REMINDER_ERRORS.FAILED);
+  }
+  // Fewer than were asked for when somebody paid, or was reminded, meanwhile.
+  const claims = (data ?? []).map((row) => ({
+    bookingId: row.booking_id,
+    remindedAt: row.reminded_at,
+    previouslyRemindedAt: row.previously_reminded_at,
+  }));
+  if (claims.length === 0) {
+    return actionError("conflict", RIDE_REMINDER_ERRORS.NO_RECIPIENTS);
+  }
+
+  const batch: RideReminderBatch = {
+    group: input.group,
+    batchId: input.batchId,
+    claims,
+    sentBy: userResult.user.id,
+    // Read before after(), where there is no request to read it from.
+    fallbackOrigin: await getRequestOrigin(),
+  };
+  const admin = createSupabaseAdminClient();
+  after(async () => {
+    try {
+      await sendRideReminders(admin, batch);
+    } catch (sendError) {
+      console.error("[partner-ride] the reminders threw", sendError);
+    }
+  });
+
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true, recipients: claims.length };
 }

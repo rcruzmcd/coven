@@ -11,7 +11,8 @@ import {
 import { activeTenantIds } from "@/lib/notifications/active-tenants";
 import { isOrgEmailEnabled } from "@/lib/notifications/settings";
 import { recordOutboundMessage } from "@/lib/notifications/outbound-messages";
-import { mintConfirmationToken } from "@/lib/notifications/notification-email-token";
+import { issueReminderAnswersLink } from "@/lib/notifications/registration-answer-self-links";
+import { loadRideEmailSection } from "@/lib/notifications/partner-ride-request";
 import { loadCarpoolCostNotice } from "@/lib/notifications/carpool-cost-notice";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
 import {
@@ -132,7 +133,23 @@ export async function sendEventReminder(
   if (!data || data.tenant_id !== context.tenantId) return "skipped";
 
   const origin = context.mail.origin.replace(/\/+$/, "");
-  const link = await issueLink(admin, data.registration_id);
+  const carpool: EventReminderMessage["carpool"] = data.carpools_enabled
+    ? {
+        car: toCarpoolAssignment(data.car),
+        notice: await reminderCarpoolNotice(admin, context, data),
+      }
+    : null;
+  const [link, ride] = await Promise.all([
+    issueReminderAnswersLink(admin, data.registration_id),
+    // Null without a live booking, so nobody else hears about the ride (#2007).
+    loadRideEmailSection(admin, {
+      tenantId: context.tenantId,
+      registrationId: data.registration_id,
+      orgName: context.mail.displayName,
+      timeZone: data.timezone,
+      besideCarpool: Boolean(carpool?.car && carpool.notice.length > 0),
+    }),
+  ]);
   const message: EventReminderMessage = {
     orgName: context.mail.displayName,
     firstName: data.name.trim().split(/\s+/)[0] ?? "",
@@ -142,12 +159,8 @@ export async function sendEventReminder(
     timeZone: data.timezone,
     location: data.location,
     intro: data.reminder_intro,
-    carpool: data.carpools_enabled
-      ? {
-          car: toCarpoolAssignment(data.car),
-          notice: await reminderCarpoolNotice(admin, context, data),
-        }
-      : null,
+    carpool,
+    ride,
     answersLink: link
       ? {
           url: `${origin}${publicEventAnswersPath(data.event_id, link.token)}`,
@@ -193,7 +206,7 @@ export async function sendEventReminder(
       data.starts_at,
       data.timezone,
     ),
-    // The details and car, never the link: the token must not be stored.
+    // The details, car and ride, never the link: the token must not be stored.
     body: eventReminderSummary(message),
     kind: EVENT_REMINDER_KIND,
     dedupeKey: input.dedupeKey,
@@ -299,24 +312,6 @@ export async function runEventReminders(
   }
 
   return summary;
-}
-
-/** A fresh answers link, or null where none could be issued. */
-async function issueLink(
-  admin: SupabaseClient,
-  registrationId: string,
-): Promise<{ token: string; expiresAt: string } | null> {
-  const { token, hash } = mintConfirmationToken();
-  const { data, error } = await admin.rpc("issue_registration_answer_link", {
-    p_registration_id: registrationId,
-    p_token_hash: hash,
-    p_source: "reminder",
-  });
-  if (error) {
-    console.error("[event-reminder] could not issue an answers link", error);
-    return null;
-  }
-  return typeof data === "string" ? { token, expiresAt: data } : null;
 }
 
 function pause(ms: number): Promise<void> {

@@ -7,19 +7,24 @@ import { deliverEmail } from "@/lib/notifications/deliver";
 import { recordOutboundMessage } from "@/lib/notifications/outbound-messages";
 import {
   renderRideConfirmedEmail,
+  renderRideReminderEmail,
   renderRideRequestEmail,
   type RideEmailSection,
 } from "@/lib/notifications/partner-ride-email";
+import { issueReminderAnswersLink } from "@/lib/notifications/registration-answer-self-links";
 import { isOrgEmailEnabled } from "@/lib/notifications/settings";
 import { loadSiteParagraphs } from "@/lib/notifications/site-paragraphs";
 import type { RenderedEmail } from "@/lib/notifications/rendered-email";
 import {
   EVENT_REGISTRATION_RECORD_TYPE,
   PARTNER_RIDE_CONFIRMED_KIND,
+  PARTNER_RIDE_REMINDER_KIND,
   PARTNER_RIDE_REQUEST_KIND,
   resendDedupeSuffix,
 } from "@/lib/outbound-messages";
+import { ANNOUNCEMENT_SEND_INTERVAL_MS } from "@/lib/event-announcements";
 import type { RideEmailOutcome } from "@/lib/partner-ride-bookings";
+import type { RideReminderGroup } from "@/lib/ride-reminders";
 import {
   PARTNER_RIDE_NOTICE_KEY,
   toRideBooking,
@@ -287,5 +292,109 @@ export async function sendRideConfirmedEmail(
   } catch (error) {
     console.error("[partner-ride] the send threw", error);
     return "failed";
+  }
+}
+
+/** One booking claim_ride_reminders() stamped. */
+export type RideReminderClaim = {
+  bookingId: string;
+  remindedAt: string;
+  /** The stamp it replaced, put back when nothing is sent. */
+  previouslyRemindedAt: string | null;
+};
+
+export type RideReminderBatch = {
+  group: RideReminderGroup;
+  /** Half of each recipient's dedupe key, so a repeated press sends nothing. */
+  batchId: string;
+  claims: readonly RideReminderClaim[];
+  /** The staffer's auth.users id. */
+  sentBy: string;
+  fallbackOrigin: string;
+};
+
+/**
+ * Staff's payment and waiver reminders (#2007), after the action has claimed
+ * the bookings. A spaced loop like sendRegistrationAnswersRequests(), run after
+ * the response, so nothing here throws. Each booking is read again just before
+ * its email: somebody who pays while the batch is going out isn't chased.
+ */
+export async function sendRideReminders(
+  admin: SupabaseClient,
+  batch: RideReminderBatch,
+): Promise<{ sent: number; skipped: number; failed: number }> {
+  const summary = { sent: 0, skipped: 0, failed: 0 };
+  for (const [index, claim] of batch.claims.entries()) {
+    if (index > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ANNOUNCEMENT_SEND_INTERVAL_MS),
+      );
+    }
+    const outcome = await sendRideReminder(admin, batch, claim.bookingId);
+    if (outcome === "sent") summary.sent += 1;
+    else if (outcome === "failed") summary.failed += 1;
+    else summary.skipped += 1;
+    // "already_sent" means this very reminder went, so its stamp is right.
+    if (outcome !== "sent" && outcome !== "already_sent") {
+      await releaseClaim(admin, claim);
+    }
+  }
+  return summary;
+}
+
+async function sendRideReminder(
+  admin: SupabaseClient,
+  batch: RideReminderBatch,
+  bookingId: string,
+): Promise<RideEmailOutcome | "not_due"> {
+  try {
+    const ride = await loadRideMail(admin, {
+      bookingId,
+      fallbackOrigin: batch.fallbackOrigin,
+    });
+    if (typeof ride === "string") return ride;
+    const { booking } = ride.section;
+    const due =
+      batch.group === "payment"
+        ? booking.status === "requested"
+        : booking.status === "confirmed" &&
+          booking.riders.some((rider) => !rider.waiverCompleted);
+    if (!due) return "not_due";
+
+    const link = await issueReminderAnswersLink(admin, ride.registrationId);
+    return await deliverRideMail(admin, ride, {
+      kind: PARTNER_RIDE_REMINDER_KIND,
+      dedupeKey: `${PARTNER_RIDE_REMINDER_KIND}:${ride.registrationId}:${batch.batchId}`,
+      email: renderRideReminderEmail({
+        group: batch.group,
+        firstName: ride.firstName,
+        eventName: ride.eventName,
+        section: ride.section,
+        url: link
+          ? `${ride.mail.origin.replace(/\/+$/, "")}${publicEventAnswersPath(ride.eventId, link.token)}`
+          : null,
+        siteUrl: ride.mail.origin,
+        branding: ride.mail.branding,
+      }),
+      sentBy: batch.sentBy,
+    });
+  } catch (error) {
+    console.error("[partner-ride] a reminder threw", error);
+    return "failed";
+  }
+}
+
+/** Only while the stamp is still this send's: a later one is not ours to undo. */
+async function releaseClaim(
+  admin: SupabaseClient,
+  claim: RideReminderClaim,
+): Promise<void> {
+  const { error } = await admin
+    .from("event_ride_bookings")
+    .update({ last_reminded_at: claim.previouslyRemindedAt })
+    .eq("id", claim.bookingId)
+    .eq("last_reminded_at", claim.remindedAt);
+  if (error) {
+    console.error("[partner-ride] could not release a reminder", error);
   }
 }

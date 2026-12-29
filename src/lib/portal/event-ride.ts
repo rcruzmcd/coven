@@ -22,6 +22,7 @@ type BookingRow = {
   confirmed_at: string | null;
   confirmed_by: string | null;
   instructions_sent_at: string | null;
+  last_reminded_at: string | null;
   refunded_at: string | null;
   refunded_by: string | null;
   refund_kept_at: string | null;
@@ -54,7 +55,7 @@ export async function loadEventRide(
   const { data: event } = await supabase
     .from("events")
     .select(
-      "starts_at, partner_ride_enabled, ride:event_partner_rides(company_name, seats, price_per_seat, payment_deadline, payment_methods)",
+      "starts_at, partner_ride_enabled, ride:event_partner_rides(company_name, seats, price_per_seat, payment_deadline, payment_methods, waiver_url, waiver_instructions)",
     )
     .eq("id", eventId)
     .maybeSingle<{
@@ -66,6 +67,8 @@ export async function loadEventRide(
         price_per_seat: number;
         payment_deadline: string | null;
         payment_methods: string[];
+        waiver_url: string | null;
+        waiver_instructions: string | null;
       } | null;
     }>();
   if (!event?.partner_ride_enabled || !event.ride) return null;
@@ -75,7 +78,7 @@ export async function loadEventRide(
     supabase
       .from("event_ride_bookings")
       .select(
-        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
+        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, last_reminded_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
       )
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
@@ -102,6 +105,9 @@ export async function loadEventRide(
     pricePerSeat: Number(ride.price_per_seat),
     paymentDeadline,
     paymentMethods: offeredRideMethods(ride, methods),
+    hasWaiver: Boolean(
+      ride.waiver_url?.trim() || ride.waiver_instructions?.trim(),
+    ),
     bookings: (bookings.data ?? [])
       .filter((row) => !row.registration?.is_test)
       .map((row): StaffRideBooking => ({
@@ -121,6 +127,7 @@ export async function loadEventRide(
         confirmedAt: row.confirmed_at,
         confirmedByName: nameOf(row.confirmed_by),
         instructionsSentAt: row.instructions_sent_at,
+        lastRemindedAt: row.last_reminded_at,
         refundedAt: row.refunded_at,
         refundKeptAt: row.refund_kept_at,
         refundSettledByName: nameOf(row.refunded_by ?? row.refund_kept_by),

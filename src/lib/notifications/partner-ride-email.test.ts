@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { RideBooking } from "@/lib/partner-ride-request";
 import {
   renderRideConfirmedEmail,
+  renderRideReminderEmail,
   renderRideRequestEmail,
 } from "./partner-ride-email";
 
@@ -78,4 +79,43 @@ test("seats staff added are emailed how to pay, with no link", () => {
   expect(email.text).toContain("RIDE-ABC234");
   expect(email.text).not.toContain("tell us you've paid");
   expect(email.html).not.toContain("null");
+});
+
+describe("renderRideReminderEmail (#2007)", () => {
+  const url = "https://org.example/events/e/1/answers?t=secret";
+
+  test("a payment reminder says how to pay and never mentions the waiver", () => {
+    const { subject, text } = renderRideReminderEmail({
+      ...message({
+        status: "requested",
+        waiverUrl: null,
+        waiverInstructions: null,
+      }),
+      group: "payment",
+      url,
+    });
+    expect(subject).toBe("Reminder: pay for your ride to Snow Day");
+    expect(text).toContain("Amount due: $45.00");
+    expect(text).toContain("RIDE-ABC234");
+    expect(text).toContain(`tell us you've paid: ${url}`);
+    expect(text.toLowerCase()).not.toContain("waiver");
+  });
+
+  test("a waiver reminder names who is missing and links the company's waiver", () => {
+    const { text, html } = renderRideReminderEmail({
+      ...message({
+        riders: [
+          { name: "Ana", waiverCompleted: true },
+          { name: "Ben", waiverCompleted: false },
+        ],
+      }),
+      group: "waiver",
+      url,
+    });
+    expect(text).toContain("Still needed for: Ben");
+    expect(text).toContain("Open the waiver: https://bus.example/waiver");
+    expect(text).toContain(`See your ride: ${url}`);
+    expect(text).not.toContain("Amount due");
+    expect(html).toContain("Snow &lt;Bus&gt; Co");
+  });
 });
