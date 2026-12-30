@@ -84,6 +84,8 @@ export type EventRow = {
   partner_ride_enabled?: boolean;
   partner_ride?: PartnerRide | null;
   ride_payment_methods?: PaymentMethod[];
+  /** #2015. Whether riders could accept the organization's own waiver. */
+  own_waiver_in_force?: boolean;
   /**
    * #1952. The event's giving link and its settings. Loaded by the event
    * detail page, where the Giving card shows and edits them.
@@ -98,6 +100,10 @@ export type EventRow = {
   requires_waiver?: boolean;
   shows_photo_notice?: boolean;
   carpool_seats_question_id?: string | null;
+  /** #2016. Whether registrants are offered carpools, and by which question. */
+  carpool_open?: boolean;
+  carpool_question_id?: string | null;
+  carpool_own_way_option_id?: string | null;
   /** This event's carpool cost notice: null for the organization's. */
   carpool_cost_notice?: unknown;
   registration_options?: {

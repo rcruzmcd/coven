@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { offersCarpools } from "@/lib/getting-there";
 import {
   deliverEmail,
   type DeliveryOutcome,
@@ -975,6 +976,7 @@ type ConfirmationEventRow = {
   timezone: string;
   confirmation_note: string | null;
   carpools_enabled: boolean;
+  carpool_open: boolean;
   carpool_cost_notice: unknown;
   partner_ride_enabled: boolean;
 };
@@ -1090,7 +1092,7 @@ export async function sendEventRegistrationConfirmation(
       admin
         .from("events")
         .select(
-          "name, starts_at, ends_at, location, timezone, confirmation_note, carpools_enabled, carpool_cost_notice, partner_ride_enabled",
+          "name, starts_at, ends_at, location, timezone, confirmation_note, carpools_enabled, carpool_open, carpool_cost_notice, partner_ride_enabled",
         )
         .eq("id", data.event_id)
         .eq("tenant_id", data.tenant_id)
@@ -1145,9 +1147,9 @@ export async function sendEventRegistrationConfirmation(
   }
   if (!event.data) return "skipped";
   const registered = event.data;
-  // #1650. Only on an event that organizes carpools, so every other
+  // #1650. Only on an event offering carpools (#2016), so every other
   // confirmation costs no read; and none when the event sets its own.
-  const carpoolNotice = registered.carpools_enabled
+  const carpoolNotice = offersCarpools(registered)
     ? (toEventCarpoolNotice(registered.carpool_cost_notice) ??
       (await loadCarpoolCostNotice(admin, data.tenant_id)))
     : [];

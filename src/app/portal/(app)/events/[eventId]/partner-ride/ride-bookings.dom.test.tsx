@@ -24,6 +24,7 @@ const cancelPaid = mock(async () => ({ success: true }));
 const refund = mock(async () => ({ success: true }));
 const remind = mock(async () => ({ success: true, recipients: 1 }));
 const waiver = mock(async () => ({ success: true }));
+const updateRiders = mock(async () => ({ success: true }));
 mock.module("../../partner-ride-actions", () => ({
   addRideBookingAction: mock(),
   cancelPaidRideAction: cancelPaid,
@@ -34,6 +35,7 @@ mock.module("../../partner-ride-actions", () => ({
   setRideRefundAction: refund,
   setRiderWaiverAction: waiver,
   undoRideConfirmationAction: mock(),
+  updateBookingRidersAction: updateRiders,
   updateEventPartnerRideAction: mock(),
   updateRidePaymentMethodsAction: mock(),
 }));
@@ -64,12 +66,19 @@ function booking(
     refundKeptAt: null,
     refundSettledByName: null,
     pastDeadline: false,
+    detailsMissing: false,
+    needsWaiver: true,
     riders: [
       {
         id: `rider-${id}`,
         name: `Rider ${id}`,
+        email: "r@example.test",
+        phone: "212 555 0100",
+        stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
+        waiverGuardianName: null,
+        waiverLinkSentAt: null,
       },
     ],
     ...extra,
@@ -85,6 +94,9 @@ const ride: NonNullable<EventRide> = {
     { key: "venmo", label: "Venmo", handle: "@org", instructions: "" },
   ],
   hasWaiver: true,
+  waiverSource: "company",
+  minorsAllowed: false,
+  stops: [],
   bookings: [
     booking("Uma"),
     booking("Pia", { status: "payment_reported" }),
@@ -131,6 +143,79 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RideBookings", () => {
+  test("our own waiver is a record of who accepted, with nothing to tick (#2015)", () => {
+    const cai = ride.bookings[2];
+    show({
+      ride: {
+        ...ride,
+        waiverSource: "organization",
+        bookings: [
+          {
+            ...cai,
+            riders: [
+              {
+                ...cai.riders[0],
+                waiverCompletedAt: "2026-12-05T17:00:00Z",
+                waiverGuardianName: "Pat",
+              },
+              {
+                ...cai.riders[0],
+                id: "second",
+                waiverLinkSentAt: "2026-12-04T17:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.getByText(/^Accepted .* by Pat, parent or guardian$/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Link sent /)).toBeInTheDocument();
+  });
+
+  test("counts riders at each stop, filters by one, and edits a booking's riders", async () => {
+    const stops = [
+      { key: "bk", label: "Brooklyn", address: null, departsAt: null },
+      { key: "usq", label: "Union Square", address: null, departsAt: null },
+    ];
+    const atStop = (row: StaffRideBooking, stop: string | null) => ({
+      ...row,
+      detailsMissing: stop === null,
+      riders: row.riders.map((rider) => ({ ...rider, stop })),
+    });
+    const [uma, pia, cai] = ride.bookings;
+    search = "stop=bk";
+    show({
+      ride: {
+        ...ride,
+        stops,
+        bookings: [atStop(uma, "bk"), atStop(pia, null), atStop(cai, "bk")],
+      },
+    });
+    const counts = screen.getByRole("region", { name: "Riders at each stop" });
+    expect(counts).toHaveTextContent("Brooklyn2 (1 confirmed, 1 not yet)");
+    expect(counts).toHaveTextContent("No stop chosen1");
+    expect(rowNames()).toEqual(["Uma", "Cai"]);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "More actions for Uma" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Edit riders" }),
+    );
+    const name = await screen.findByLabelText(/Full name/);
+    await userEvent.clear(name);
+    await userEvent.type(name, "Una");
+    await userEvent.click(screen.getByRole("button", { name: "Save riders" }));
+    expect(updateRiders).toHaveBeenCalledWith({
+      eventId: "e1",
+      bookingId: "Uma",
+      riders: [expect.objectContaining({ name: "Una", stop: "bk" })],
+    });
+  });
+
   test("shows the filter the URL names, with counts on each", () => {
     search = "show=to-check";
     show();
@@ -166,7 +251,7 @@ describe("RideBookings", () => {
       screen.getByRole("button", { name: "Confirm payment from Uma" }),
     );
     expect((await screen.findByRole("alertdialog")).textContent).toContain(
-      "won't be sent",
+      "nothing will be sent",
     );
     expect(screen.queryByRole("button", { name: /^Resend/ })).toBeNull();
   });

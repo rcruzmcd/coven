@@ -5,6 +5,7 @@
  * `claim_ride_reminders()` checks the same rules again under a lock.
  */
 import { MAX_ANNOUNCEMENT_RECIPIENTS } from "@/lib/event-announcements";
+import type { RideWaiverSource } from "@/lib/ride-waiver";
 import {
   waiversOutstanding,
   type EventRide,
@@ -26,7 +27,7 @@ export const RIDE_REMINDER_GROUPS = [
   {
     key: "waiver",
     label: "Waiver outstanding",
-    description: "Payment confirmed, but a rider's waiver isn't marked done.",
+    description: "Payment confirmed, but a rider's waiver isn't done.",
     matches: (booking: StaffRideBooking) => waiversOutstanding(booking) > 0,
   },
 ] as const;
@@ -112,12 +113,15 @@ export function describeRideReminders(resolved: ResolvedRideReminders): string {
 
 /** Why a group can't be reminded at all, or null while it can. */
 export function rideReminderBlocked(
-  ride: Pick<NonNullable<EventRide>, "hasWaiver">,
+  ride: Pick<NonNullable<EventRide>, "hasWaiver" | "waiverSource">,
   group: RideReminderGroup,
 ): string | null {
-  return group === "waiver" && !ride.hasWaiver
-    ? RIDE_REMINDER_ERRORS.NO_WAIVER
-    : null;
+  if (group !== "waiver") return null;
+  if (ride.waiverSource === "none") return RIDE_REMINDER_ERRORS.NOT_NEEDED;
+  if (ride.hasWaiver) return null;
+  return ride.waiverSource === "organization"
+    ? RIDE_REMINDER_ERRORS.NO_OWN_WAIVER
+    : RIDE_REMINDER_ERRORS.NO_WAIVER;
 }
 
 export function rideReminderSubject(
@@ -134,8 +138,12 @@ export function rideReminderIntro(
   group: RideReminderGroup,
   eventName: string,
   companyName: string,
+  source: RideWaiverSource,
 ): string {
   const name = eventName.trim() || "the event";
+  if (group === "waiver" && source === "organization") {
+    return `Your ride to ${name} is paid for, but not every rider has accepted our waiver yet. Each of them needs to before the ride, so we've just emailed them a new link.`;
+  }
   return group === "payment"
     ? `We don't have your payment for the ride to ${name} yet. If you've already paid, use the link below to tell us and we'll check.`
     : `Your ride to ${name} is paid for, but we don't have every rider's waiver marked done yet. Each rider needs to complete one with ${companyName} before the ride. If you've already done it, let us know.`;
@@ -146,6 +154,9 @@ export const RIDE_REMINDER_ERRORS = {
     "There's nobody in this group to remind right now, so nothing was sent.",
   NO_WAIVER:
     "Add the company's waiver link or instructions in the ride's settings first.",
+  NO_OWN_WAIVER:
+    "Publish your participant waiver under Website, Legal documents, first.",
+  NOT_NEEDED: "This ride doesn't need a waiver.",
   EVENT_OVER:
     "This event is over or cancelled, so ride reminders can't be sent.",
   FAILED: "The reminders could not be sent. Please try again.",

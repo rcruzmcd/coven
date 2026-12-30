@@ -307,6 +307,19 @@ const partnerRideSchema = z
     company_name: z.string(),
     pickup_details: z.union([z.string(), z.null()]),
     return_details: z.union([z.string(), z.null()]),
+    stops: z
+      .array(
+        z.object({
+          key: z.string(),
+          label: z.string(),
+          address: z.union([z.string(), z.null()]),
+          departs_at: z.union([z.string(), z.null()]),
+        }),
+      )
+      .meta({
+        description:
+          "Where riders are picked up and dropped off (#2015). Where there are any, each rider needs one.",
+      }),
     price_per_seat: z.number(),
     seats_left: z.int(),
     payment_deadline: z.string(),

@@ -475,11 +475,16 @@ export async function updateEventCarpoolSettingsAction(
     id,
     {
       carpool_seats_question_id: parsed.data.carpoolSeatsQuestionId,
+      carpool_open: parsed.data.carpoolOpen,
+      carpool_question_id: parsed.data.carpoolQuestionId,
+      carpool_own_way_option_id: parsed.data.carpoolOwnWayOptionId,
       carpool_cost_notice: parsed.data.carpoolCostNotice,
     },
     "carpool settings",
-    // #1649. The trigger standing in for a foreign key.
+    // #1649, #2016. The triggers standing in for foreign keys.
     {
+      CARPOOL_QUESTION_INVALID:
+        "The carpool question must be a single choice on this event, asked of everybody and without “Other”.",
       CARPOOL_SEATS_QUESTION_INVALID:
         "Seats can only come from a number question on this event.",
     },

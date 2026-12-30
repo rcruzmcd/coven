@@ -38,6 +38,7 @@ import {
   getEventMediaUploadsEnabled,
   getEventPublicGalleryEnabled,
   getRegistrationAsksAboutMinors,
+  getRegistrationProfileQuestionsOnForm,
   getRegistrationRequiresInstagram,
   getRegistrationServiceArea,
   getRidePaymentMethods,
@@ -225,6 +226,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     eventTasks,
     asksAboutMinors,
     requiresInstagram,
+    questionsOnForm,
     serviceArea,
     ridePaymentMethods,
     mediaUploadsEnabled,
@@ -245,6 +247,10 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     // And its Instagram requirement (#1647), likewise.
     canManage
       ? getRegistrationRequiresInstagram(supabase)
+      : Promise.resolve(null),
+    // And where its optional questions are asked (#2017), likewise.
+    canManage
+      ? getRegistrationProfileQuestionsOnForm(supabase)
       : Promise.resolve(null),
     // And its service area (#1699), likewise.
     canManage ? getRegistrationServiceArea(supabase) : Promise.resolve(null),
@@ -427,8 +433,10 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
           <RegistrationSettingsSheet
             asksAboutMinors={asksAboutMinors}
             requiresInstagram={requiresInstagram ?? false}
+            questionsOnForm={questionsOnForm ?? false}
             serviceArea={serviceArea ?? []}
             ridePaymentMethods={ridePaymentMethods}
+            defaultOpen={params.settings === "registration"}
           />
         )}
 

@@ -21,6 +21,16 @@ mock.module("./my-registration-actions", () => ({
   registerMyselfForEventAction: registerMyselfForEventActionMock,
 }));
 
+const saveFollowUpMock = mock<
+  (
+    registrationId: string,
+    formData: FormData,
+  ) => Promise<{ error: string } | { success: true }>
+>(async () => ({ success: true }));
+mock.module("./registration-follow-up-actions", () => ({
+  saveRegistrationFollowUpAction: saveFollowUpMock,
+}));
+
 const { MyEventRegistrationForm } = await import("./my-registration-form");
 
 const person: MyContactDetails = {
@@ -50,9 +60,9 @@ async function next(user: Clicker = userEvent) {
   await user.click(screen.getByRole("button", { name: "Next" }));
 }
 
-/** Moves to "This event" unless already there. */
-async function toThisEvent(user: Clicker = userEvent) {
-  if (screen.queryByRole("group", { name: /This event/ })) return;
+/** Moves to "Your group" unless already there. */
+async function toYourGroup(user: Clicker = userEvent) {
+  if (screen.queryByRole("group", { name: /Your group/ })) return;
   await next(user);
 }
 
@@ -71,10 +81,10 @@ async function submitForm(user: Clicker = userEvent) {
 /**
  * #685: the minors question is required here exactly as it is on the anonymous
  * form, so every case that expects a submission has to answer it. It is on
- * "This event", so this goes there first.
+ * "Your group", so this goes there first.
  */
 async function sayNoMinors(user: Clicker = userEvent) {
-  await toThisEvent(user);
+  await toYourGroup(user);
   await user.click(screen.getByLabelText(/under 18/i));
   await user.click(
     screen.getByRole("option", { name: /everyone is 18 or over/i }),
@@ -211,7 +221,13 @@ describe("MyEventRegistrationForm and the been-before question", () => {
   });
 
   test("asks it, in the same words the anonymous form uses", () => {
-    render(<MyEventRegistrationForm eventId="event-1" person={person} />);
+    render(
+      <MyEventRegistrationForm
+        eventId="event-1"
+        person={person}
+        questionsOnForm
+      />,
+    );
 
     expect(
       screen.getByLabelText("Have you been to one of our events before?"),
@@ -220,7 +236,13 @@ describe("MyEventRegistrationForm and the been-before question", () => {
 
   test("is not prefilled from the reader's own history", async () => {
     const user = userEvent.setup();
-    render(<MyEventRegistrationForm eventId="event-1" person={person} />);
+    render(
+      <MyEventRegistrationForm
+        eventId="event-1"
+        person={person}
+        questionsOnForm
+      />,
+    );
 
     await sayNoMinors(user);
     await submitForm(user);
@@ -234,7 +256,13 @@ describe("MyEventRegistrationForm and the been-before question", () => {
 
   test("submits the answer they give", async () => {
     const user = userEvent.setup();
-    render(<MyEventRegistrationForm eventId="event-1" person={person} />);
+    render(
+      <MyEventRegistrationForm
+        eventId="event-1"
+        person={person}
+        questionsOnForm
+      />,
+    );
 
     await user.click(
       screen.getByLabelText("Have you been to one of our events before?"),
@@ -246,6 +274,45 @@ describe("MyEventRegistrationForm and the been-before question", () => {
     await submitForm(user);
 
     expect(lastSubmission().attendedBefore).toBe("yes");
+  });
+
+  // #2017. The same prompt the anonymous form ends with, started from their
+  // own record.
+  test("asks it after registering by default, with their stored answers", async () => {
+    saveFollowUpMock.mockClear();
+    const user = userEvent.setup();
+    render(
+      <MyEventRegistrationForm
+        eventId="event-1"
+        person={{ ...person, phone: "555-0100" }}
+        profileQuestions={[
+          {
+            id: "household",
+            kind: "number",
+            prompt: "Household size",
+            help: null,
+            required: false,
+            options: [],
+            min_value: 1,
+            max_value: null,
+            show_if: null,
+          },
+        ]}
+        profileAnswers={{ household: 4 }}
+      />,
+    );
+    expect(screen.queryByLabelText(/been to one of our events/)).toBeNull();
+    expect(screen.queryByLabelText("Phone")).toBeNull();
+    await sayNoMinors(user);
+    await submitForm(user);
+    expect(lastSubmission().attendedBefore).toBeUndefined();
+    expect(lastSubmission().phone).toBe("555-0100");
+
+    expect(await screen.findByLabelText(/Household size/)).toHaveValue(4);
+    await user.click(screen.getByRole("button", { name: "Save answers" }));
+    const [registrationId, formData] = saveFollowUpMock.mock.calls[0];
+    expect(registrationId).toBe("reg-1");
+    expect(formData.get("profileAnswers")).toBe('{"household":4}');
   });
 });
 
@@ -260,7 +327,7 @@ describe("MyEventRegistrationForm and the minors question", () => {
 
   test("asks it, in the same words the anonymous form uses", async () => {
     render(<MyEventRegistrationForm eventId="event-1" person={person} />);
-    await toThisEvent();
+    await toYourGroup();
 
     expect(
       screen.getByLabelText(/Is anyone in your party under 18\?/),
@@ -279,7 +346,7 @@ describe("MyEventRegistrationForm and the minors question", () => {
 
     expect(screen.queryByLabelText(/Accompanying adult's name/i)).toBeNull();
 
-    await toThisEvent(user);
+    await toYourGroup(user);
     await user.click(screen.getByLabelText(/under 18/i));
     await user.click(screen.getByRole("option", { name: "Yes" }));
 
@@ -323,7 +390,7 @@ describe("MyEventRegistrationForm and the minors question", () => {
       />,
     );
 
-    await toThisEvent(user);
+    await toYourGroup(user);
     expect(screen.queryByLabelText(/under 18/i)).toBeNull();
 
     await submitForm(user);

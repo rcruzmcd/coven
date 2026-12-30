@@ -61,7 +61,7 @@ export default async function EventPartnerRidePage({
       canManage
         ? supabase
             .from("event_registrations")
-            .select("id, name, party_size, email")
+            .select("id, name, party_size, email, phone")
             .eq("event_id", eventId)
             .is("cancelled_at", null)
             .eq("is_test", false)
@@ -139,6 +139,8 @@ export default async function EventPartnerRidePage({
       name: row.name ?? "Registrant",
       partySize: row.party_size,
       hasEmail: Boolean(row.email?.trim()),
+      email: row.email ?? "",
+      phone: row.phone ?? "",
     }));
 
   return (

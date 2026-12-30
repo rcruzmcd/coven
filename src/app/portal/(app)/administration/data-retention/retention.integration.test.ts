@@ -908,7 +908,7 @@ describe("run_retention_purge", () => {
   });
 
   // #2003. A booking is a payment record and holds no names; its riders do.
-  test("partner ride riders lose their names, the booking keeps its amount", async () => {
+  test("partner ride riders lose their names and contact details, the booking keeps its amount", async () => {
     await setMode("event_registrations", "enforce");
     const now = new Date().toISOString();
     const event = await createPublishedEvent(
@@ -941,21 +941,46 @@ describe("run_retention_purge", () => {
     if (bookingError) throw bookingError;
     const { error: riderError } = await serviceClient
       .from("event_ride_booking_riders")
-      .insert({ ...scope, booking_id: booking.id, position: 1, name: "Ana" });
+      .insert({
+        ...scope,
+        booking_id: booking.id,
+        position: 1,
+        // #2015. No name left, so the contact details alone select it.
+        email: "ana@example.test",
+        phone: "212 555 0100",
+        stop_key: "bk",
+        waiver_version: 3,
+        waiver_accepted_at: now,
+        waiver_guardian_name: "Pat",
+        waiver_token_hash: "ab".repeat(32),
+      });
     if (riderError) throw riderError;
 
     await runPurge({ dryRun: false, asOf: clockAt(3 * YEAR + 2 * DAY) });
 
     const { data: after } = await serviceClient
       .from("event_ride_bookings")
-      .select("status, seats, unit_price, event_ride_booking_riders(name)")
+      .select(
+        "status, seats, unit_price, event_ride_booking_riders(name, email, phone, stop_key, waiver_version, waiver_guardian_name, waiver_token_hash)",
+      )
       .eq("id", booking.id)
       .single();
     expect(after).toEqual({
       status: "confirmed",
       seats: 1,
       unit_price: 45,
-      event_ride_booking_riders: [{ name: null }],
+      event_ride_booking_riders: [
+        {
+          name: null,
+          email: null,
+          phone: null,
+          stop_key: "bk",
+          // The act survives, as a registration's own acceptance does.
+          waiver_version: 3,
+          waiver_guardian_name: null,
+          waiver_token_hash: null,
+        },
+      ],
     });
   });
 

@@ -1,17 +1,8 @@
 "use client";
 
-import {
-  PartnerRideNotice,
-  RideLines,
-} from "@/components/partner-ride-details";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
+import { RideLines } from "@/components/partner-ride-details";
+import { RideRiderFields } from "@/components/ride-rider-fields";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,28 +12,45 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatCurrency } from "@/lib/format";
+import { rideStopLabel } from "@/lib/ride-riders";
 import {
   formatRideDeadline,
   maxRideSeats,
-  newRideDraft,
-  rideClosedReason,
   rideDraftSeats,
-  RIDER_NAME_MAX_LENGTH,
   type RideDraft,
   type RideOffer,
 } from "@/lib/partner-ride-request";
 
 /** The ride on offer: company, pickup, price, seats left and deadline. */
-export function RideOfferDetails({ offer }: { offer: RideOffer }) {
+export function RideOfferDetails({
+  offer,
+  showCompany = true,
+}: {
+  offer: RideOffer;
+  /** False under a heading that already names it (#2016). */
+  showCompany?: boolean;
+}) {
   return (
     <RideLines
       lines={[
-        { label: "Company", value: offer.companyName },
+        ...(showCompany
+          ? [{ label: "Company", value: offer.companyName }]
+          : []),
         ...(offer.pickupDetails
           ? [{ label: "Pickup", value: offer.pickupDetails }]
           : []),
         ...(offer.returnDetails
           ? [{ label: "Return", value: offer.returnDetails }]
+          : []),
+        ...(offer.stops.length > 0
+          ? [
+              {
+                label: "Stops",
+                value: offer.stops
+                  .map((stop) => rideStopLabel(stop, offer.timeZone))
+                  .join("\n"),
+              },
+            ]
           : []),
         {
           label: "Price",
@@ -107,29 +115,17 @@ export function RideRequestFields({
             : "."}
         </FieldDescription>
       </Field>
-      {Array.from({ length: seats }, (_, index) => (
-        <Field key={index}>
-          <FieldLabel htmlFor={`${idPrefix}-ride-rider-${index}`} required>
-            {seats === 1 ? "Rider's name" : `Rider ${index + 1}'s name`}
-          </FieldLabel>
-          <Input
-            id={`${idPrefix}-ride-rider-${index}`}
-            required
-            maxLength={RIDER_NAME_MAX_LENGTH}
-            autoComplete="off"
-            disabled={disabled}
-            value={draft.riders[index] ?? ""}
-            onChange={(event) => {
-              const riders = Array.from(
-                { length: Math.max(seats, draft.riders.length) },
-                (_, at) => draft.riders[at] ?? "",
-              );
-              riders[index] = event.target.value;
-              onChange({ ...draft, riders });
-            }}
-          />
-        </Field>
-      ))}
+      <RideRiderFields
+        idPrefix={`${idPrefix}-ride`}
+        riders={draft.riders}
+        seats={seats}
+        onChange={(riders) => onChange({ ...draft, riders })}
+        stops={offer.stops}
+        timeZone={offer.timeZone}
+        companyName={offer.companyName}
+        minorsAllowed={offer.minorsAllowed}
+        disabled={disabled}
+      />
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-ride-payment`} required>
           {paymentLabel}
@@ -155,78 +151,5 @@ export function RideRequestFields({
         </Select>
       </Field>
     </>
-  );
-}
-
-/**
- * The ride on the registration form's "This event" step (#2004). Optional, and
- * off until ticked. Full or past its deadline it says so, and registering
- * carries on without it.
- */
-export function PartnerRideFieldset({
-  idPrefix,
-  offer,
-  notice,
-  besideCarpool,
-  draft,
-  onChange,
-  partySize,
-  riderName,
-  disabled,
-}: {
-  idPrefix: string;
-  offer: RideOffer;
-  /** `events.partner_ride_notice`. */
-  notice: readonly string[];
-  /** Whether the carpool cost notice is on the form too. */
-  besideCarpool: boolean;
-  /** Null for no ride. */
-  draft: RideDraft | null;
-  onChange: (draft: RideDraft | null) => void;
-  /** As typed; not a number yet while somebody is typing. */
-  partySize: number;
-  /** Who is registering: the first rider, until they say otherwise. */
-  riderName: string;
-  disabled?: boolean;
-}) {
-  const closed = rideClosedReason(offer);
-  return (
-    <FieldSet>
-      <FieldLegend variant="label">Ride with {offer.companyName}</FieldLegend>
-      <RideOfferDetails offer={offer} />
-      {closed && !draft ? (
-        <p className="text-sm">{closed} You can still register.</p>
-      ) : (
-        <>
-          <PartnerRideNotice
-            paragraphs={notice}
-            besideCarpool={besideCarpool}
-          />
-          <Field orientation="horizontal">
-            <Checkbox
-              id={`${idPrefix}-ride`}
-              checked={draft !== null}
-              disabled={disabled}
-              onCheckedChange={(next) =>
-                onChange(next === true ? newRideDraft(offer, riderName) : null)
-              }
-            />
-            <FieldLabel htmlFor={`${idPrefix}-ride`}>
-              Request seats on this ride
-            </FieldLabel>
-          </Field>
-          {draft && (
-            <RideRequestFields
-              idPrefix={idPrefix}
-              offer={offer}
-              draft={draft}
-              onChange={onChange}
-              partySize={partySize}
-              disabled={disabled}
-            />
-          )}
-        </>
-      )}
-    </FieldSet>
   );
 }

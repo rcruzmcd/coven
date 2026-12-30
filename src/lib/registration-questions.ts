@@ -130,6 +130,11 @@ export type RegistrationQuestion = {
    * absent where the question was read from the public view.
    */
   column_label?: string | null;
+  /**
+   * The event's open carpool question (#2016), which nobody booked on its
+   * partner ride needs to answer. Staff-only: set by the registrants loader.
+   */
+  asks_carpool?: boolean;
   required: boolean;
   options: QuestionOption[];
   min_value: number | null;
@@ -522,12 +527,17 @@ export function answerText(
   }
 }
 
-/** Prompt/answer pairs for a review step, in question order. */
+/**
+ * Prompt/answer pairs for a review step, in question order. `include` narrows
+ * the rows, not the conditions: a row's parent may be shown on another step.
+ */
 export function answerSummaryRows(
   questions: readonly RegistrationQuestion[],
   answers: RegistrationAnswers,
+  include: (question: RegistrationQuestion) => boolean = () => true,
 ): { label: string; value: string }[] {
   return visibleQuestions(questions, answers).flatMap((question) => {
+    if (!include(question)) return [];
     const text = answerText(question, answers[question.id]);
     return text === null ? [] : [{ label: question.prompt, value: text }];
   });
@@ -569,14 +579,19 @@ export function answerRowsToAnswers(
 /**
  * Required questions a registration has not answered -- the registrants tab's
  * "missing required answers" filter, and the follow-up for people who
- * registered before the questions existed.
+ * registered before the questions existed. `hasRide` is a live booking on the
+ * partner ride (#2016), which settles the carpool question.
  */
 export function missingRequiredQuestions(
   questions: readonly RegistrationQuestion[],
   answers: RegistrationAnswers,
+  hasRide = false,
 ): RegistrationQuestion[] {
   return visibleQuestions(questions, answers).filter(
-    (question) => question.required && answers[question.id] === undefined,
+    (question) =>
+      question.required &&
+      answers[question.id] === undefined &&
+      !(hasRide && question.asks_carpool),
   );
 }
 
@@ -620,6 +635,9 @@ export const REGISTRATION_ANSWER_ERROR_MESSAGES: Record<string, string> = {
   EVENT_ANSWERS_REQUIRED: "Please answer the required questions.",
   EVENT_ANSWERS_INVALID:
     "One of the questions has changed since the page loaded. Reload the page and try again.",
+  // #2016. Staff closed it after the page loaded.
+  CARPOOL_CLOSED:
+    "Carpools have just closed for this event. Please choose another way of getting there.",
 };
 
 /** Codes that are about something answered on the form's event step. */
@@ -637,5 +655,7 @@ export const REGISTRATION_QUESTION_ERROR_MESSAGES: Record<string, string> = {
     "Choice questions need at least two options still offered, each with a different label, and option codes must be different lower-case words.",
   EVENT_QUESTIONS_CONDITION_INVALID:
     "A condition must name earlier single-choice questions, each once, and some of their options.",
+  CARPOOL_QUESTION_IN_USE:
+    "This event's carpool question must stay a single choice asked of everybody, without “Other”, and keep the answer that means they'll get there themselves. To change that, choose another question in the Carpools card's settings first.",
   EVENT_QUESTIONS_COLUMN_LABEL_TOO_LONG: `A column name can be at most ${QUESTION_COLUMN_LABEL_MAX_LENGTH} characters.`,
 };

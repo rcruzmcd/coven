@@ -227,17 +227,42 @@ export const eventRegistrationSchema = z
     // told they have a ride must have one.
     partner_ride: z
       .object({
+        riders: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(120),
+              email: z.email().max(254),
+              phone: z.string().trim().min(7).max(40),
+              stop: z.string().trim().min(1).max(50).optional().meta({
+                description:
+                  "The key of one of the ride's stops. Required where it lists any.",
+              }),
+            }),
+          )
+          .min(1)
+          .max(100)
+          .optional()
+          .meta({
+            description:
+              "Who is taking the ride, one per seat, and no more than party_size. The organization passes these details to the ride company, so say so where you ask for them.",
+          }),
         rider_names: z
           .array(z.string().trim().min(1).max(120))
           .min(1)
           .max(100)
+          .optional()
           .meta({
+            deprecated: true,
             description:
-              "Who is taking the ride, one name per seat, and no more than party_size.",
+              "Send `riders` instead. Names alone still hold seats, but the organization has to ask for each rider's contact details afterwards, and a ride with stops refuses them. Ignored when `riders` is sent.",
           }),
         payment_method: z.string().trim().min(1).max(50).meta({
           description: "The key of one of the ride's payment_methods.",
         }),
+      })
+      .refine((ride) => ride.riders || ride.rider_names, {
+        message: "Send riders, one per seat.",
+        path: ["riders"],
       })
       .optional()
       .meta({

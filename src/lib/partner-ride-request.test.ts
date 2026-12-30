@@ -19,10 +19,19 @@ const VENMO = {
   instructions: "",
 };
 const ZELLE = { key: "zelle", label: "Zelle", handle: "", instructions: "" };
+const rider = (name: string, stop = "") => ({
+  name,
+  email: "rider@example.test",
+  phone: "212 555 0100",
+  stop,
+});
 const OFFER: RideOffer = {
   companyName: "Snow Bus Co",
   pickupDetails: null,
   returnDetails: null,
+  stops: [],
+  waiverSource: "company",
+  minorsAllowed: false,
   pricePerSeat: 45,
   seatsLeft: 3,
   paymentDeadline: "2027-01-10T17:00:00Z",
@@ -40,9 +49,9 @@ describe("asking for seats", () => {
   });
 
   test("a new draft names the registrant, and picks the method only when it is the only one", () => {
-    expect(newRideDraft(OFFER, " Jane ")).toEqual({
+    expect(newRideDraft(OFFER, { name: "Jane" })).toEqual({
       seats: "1",
-      riders: ["Jane"],
+      riders: [{ name: "Jane", email: "", phone: "", stop: "" }],
       paymentMethod: "",
     });
     expect(
@@ -54,16 +63,16 @@ describe("asking for seats", () => {
     expect(
       rideRequestFrom({
         seats: "1",
-        riders: ["Ana ", "Ben"],
+        riders: [rider("Ana "), rider("Ben")],
         paymentMethod: "venmo",
       }),
-    ).toEqual({ seats: 1, riderNames: ["Ana"], paymentMethod: "venmo" });
+    ).toEqual({ seats: 1, riders: [rider("Ana")], paymentMethod: "venmo" });
   });
 
   test("says what is wrong before the round trip", () => {
     const good = {
       seats: 2,
-      riderNames: ["Ana", "Ben"],
+      riders: [rider("Ana"), rider("Ben")],
       paymentMethod: "venmo",
     };
     expect(rideRequestError(good, OFFER, 2)).toBeNull();
@@ -72,7 +81,11 @@ describe("asking for seats", () => {
       "enough seats",
     );
     expect(
-      rideRequestError({ ...good, riderNames: ["Ana", ""] }, OFFER, 2),
+      rideRequestError(
+        { ...good, riders: [rider("Ana"), rider("")] },
+        OFFER,
+        2,
+      ),
     ).toContain("name");
     expect(
       rideRequestError({ ...good, paymentMethod: "" }, OFFER, 2),
@@ -84,17 +97,20 @@ describe("asking for seats", () => {
     const formData = new FormData();
     setRideFields(formData, {
       seats: 2,
-      riderNames: ["Ana", "Ben"],
+      riders: [rider("Ana"), rider("Ben")],
       paymentMethod: "venmo",
     });
     expect(rideRpcParams(formData)).toEqual({
       p_ride_seats: 2,
-      p_ride_rider_names: ["Ana", "Ben"],
+      p_ride_riders: [rider("Ana"), rider("Ben")],
       p_ride_payment_method: "venmo",
     });
     // Refused by the RPC, never read as "no ride".
     formData.set("rideSeats", "two");
     expect(rideRpcParams(formData).p_ride_seats).toBe(0);
+    // Riders gone missing are refused too, rather than booked by name alone.
+    formData.delete("rideRiders");
+    expect(rideRpcParams(formData).p_ride_riders).toEqual([]);
   });
 });
 

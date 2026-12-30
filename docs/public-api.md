@@ -121,12 +121,24 @@ registration accepts whatever is in force at the moment it lands.
 Where no waiver is in force — which is almost every organization — omit both
 and nothing changes.
 
+## Carpool questions
+
+An organization can hold its carpool question back and open it later (#2016).
+While it is closed, `registration_questions` leaves out that question and those
+that follow from it, and none is required. So read the event before each
+registration rather than caching its questions: an answer asking for a carpool
+that has since closed is refused with `conflict`.
+
 ## Partner rides
 
 Where `GET /events/{event}` returns a `partner_ride` (#2004), a registration may
-ask for seats on it with `partner_ride: { rider_names, payment_method }`: one
-name per seat, no more than `party_size`, and one of the ride's
-`payment_methods` keys. It is optional. The seats are booked with the
+ask for seats on it with `partner_ride: { riders, payment_method }`: one rider
+per seat, no more than `party_size`, and one of the ride's `payment_methods`
+keys. Each rider is `{ name, email, phone, stop }` (#2015); `stop` is the key of
+one of the ride's `stops`, required where it lists any. The organization passes
+these details to the ride company, so **say that where you ask for them**.
+`rider_names`, a list of names alone, still works on a ride without stops, but
+is deprecated: the organization then has to ask each rider for the rest. It is optional. The seats are booked with the
 registration or not at all: a ride that is full or past its deadline refuses the
 whole registration with `conflict`, so offer to register without it.
 
@@ -164,7 +176,8 @@ consumer: `{registration_id, answers}`, with `answers` keyed by **question
 key**, since a consumer cannot read the questions' ids. A choice is named by
 its option key. The registration id is the credential, for a day, and the
 step is never pre-filled, so a question left out keeps the stored answer. A
-question with no key cannot be answered here.
+question with no key cannot be answered here. No question is required, so check that in your
+own form if you need it.
 
 `POST /rider-profile` keeps its v1 contract: its four fields are mapped onto
 the questions keyed `riding_discipline`, `ski_level`, `snowboard_level` and

@@ -294,6 +294,13 @@ const RPC_ERRORS: Record<
       "answers names a question this event does not have, or an answer that does not fit its question's kind, options or bounds.",
     field: "answers",
   },
+  // #2016
+  CARPOOL_CLOSED: {
+    code: "conflict",
+    message:
+      "This event is not offering carpools at the moment, so its carpool question is not in registration_questions. Leave it out of answers.",
+    field: "answers",
+  },
   // #2004
   RIDE_NOT_OFFERED: {
     code: "conflict",
@@ -320,6 +327,23 @@ const RPC_ERRORS: Record<
     code: "invalid_request",
     message:
       "partner_ride needs one name of up to 120 characters for each seat.",
+    field: "partner_ride",
+  },
+  // #2015
+  RIDE_RIDER_EMAIL_INVALID: {
+    code: "invalid_request",
+    message: "partner_ride.riders needs a valid email for each rider.",
+    field: "partner_ride",
+  },
+  RIDE_RIDER_PHONE_INVALID: {
+    code: "invalid_request",
+    message: "partner_ride.riders needs a phone number for each rider.",
+    field: "partner_ride",
+  },
+  RIDE_STOP_INVALID: {
+    code: "invalid_request",
+    message:
+      "partner_ride.riders needs a stop for each rider, the key of one of the ride's stops.",
     field: "partner_ride",
   },
   RIDE_PAYMENT_METHOD_INVALID: {

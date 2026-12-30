@@ -14,11 +14,11 @@ import type {
 
 /**
  * The organization's profile questions (#1744) as a group of their own, on
- * registration step 2 and on /my/details. Grouped under a legend because they
+ * registration and on /my/details. Grouped under a legend because they
  * are about the person rather than about this event or this contact record,
  * and nothing at all for a tenant asking none.
  *
- * `skippable` is registration step 2 (#1409 section 3): the group may be left
+ * `skippable` is registration (#1409 section 3): the group may be left
  * blank, so no field carries the browser's `required` -- that would hold the
  * step -- and the form checks `required` itself once anything is answered.
  */

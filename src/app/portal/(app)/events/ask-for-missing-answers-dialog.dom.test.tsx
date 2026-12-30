@@ -158,6 +158,7 @@ describe("AskForMissingAnswersDialog", () => {
     expect(input.includeRecent).toBe(false);
     expect(input.intro).toBe("Carpool questions, please.");
     expect(Object.keys(input).sort()).toEqual([
+      "audience",
       "batchId",
       "eventId",
       "includeRecent",

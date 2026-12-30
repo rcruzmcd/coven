@@ -36,12 +36,19 @@ function booking(
     refundKeptAt: null,
     refundSettledByName: null,
     pastDeadline: false,
+    detailsMissing: false,
+    needsWaiver: true,
     riders: [
       {
         id: `rider-${id}`,
         name: "Ana",
+        email: "r@example.test",
+        phone: "212 555 0100",
+        stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
+        waiverGuardianName: null,
+        waiverLinkSentAt: null,
       },
     ],
     ...extra,
@@ -51,8 +58,13 @@ function booking(
 const done = {
   id: "done",
   name: "Ben",
+  email: "r@example.test",
+  phone: "212 555 0100",
+  stop: null,
   waiverCompletedAt: hoursAgo(1),
   waiverMarkedByName: null,
+  waiverGuardianName: null,
+  waiverLinkSentAt: null,
 };
 const ids = (rows: StaffRideBooking[]) => rows.map((row) => row.id);
 const resolve = (
@@ -106,7 +118,27 @@ describe("resolveRideReminders", () => {
 });
 
 test("waivers can't be reminded about until the ride has one saved", () => {
-  expect(rideReminderBlocked({ hasWaiver: false }, "waiver")).not.toBeNull();
-  expect(rideReminderBlocked({ hasWaiver: false }, "payment")).toBeNull();
-  expect(rideReminderBlocked({ hasWaiver: true }, "waiver")).toBeNull();
+  expect(
+    rideReminderBlocked(
+      { hasWaiver: false, waiverSource: "company" },
+      "waiver",
+    ),
+  ).not.toBeNull();
+  expect(
+    rideReminderBlocked(
+      { hasWaiver: false, waiverSource: "company" },
+      "payment",
+    ),
+  ).toBeNull();
+  expect(
+    rideReminderBlocked({ hasWaiver: true, waiverSource: "company" }, "waiver"),
+  ).toBeNull();
+});
+
+test("no waiver reminder for a ride without one, or with ours unpublished (#2015)", () => {
+  const blocked = (waiverSource: "organization" | "none", hasWaiver: boolean) =>
+    rideReminderBlocked({ waiverSource, hasWaiver }, "waiver");
+  expect(blocked("none", false)).toContain("doesn't need");
+  expect(blocked("organization", false)).toContain("Publish");
+  expect(blocked("organization", true)).toBeNull();
 });

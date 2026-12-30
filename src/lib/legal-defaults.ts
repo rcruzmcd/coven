@@ -80,7 +80,7 @@ export type LegalOrgContext = {
  * Printed on every document here. Bump it in the same commit as any change to
  * the prose below: a stale date on a legal page is worse than none.
  */
-export const PLATFORM_LEGAL_LAST_UPDATED = "November 2, 2026";
+export const PLATFORM_LEGAL_LAST_UPDATED = "December 30, 2026";
 
 type Prose = (org: LegalOrgContext) => string[];
 
@@ -238,7 +238,7 @@ const PRIVACY: DocumentProse = {
         // about volunteers seeing registrations.
         org.surfaces.eventRegistrations &&
           org.surfaces.volunteerApplications &&
-          "Running an event means the volunteers staffing it may need to see who registered — a check-in list, a head count, who asked for something or noted something we should know about on the day. We don't publish participant lists, and we don't give your name or contact details to a venue, a partner, or a sponsor unless you have agreed to that separately, or the venue requires it to let the group in and we've told you so when you registered.",
+          "Running an event means the volunteers staffing it may need to see who registered — a check-in list, a head count, who asked for something or noted something we should know about on the day. We don't publish participant lists, and we don't give your name or contact details to a venue, a partner, or a sponsor unless you have agreed to that separately, you asked for something that needs it — a seat on a ride another company runs, for example — and we said so where you gave us the details, or the venue requires it to let the group in and we've told you so when you registered.",
         org.surfaces.constituentAccounts &&
           "An account on this site shows you your own record and nothing else. It carries no role here and no access to anyone else's information, and holding one does not admit you to the operations portal.",
         "Outside the organization, we rely on a small number of service providers to run the site. They handle information on our behalf, under their own terms and privacy policies:",

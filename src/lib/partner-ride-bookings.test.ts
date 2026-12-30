@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   filterRideBookings,
+  hasIncompleteRiders,
+  NO_STOP,
+  rideStopCounts,
   parseRideFilter,
   RIDE_FILTERS,
   rideBookingsByRegistration,
@@ -35,12 +38,19 @@ function booking(
     refundKeptAt: null,
     refundSettledByName: null,
     pastDeadline: false,
+    detailsMissing: false,
+    needsWaiver: true,
     riders: [
       {
         id: `${id}-1`,
         name: "Ana",
+        email: "r@example.test",
+        phone: "212 555 0100",
+        stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
+        waiverGuardianName: null,
+        waiverLinkSentAt: null,
       },
     ],
     ...extra,
@@ -51,8 +61,13 @@ const NOW = "2026-12-02T00:00:00Z";
 const done = {
   id: "d",
   name: "Ben",
+  email: "r@example.test",
+  phone: "212 555 0100",
+  stop: null,
   waiverCompletedAt: NOW,
   waiverMarkedByName: null,
+  waiverGuardianName: null,
+  waiverLinkSentAt: null,
 };
 const owing = { ...done, id: "o", name: "Cy", waiverCompletedAt: null };
 
@@ -87,6 +102,9 @@ const ride: NonNullable<EventRide> = {
   paymentDeadline: NOW,
   paymentMethods: [],
   hasWaiver: true,
+  waiverSource: "company",
+  minorsAllowed: false,
+  stops: [],
   bookings,
 };
 
@@ -103,6 +121,7 @@ describe("filters", () => {
       unpaid: ["unpaid", "late"],
       "past-deadline": ["late"],
       waiver: ["owing"],
+      details: [],
       refund: ["refund"],
     });
   });
@@ -124,6 +143,64 @@ describe("filters", () => {
     expect(parseRideFilter("nonsense")).toBeNull();
     expect(parseRideFilter(null)).toBeNull();
   });
+});
+
+describe("stops (#2015)", () => {
+  const stop = (key: string, label: string) => ({
+    key,
+    label,
+    address: null,
+    departsAt: null,
+  });
+  const at = (key: string | null) => ({ ...owing, stop: key });
+  const stops = [stop("bk", "Brooklyn"), stop("usq", "Union Square")];
+  const rows = [
+    booking("paid", { status: "confirmed", riders: [at("bk"), at("usq")] }),
+    booking("held", { riders: [at("bk")] }),
+    booking("old", { riders: [at(null)] }),
+    booking("left", { status: "cancelled", riders: [at("bk")] }),
+  ];
+
+  test("counts everybody holding a seat, at a stop or with none", () => {
+    expect(
+      rideStopCounts({ stops, bookings: rows }).map((row) => [
+        row.key,
+        row.confirmed,
+        row.unconfirmed,
+      ]),
+    ).toEqual([
+      ["bk", 1, 1],
+      ["usq", 1, 0],
+      [NO_STOP, 0, 1],
+    ]);
+    expect(rideStopCounts({ stops: [], bookings: rows })).toEqual([]);
+  });
+
+  test("filters to the live bookings at one", () => {
+    const shown = (key: string) =>
+      filterRideBookings(rows, null, "", key).map((row) => row.id);
+    expect(shown("bk")).toEqual(["paid", "held"]);
+    expect(shown(NO_STOP)).toEqual(["old"]);
+  });
+
+  test("a live rider without a stop or an email is incomplete", () => {
+    expect(hasIncompleteRiders(rows[0], stops)).toBe(false);
+    expect(hasIncompleteRiders(rows[2], stops)).toBe(true);
+    expect(hasIncompleteRiders(rows[2], [])).toBe(false);
+    expect(
+      hasIncompleteRiders(
+        booking("x", { riders: [{ ...owing, email: null }] }),
+        [],
+      ),
+    ).toBe(true);
+    expect(hasIncompleteRiders(rows[3], [stop("x", "X")])).toBe(false);
+  });
+});
+
+test("a ride that asks for no waiver has none outstanding (#2015)", () => {
+  const free = bookings.map((row) => ({ ...row, needsWaiver: false }));
+  expect(filterRideBookings(free, "waiver")).toEqual([]);
+  expect(rideFigures({ ...ride, bookings: free }).waiversOutstanding).toBe(0);
 });
 
 test("figures leave out cancelled bookings and never go below zero", () => {

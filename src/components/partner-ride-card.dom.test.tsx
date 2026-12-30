@@ -15,10 +15,14 @@ const reportPayment = mock<(...args: unknown[]) => Promise<Result>>(
 const cancelRide = mock<(...args: unknown[]) => Promise<Result>>(async () => ({
   success: true,
 }));
+const updateRiders = mock<(...args: unknown[]) => Promise<Result>>(
+  async () => ({ success: true }),
+);
 mock.module("@/app/(public)/events/ride-request-actions", () => ({
   requestRideAction: requestRide,
   reportRidePaymentAction: reportPayment,
   cancelRideAction: cancelRide,
+  updateRideRidersAction: updateRiders,
 }));
 
 const { PartnerRideCard } = await import("./partner-ride-card");
@@ -37,19 +41,38 @@ const VENMO = {
   handle: "@org-pays",
   instructions: "Friends and family, please.",
 };
+const CONTACT = {
+  email: "rider@example.test",
+  phone: "212 555 0100",
+  stop: null,
+};
+const STOPS = [
+  {
+    key: "bk",
+    label: "Brooklyn",
+    address: "578 Atlantic Ave",
+    departsAt: null,
+  },
+  { key: "usq", label: "Union Square", address: null, departsAt: null },
+];
 const BOOKING: RideBooking = {
   status: "requested",
   companyName: "Snow Bus Co",
   pickupDetails: "Union Square, 6 AM",
   returnDetails: null,
+  stops: [],
+  waiverSource: "company",
+  minorsAllowed: false,
+  deadlinePassed: false,
+  started: false,
   seats: 2,
   amount: 90,
   paymentDeadline: "2027-01-10T17:00:00Z",
   referenceCode: "RIDE-ABC234",
   paymentMethod: VENMO,
   riders: [
-    { name: "Ana", waiverCompleted: true },
-    { name: "Ben", waiverCompleted: false },
+    { ...CONTACT, name: "Ana", waiverCompleted: true },
+    { ...CONTACT, name: "Ben", waiverCompleted: false },
   ],
   waiverUrl: null,
   waiverInstructions: null,
@@ -58,6 +81,9 @@ const OFFER: RideOffer = {
   companyName: "Snow Bus Co",
   pickupDetails: null,
   returnDetails: null,
+  stops: [],
+  waiverSource: "company",
+  minorsAllowed: false,
   pricePerSeat: 45,
   seatsLeft: 5,
   paymentDeadline: "2027-01-10T17:00:00Z",
@@ -89,7 +115,13 @@ const booking = (extra: Partial<RideBooking>) => ({
 });
 
 beforeEach(() => {
-  for (const fn of [requestRide, reportPayment, cancelRide, refresh]) {
+  for (const fn of [
+    requestRide,
+    reportPayment,
+    cancelRide,
+    updateRiders,
+    refresh,
+  ]) {
     fn.mockClear();
   }
 });
@@ -137,7 +169,7 @@ describe("PartnerRideCard (#2004)", () => {
     expect(screen.getByText("Bring ID")).toBeVisible();
     expect(screen.getByText("· Waiver done")).toBeVisible();
     expect(screen.getByText("· Waiver not marked done yet")).toBeVisible();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel ride" })).toBeNull();
     expect(screen.getByText(/contact Chatter Snow/)).toBeVisible();
   });
 
@@ -172,16 +204,61 @@ describe("PartnerRideCard (#2004)", () => {
     expect(seats).toHaveAttribute("max", "2");
     await userEvent.clear(seats);
     await userEvent.type(seats, "2");
-    await userEvent.type(screen.getByLabelText(/Rider 1's name/), "Ana");
-    await userEvent.type(screen.getByLabelText(/Rider 2's name/), "Ben");
+    for (const [index, name] of ["Ana", "Ben"].entries()) {
+      await userEvent.type(screen.getAllByLabelText(/Full name/)[index], name);
+      await userEvent.type(
+        screen.getAllByLabelText(/Email/)[index],
+        CONTACT.email,
+      );
+      await userEvent.type(
+        screen.getAllByLabelText(/Phone/)[index],
+        CONTACT.phone,
+      );
+    }
     await userEvent.click(
       screen.getByRole("button", { name: "Request seats" }),
     );
     expect(requestRide).toHaveBeenCalledWith(TARGET, {
       seats: 2,
-      riderNames: ["Ana", "Ben"],
+      riders: ["Ana", "Ben"].map((name) => ({ ...CONTACT, name, stop: "" })),
       paymentMethod: "venmo",
     });
+  });
+
+  test("a booking missing details asks for them, and sends the first rider's stop for the rest", async () => {
+    show(
+      booking({
+        stops: STOPS,
+        riders: [
+          { ...CONTACT, name: "Ana", stop: "bk", waiverCompleted: false },
+          { ...CONTACT, name: "Ben", phone: null, waiverCompleted: false },
+        ],
+      }),
+    );
+    expect(
+      screen.getByText("We still need your riders' details"),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Save riders" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("phone number");
+    expect(updateRiders).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getAllByLabelText(/Phone/)[1], CONTACT.phone);
+    await userEvent.click(screen.getByRole("button", { name: "Save riders" }));
+    expect(updateRiders).toHaveBeenCalledWith(TARGET, [
+      { ...CONTACT, name: "Ana", stop: "bk" },
+      { ...CONTACT, name: "Ben", stop: "bk" },
+    ]);
+  });
+
+  test("a complete booking shows its stop, and nothing to edit once it has started", () => {
+    const riders = [
+      { ...CONTACT, name: "Ana", stop: "bk", waiverCompleted: false },
+    ];
+    show(booking({ stops: STOPS, riders, started: true }));
+    expect(screen.getByText(/578 Atlantic Ave/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Change riders or stops" }),
+    ).toBeNull();
   });
 
   test("a full ride says so and asks nothing", () => {

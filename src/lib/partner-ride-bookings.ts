@@ -6,13 +6,31 @@
 import type { StatusTone } from "@/components/portal/status-badge";
 import type { PaymentMethod } from "@/lib/payment-methods";
 import type { RideBookingStatus } from "@/lib/partner-ride-request";
+import type { RideWaiverSource } from "@/lib/ride-waiver";
+import {
+  RIDER_ERROR_MESSAGES,
+  riderIsIncomplete,
+  type RideStop,
+} from "@/lib/ride-riders";
 
 export type RideRider = {
   id: string;
   /** Null once the registration is anonymized. */
   name: string | null;
+  email: string | null;
+  phone: string | null;
+  /** A stop's key (#2015). */
+  stop: string | null;
+  /**
+   * When they had the waiver this ride needs: staff's mark for the company's,
+   * their own acceptance for the organization's (#2015).
+   */
   waiverCompletedAt: string | null;
   waiverMarkedByName: string | null;
+  /** Who accepted the organization's waiver for a rider under 18. */
+  waiverGuardianName: string | null;
+  /** When their own link to it was last emailed. */
+  waiverLinkSentAt: string | null;
 };
 
 export type StaffRideBooking = {
@@ -42,6 +60,10 @@ export type StaffRideBooking = {
   refundSettledByName: string | null;
   /** Unpaid, and the ride's payment deadline has gone by. */
   pastDeadline: boolean;
+  /** Live, with a rider whose contact details or stop are missing (#2015). */
+  detailsMissing: boolean;
+  /** False on a ride that asks for no waiver. */
+  needsWaiver: boolean;
   riders: RideRider[];
 };
 
@@ -54,8 +76,12 @@ export type EventRide = {
   paymentDeadline: string;
   /** The tenant's methods this ride takes. */
   paymentMethods: PaymentMethod[];
-  /** Whether the company's waiver link or instructions are saved. */
+  waiverSource: RideWaiverSource;
+  /** Whether there is one to complete: a link or instructions, or our own in force. */
   hasWaiver: boolean;
+  /** False on an event of 18 and over. */
+  minorsAllowed: boolean;
+  stops: RideStop[];
   bookings: StaffRideBooking[];
 } | null;
 
@@ -80,11 +106,11 @@ export function waiversDone(booking: Pick<StaffRideBooking, "riders">): number {
   return booking.riders.filter((rider) => rider.waiverCompletedAt).length;
 }
 
-/** How many riders on a paid booking still owe the company its waiver. */
+/** How many riders on a paid booking still owe a waiver. */
 export function waiversOutstanding(
-  booking: Pick<StaffRideBooking, "status" | "riders">,
+  booking: Pick<StaffRideBooking, "status" | "riders" | "needsWaiver">,
 ): number {
-  return booking.status === "confirmed"
+  return booking.needsWaiver && booking.status === "confirmed"
     ? booking.riders.length - waiversDone(booking)
     : 0;
 }
@@ -137,6 +163,11 @@ export const RIDE_FILTERS = [
     label: "Waiver outstanding",
     matches: (booking: StaffRideBooking) => waiversOutstanding(booking) > 0,
   },
+  {
+    key: "details",
+    label: "Details missing",
+    matches: (booking: StaffRideBooking) => booking.detailsMissing,
+  },
   { key: "refund", label: "Refund due", matches: isRefundDue },
 ] as const;
 
@@ -146,17 +177,38 @@ export function parseRideFilter(raw: string | null): RideFilter | null {
   return RIDE_FILTERS.find((filter) => filter.key === raw)?.key ?? null;
 }
 
-/** `query` matches the registrant, a rider or the reference code. */
+/** Whether any rider lacks something the guest list needs. */
+export function hasIncompleteRiders(
+  booking: Pick<StaffRideBooking, "status" | "riders">,
+  stops: readonly RideStop[],
+): boolean {
+  return (
+    booking.status !== "cancelled" &&
+    booking.riders.some((rider) => riderIsIncomplete(rider, stops))
+  );
+}
+
+/** `stop` for the riders with none chosen, in a URL and in the counts. */
+export const NO_STOP = "none";
+
+/**
+ * `query` matches the registrant, a rider or the reference code; `stop` keeps
+ * live bookings with somebody at it.
+ */
 export function filterRideBookings(
   bookings: readonly StaffRideBooking[],
   filter: RideFilter | null,
   query = "",
+  stop: string | null = null,
 ): StaffRideBooking[] {
   const matches = RIDE_FILTERS.find((row) => row.key === filter)?.matches;
   const needle = query.trim().toLowerCase();
   return bookings.filter(
     (booking) =>
       (!matches || matches(booking)) &&
+      (!stop ||
+        (booking.status !== "cancelled" &&
+          booking.riders.some((rider) => (rider.stop ?? NO_STOP) === stop))) &&
       (!needle ||
         [
           booking.name,
@@ -191,6 +243,53 @@ export function rideFigures(ride: NonNullable<EventRide>) {
     ),
     refundsDue: ride.bookings.filter(isRefundDue).length,
   };
+}
+
+export type RideStopCount = {
+  /** The stop's key, or NO_STOP. */
+  key: string;
+  label: string;
+  /** Null for the riders with no stop. */
+  stop: RideStop | null;
+  confirmed: number;
+  /** Holding a seat that isn't paid for yet. */
+  unconfirmed: number;
+};
+
+/**
+ * How many people to expect at each stop (#2015), in the ride's order. Nobody
+ * without a stop is left out: they get a line of their own while there are any.
+ */
+export function rideStopCounts(
+  ride: Pick<NonNullable<EventRide>, "stops" | "bookings">,
+): RideStopCount[] {
+  if (ride.stops.length === 0) return [];
+  const riders = ride.bookings
+    .filter((booking) => booking.status !== "cancelled")
+    .flatMap((booking) =>
+      booking.riders.map((rider) => ({
+        stop: ride.stops.some(({ key }) => key === rider.stop)
+          ? rider.stop
+          : NO_STOP,
+        confirmed: booking.status === "confirmed",
+      })),
+    );
+  const count = (key: string, label: string, stop: RideStop | null) => {
+    const here = riders.filter((rider) => rider.stop === key);
+    const confirmed = here.filter((rider) => rider.confirmed).length;
+    return {
+      key,
+      label,
+      stop,
+      confirmed,
+      unconfirmed: here.length - confirmed,
+    };
+  };
+  const unplaced = count(NO_STOP, "No stop chosen", null);
+  return [
+    ...ride.stops.map((stop) => count(stop.key, stop.label, stop)),
+    ...(unplaced.confirmed + unplaced.unconfirmed > 0 ? [unplaced] : []),
+  ];
 }
 
 /** Each shown beside "Cancelled", which it implies. */
@@ -245,7 +344,7 @@ export function rideLine(booking: StaffRideBooking | null): string {
     `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`,
     ...(rideRefund(booking) ? ["Cancelled"] : []),
     rideStatus(booking).label,
-    ...(booking.status === "confirmed"
+    ...(booking.needsWaiver && booking.status === "confirmed"
       ? [`${waiversDone(booking)} of ${booking.riders.length} waivers`]
       : []),
   ].join(" · ");
@@ -274,7 +373,11 @@ export const RIDE_BOOKING_ERRORS: Record<string, string> = {
   REGISTRANT_CANCELLED: "That registration has been cancelled.",
   RIDE_SEATS_INVALID:
     "Choose at least one seat, and no more than the registration's party size.",
-  RIDE_RIDERS_INVALID: "Enter a name for each rider.",
+  ...RIDER_ERROR_MESSAGES,
+  RIDE_WAIVER_NOT_STAFF:
+    "This ride doesn't use the company's waiver, so there's nothing to mark. Reload the page.",
+  RIDE_RIDER_HAS_WAIVER:
+    "That rider's waiver is marked done. If somebody else is riding instead, untick it before changing the name.",
   RIDE_PAYMENT_METHOD_INVALID: "Choose how they'll pay.",
   RIDE_ALREADY_BOOKED: "That registrant already has seats on this ride.",
   RIDE_FULL: "There aren't enough seats left for that many riders.",
@@ -292,11 +395,13 @@ export type RideEmailOutcome =
 /** After a confirmation or a new booking: what the registrant was sent. */
 export function rideEmailReceipt(
   outcome: RideEmailOutcome,
-  what: "The waiver instructions" | "The payment instructions",
+  what:
+    "The waiver instructions" | "The payment instructions" | "The confirmation",
 ): string {
+  const verb = what === "The confirmation" ? "was" : "were";
   switch (outcome) {
     case "sent":
-      return `${what} were emailed.`;
+      return `${what} ${verb} emailed.`;
     case "failed":
       return `${what} could not be emailed. Nothing was sent.`;
     case "email_off":
@@ -304,6 +409,6 @@ export function rideEmailReceipt(
     case "no_address":
       return "Nothing was sent: this registration has no email address.";
     case "already_sent":
-      return `${what} were already emailed, so nothing was sent this time.`;
+      return `${what} ${verb} already emailed, so nothing was sent this time.`;
   }
 }

@@ -35,16 +35,17 @@ export type RegistrationSummaryRow = { label: string; value: ReactNode };
 
 const LEGENDS: Record<RegistrationStep, string> = {
   about: "About you",
-  event: "This event",
+  event: "Your group",
+  travel: "Getting there",
   review: "Review and agree",
 };
 
 /**
  * The frame both registration forms share (#1403, #1413): "About you", then
- * "This event", then "Review and agree" with the button in a bar pinned
- * beneath them.
+ * "Your group", then "Getting there" where the event offers a way of doing it
+ * (#2016), then "Review and agree" with the button in a bar pinned beneath them.
  *
- * **Three steps at every width** (#1413). #1403 stepped on a phone only and
+ * **The same steps at every width** (#1413). #1403 stepped on a phone only and
  * showed a wider screen one long page; a wider screen gets the same steps now,
  * so there is one flow to design, test and support rather than two, and the
  * button is only ever beside the summary and the agreement it acts on.
@@ -77,6 +78,7 @@ export function RegistrationSteps({
   eventId,
   about,
   event,
+  travel = null,
   review,
   summary,
   error,
@@ -88,19 +90,25 @@ export function RegistrationSteps({
   eventId: string;
   /** "About you": the questions about the registrant. */
   about: ReactNode;
-  /** "This event": the questions about this attendance and the party. */
+  /** "Your group": the questions about this attendance and the party. */
   event: ReactNode;
+  /** "Getting there" (#2016), or null for a form without that step. */
+  travel?: ReactNode;
   /**
    * The notices and the agreement, under the summary on "Review and agree".
    * Null when a form has none, which leaves the summary on its own.
    */
   review: ReactNode;
   /**
-   * What was answered on the first two steps, shown on the last with an Edit
+   * What was answered on the earlier steps, shown on the last with an Edit
    * button back to each. Unanswered questions are left out rather than listed
    * as blank.
    */
-  summary: { about: RegistrationSummaryRow[]; event: RegistrationSummaryRow[] };
+  summary: {
+    about: RegistrationSummaryRow[];
+    event: RegistrationSummaryRow[];
+    travel?: RegistrationSummaryRow[];
+  };
   /** The last server error, placed on the step that owns it. */
   error: { message: string; step: RegistrationStep } | null;
   isPending: boolean;
@@ -112,21 +120,27 @@ export function RegistrationSteps({
   const close = useCloseRegistration();
   const formRef = useRef<HTMLFormElement>(null);
   const stepRefs = useRef<Record<RegistrationStep, HTMLFieldSetElement | null>>(
-    { about: null, event: null, review: null },
+    { about: null, event: null, travel: null, review: null },
   );
   const errorRef = useRef<HTMLDivElement>(null);
   const startTracking = useFormStarted("event_registration", {
     event_id: eventId,
   });
-  const index = REGISTRATION_STEPS.indexOf(step);
-  const isLast = index === REGISTRATION_STEPS.length - 1;
+  const steps = REGISTRATION_STEPS.filter(
+    (candidate) => candidate !== "travel" || travel !== null,
+  );
+  const index = steps.indexOf(step);
+  const isLast = index === steps.length - 1;
+  // A travel error on a form without that step is shown on the one before it.
+  const errorStep =
+    error && (steps.includes(error.step) ? error.step : "event");
 
   // A new server error moves the reader to its step, during render rather than
   // in an effect, so the scroll below finds the alert already on screen.
   const [shownError, setShownError] = useState(error);
   if (error !== shownError) {
     setShownError(error);
-    if (error) setStep(error.step);
+    if (errorStep) setStep(errorStep);
   }
 
   useEffect(() => {
@@ -151,7 +165,7 @@ export function RegistrationSteps({
       invalid.reportValidity();
       return;
     }
-    goTo(REGISTRATION_STEPS[index + 1]);
+    goTo(steps[index + 1]);
   }
 
   /**
@@ -178,7 +192,7 @@ export function RegistrationSteps({
     const invalid = firstInvalid(formRef.current);
     if (invalid) {
       const owner =
-        REGISTRATION_STEPS.find((candidate) =>
+        steps.find((candidate) =>
           stepRefs.current[candidate]?.contains(invalid),
         ) ?? step;
       if (owner !== step) flushSync(() => setStep(owner));
@@ -191,7 +205,8 @@ export function RegistrationSteps({
   }
 
   const errorAlert = (owner: RegistrationStep) =>
-    error?.step === owner && (
+    error &&
+    errorStep === owner && (
       <div ref={errorRef} className="scroll-my-24">
         <Alert variant="destructive">
           <AlertDescription>{error.message}</AlertDescription>
@@ -210,8 +225,7 @@ export function RegistrationSteps({
     >
       <FieldLegend>
         <span className="app-muted block text-xs font-normal">
-          Step {REGISTRATION_STEPS.indexOf(owner) + 1} of{" "}
-          {REGISTRATION_STEPS.length}
+          Step {steps.indexOf(owner) + 1} of {steps.length}
         </span>
         {LEGENDS[owner]}
       </FieldLegend>
@@ -221,7 +235,7 @@ export function RegistrationSteps({
   );
 
   const summarySection = (
-    owner: "about" | "event",
+    owner: Exclude<RegistrationStep, "review">,
     rows: RegistrationSummaryRow[],
   ) => (
     <section
@@ -279,11 +293,13 @@ export function RegistrationSteps({
       <FieldGroup>
         {fieldSet("about", about)}
         {fieldSet("event", event)}
+        {travel !== null && fieldSet("travel", travel)}
         {fieldSet(
           "review",
           <>
             {summarySection("about", summary.about)}
             {summarySection("event", summary.event)}
+            {travel !== null && summarySection("travel", summary.travel ?? [])}
             {review}
           </>,
         )}
@@ -310,7 +326,7 @@ export function RegistrationSteps({
             <Button
               type="button"
               variant="outline"
-              onClick={() => goTo(REGISTRATION_STEPS[index - 1])}
+              onClick={() => goTo(steps[index - 1])}
               disabled={isPending}
               focusableWhenDisabled
             >

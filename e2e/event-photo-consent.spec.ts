@@ -25,8 +25,7 @@ import {
   completeRegistration,
   continueToReview,
   sayNoMinors,
-  answerRiding,
-  continueToThisEvent,
+  continueToYourGroup,
   openAnonymousRegistration,
 } from "./helpers/registration";
 
@@ -97,9 +96,8 @@ test.describe("photos and video at registration", () => {
     await registration
       .getByLabel("Email")
       .fill(`photo-reader-${Date.now()}@example.test`);
-    await continueToThisEvent(registration);
+    await continueToYourGroup(registration);
     await sayNoMinors(registration);
-    await answerRiding(registration);
     // The notices are on the review step (#1413).
     await continueToReview(registration);
 
@@ -137,9 +135,8 @@ test.describe("photos and video at registration", () => {
     const registration = await openRegistrationForm(page);
     await registration.getByLabel("Name").fill("Photo Notice");
     await registration.getByLabel("Email").fill(email);
-    await continueToThisEvent(registration);
+    await continueToYourGroup(registration);
     await sayNoMinors(registration);
-    await answerRiding(registration);
     await completeRegistration(registration);
 
     await expect(
@@ -171,9 +168,9 @@ test.describe("photos and video at registration", () => {
     await registration
       .getByLabel("Email")
       .fill(`photo-guardian-${Date.now()}@example.test`);
-    // The question and its contacts are on "This event" (#1413); the contacts
+    // The question and its contacts are on "Your group" (#1413); the contacts
     // are required once the answer is yes, so they are filled to move on.
-    await continueToThisEvent(registration);
+    await continueToYourGroup(registration);
     await registration.getByLabel(/Is anyone in your party under 18\?/).click();
     await page.getByRole("option", { name: "Yes", exact: true }).click();
     await expect(registration.getByText(/parent or guardian/i)).toHaveCount(0);
@@ -187,7 +184,6 @@ test.describe("photos and video at registration", () => {
       .getByLabel(/Emergency contact's name/)
       .fill("Sam Guardian");
     await registration.getByLabel(/Emergency contact's phone/).fill("555-0102");
-    await answerRiding(registration);
     await continueToReview(registration);
 
     await expect(

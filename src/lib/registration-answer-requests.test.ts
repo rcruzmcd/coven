@@ -90,6 +90,35 @@ describe("resolveAnswerRequests", () => {
     ]);
   });
 
+  // #2016. Once staff open carpool: whoever has no ride and has not said.
+  test("asks about carpools, but nobody booked on the ride", () => {
+    const optional = { ...gettingThere, required: false, asks_carpool: true };
+    const silent = registration();
+    const onTheBus = registration({ has_ride: true });
+    const said = registration({
+      answers: [{ question_id: "getting", value: "drive" }],
+    });
+    const ask = (questions: RegistrationQuestion[], audience: "carpool") =>
+      resolveAnswerRequests([silent, onTheBus, said], questions, {
+        includeRecent: false,
+        audience,
+        now: NOW,
+      }).recipients.map((r) => r.registrationId);
+
+    expect(ask([optional], "carpool")).toEqual([silent.id]);
+    // Closed, or none named: nobody to ask.
+    expect(ask([gettingThere], "carpool")).toEqual([]);
+  });
+
+  test("a ride booking settles a required carpool question", () => {
+    const resolved = resolveAnswerRequests(
+      [registration({ has_ride: true })],
+      [{ ...gettingThere, asks_carpool: true }],
+      { includeRecent: false, now: NOW },
+    );
+    expect(resolved.recipients).toEqual([]);
+  });
+
   test("an optional question left blank asks nobody", () => {
     const resolved = resolveAnswerRequests([registration()], [leavingFrom], {
       includeRecent: false,

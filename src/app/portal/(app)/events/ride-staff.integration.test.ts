@@ -4,6 +4,8 @@
 // `bun run test:integration`.
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import * as nextServer from "next/server";
+import { hashConfirmationToken } from "@/lib/notifications/notification-email-token";
 import { parsePaymentMethods } from "@/lib/payment-methods";
 import {
   SEEDED_USERS,
@@ -16,6 +18,13 @@ import {
   uniqueEmail,
 } from "../../../../../test/integration-setup";
 
+const deferred: Promise<unknown>[] = [];
+mock.module("next/server", () => ({
+  ...nextServer,
+  after: (work: () => Promise<unknown>) => {
+    deferred.push(work());
+  },
+}));
 mock.module("next/cache", () => ({ revalidatePath: mock(() => {}) }));
 mock.module("@/lib/request-origin", () => ({
   getRequestOrigin: async () => "http://localhost:3000",
@@ -43,6 +52,7 @@ const {
   resendRideInstructionsAction,
   setRiderWaiverAction,
   undoRideConfirmationAction,
+  updateBookingRidersAction,
   updateEventPartnerRideAction,
   updateRidePaymentMethodsAction,
 } = await import("./partner-ride-actions");
@@ -113,6 +123,13 @@ async function book(eventId: string, registrationId: string) {
   return data as string;
 }
 
+const person = (name: string, stop = "") => ({
+  name,
+  email: `${name.toLowerCase()}@example.test`,
+  phone: "212 555 0100",
+  stop,
+});
+
 async function only(eventId: string) {
   const ride = await loadEventRide(adminClient, eventId);
   expect(ride?.bookings).toHaveLength(1);
@@ -149,8 +166,16 @@ describe("confirming a payment", () => {
       confirmRidePaymentAction({ eventId, bookingId }),
     ]);
     // One call moved it and sent; the other found it done.
-    expect(results).toContainEqual({ success: true, email: "sent" });
-    expect(results).toContainEqual({ success: true, email: null });
+    expect(results).toContainEqual({
+      success: true,
+      email: "sent",
+      waivers: { sent: 0, failed: 0 },
+    });
+    expect(results).toContainEqual({
+      success: true,
+      email: null,
+      waivers: { sent: 0, failed: 0 },
+    });
     expect(sentTo(email)).toHaveLength(1);
     expect(sentTo(email)[0].text).toContain(WAIVER_URL);
 
@@ -173,7 +198,9 @@ describe("confirming a payment", () => {
       success: true,
     });
     expect((await only(eventId)).status).toBe("requested");
-    expect(await confirmRidePaymentAction({ eventId, bookingId })).toEqual({
+    expect(
+      await confirmRidePaymentAction({ eventId, bookingId }),
+    ).toMatchObject({
       success: true,
       email: "already_sent",
     });
@@ -186,7 +213,9 @@ describe("confirming a payment", () => {
     const bookingId = await book(eventId, id);
     sendOk = false;
     try {
-      expect(await confirmRidePaymentAction({ eventId, bookingId })).toEqual({
+      expect(
+        await confirmRidePaymentAction({ eventId, bookingId }),
+      ).toMatchObject({
         success: true,
         email: "failed",
       });
@@ -208,7 +237,9 @@ describe("confirming a payment", () => {
     const eventId = await rideEvent();
     const { id } = await registration(eventId, { email: "" });
     const bookingId = await book(eventId, id);
-    expect(await confirmRidePaymentAction({ eventId, bookingId })).toEqual({
+    expect(
+      await confirmRidePaymentAction({ eventId, bookingId }),
+    ).toMatchObject({
       success: true,
       email: "no_address",
     });
@@ -265,7 +296,7 @@ test("releasing seats makes them available at once, but never paid ones", async 
       registrationId: second.id,
       request: {
         seats: 2,
-        riderNames: ["Cy", "Di"],
+        riders: [person("Cy"), person("Di")],
         paymentMethod: "venmo",
       },
       email: false,
@@ -294,7 +325,7 @@ test("staff add seats after the deadline, and can email how to pay", async () =>
     await addRideBookingAction({
       eventId,
       registrationId: id,
-      request: { seats: 1, riderNames: ["Ana"], paymentMethod: "venmo" },
+      request: { seats: 1, riders: [person("Ana")], paymentMethod: "venmo" },
       email: true,
     }),
   ).toEqual({ success: true, email: "sent" });
@@ -308,10 +339,293 @@ test("staff add seats after the deadline, and can email how to pay", async () =>
     await addRideBookingAction({
       eventId,
       registrationId: trial.id,
-      request: { seats: 1, riderNames: ["Tess"], paymentMethod: "venmo" },
+      request: { seats: 1, riders: [person("Tess")], paymentMethod: "venmo" },
       email: false,
     }),
   ).toHaveProperty("error.code", "conflict");
+});
+
+test("staff fill in a booking made by name alone, but can't rename a done waiver (#2015)", async () => {
+  const eventId = await rideEvent();
+  const { id } = await registration(eventId);
+  const bookingId = await book(eventId, id);
+  expect((await only(eventId)).detailsMissing).toBe(true);
+
+  const save = (first: string) =>
+    updateBookingRidersAction({
+      eventId,
+      bookingId,
+      riders: [person(first), person("Ben")],
+    });
+  expect(await save("Ana")).toEqual({ success: true });
+  const saved = await only(eventId);
+  expect(saved.detailsMissing).toBe(false);
+  expect(saved.riders.map((rider) => rider.email)).toEqual([
+    "ana@example.test",
+    "ben@example.test",
+  ]);
+
+  await confirmRidePaymentAction({ eventId, bookingId });
+  await setRiderWaiverAction({
+    eventId,
+    riderId: saved.riders[0].id,
+    done: true,
+  });
+  expect(await save("Zed")).toHaveProperty("error.code", "conflict");
+  expect(await save("Ana")).toEqual({ success: true });
+});
+
+test("a stop is kept through a rename, and can't be removed from under a rider (#2015)", async () => {
+  const eventId = await rideEvent();
+  const settings = (stops?: unknown) => {
+    const form = new FormData();
+    form.set("companyName", "Snow Bus Co");
+    form.set("pricePerSeat", "45");
+    form.set("seats", "20");
+    form.set("paymentMethods", "venmo");
+    if (stops) form.set("stops", JSON.stringify(stops));
+    return updateEventPartnerRideAction(eventId, form);
+  };
+  expect(
+    await settings([{ label: "Union Square" }, { label: "Brooklyn" }]),
+  ).toEqual({ success: true });
+  const stops = (await loadEventRide(adminClient, eventId))!.stops;
+  expect(stops.map(({ key }) => key)).toEqual(["union-square", "brooklyn"]);
+
+  const { id } = await registration(eventId);
+  const add = (stop: string) =>
+    addRideBookingAction({
+      eventId,
+      registrationId: id,
+      request: {
+        seats: 1,
+        riders: [person("Ana", stop)],
+        paymentMethod: "venmo",
+      },
+      email: false,
+    });
+  expect(await add("nowhere")).toHaveProperty("error.code", "conflict");
+  expect(await add("union-square")).toMatchObject({ success: true });
+
+  expect(await settings([stops[1]])).toHaveProperty("error");
+  expect(await settings([{ ...stops[0], label: "17th St" }, stops[1]])).toEqual(
+    { success: true },
+  );
+  const ride = await loadEventRide(adminClient, eventId);
+  expect(ride!.stops[0]).toMatchObject({
+    key: "union-square",
+    label: "17th St",
+  });
+  expect(ride!.bookings[0].riders[0].stop).toBe("union-square");
+});
+
+describe("the organization's own waiver (#2015)", () => {
+  const VERSION = 2_000_000 + Math.floor(Math.random() * 1_000_000);
+  beforeAll(async () => {
+    const { data: before } = await service
+      .from("app_settings")
+      .select("value")
+      .eq("tenant_id", tenantId)
+      .eq("key", "legal_publication.waiver")
+      .maybeSingle();
+    const { error } = await service.from("legal_document_versions").insert({
+      tenant_id: tenantId,
+      document: "waiver",
+      version: VERSION,
+      content: {
+        title: "Waiver",
+        last_updated: "x",
+        summary: [],
+        sections: [],
+      },
+      effective_at: new Date().toISOString(),
+      time_zone: "UTC",
+    });
+    if (error) throw error;
+    const setting = { tenant_id: tenantId, key: "legal_publication.waiver" };
+    await service
+      .from("app_settings")
+      .upsert({ ...setting, value: true }, { onConflict: "tenant_id,key" });
+    cleanups.push(async () => {
+      if (before) {
+        await service
+          .from("app_settings")
+          .upsert({ ...setting, ...before }, { onConflict: "tenant_id,key" });
+      } else {
+        await service.from("app_settings").delete().match(setting);
+      }
+      await service
+        .from("legal_document_versions")
+        .delete()
+        .match({ tenant_id: tenantId, document: "waiver", version: VERSION });
+    });
+  });
+
+  const anon = anonClient();
+  let ip = 1;
+  const nextIp = () => `198.51.100.${(ip += 1)}`;
+  const tokenFor = (email: string) =>
+    sentTo(email)
+      .at(-1)
+      ?.text.match(/ride-waiver\?t=([0-9a-f]{64})/)?.[1] ?? "";
+  const open = (token: string) =>
+    anon.rpc("ride_waiver_by_token", {
+      p_token_hash: hashConfirmationToken(token),
+      p_ip_address: nextIp(),
+    });
+  const accept = (
+    token: string,
+    guardian: string | null = null,
+    version = VERSION,
+  ) =>
+    anon.rpc("accept_ride_waiver_by_token", {
+      p_token_hash: hashConfirmationToken(token),
+      p_version: version,
+      p_guardian_name: guardian,
+      p_ip_address: nextIp(),
+    });
+
+  /** A confirmed booking for the registrant and one other rider. */
+  async function ownWaiverRide(extra: Record<string, unknown> = {}) {
+    const eventId = await rideEvent();
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      companyName: "Snow Bus Co",
+      pricePerSeat: "45",
+      seats: "20",
+      paymentMethods: "venmo",
+      waiverUrl: WAIVER_URL,
+      waiverSource: "organization",
+    })) {
+      form.set(key, value);
+    }
+    expect(await updateEventPartnerRideAction(eventId, form)).toEqual({
+      success: true,
+    });
+    const reg = await registration(eventId, extra);
+    const other = uniqueEmail(`ride-other-${run}`);
+    const riders = [
+      { ...person("Ride Registrant"), email: reg.email },
+      { ...person("Ben"), email: other },
+    ];
+    expect(
+      await addRideBookingAction({
+        eventId,
+        registrationId: reg.id,
+        request: { seats: 2, riders, paymentMethod: "venmo" },
+        email: false,
+      }),
+    ).toMatchObject({ success: true });
+    const bookingId = (await only(eventId)).id;
+    return { eventId, bookingId, reg, other, riders };
+  }
+
+  test("each rider gets their own link once paid, and accepts only for themselves", async () => {
+    const { eventId, bookingId, reg, other } = await ownWaiverRide();
+    expect(sentTo(other)).toHaveLength(0);
+    expect(
+      await confirmRidePaymentAction({ eventId, bookingId }),
+    ).toMatchObject({ email: "sent", waivers: { sent: 2, failed: 0 } });
+
+    // The registrant's mail never carries the other rider's link.
+    const theirs = tokenFor(other);
+    expect(theirs).toHaveLength(64);
+    expect(
+      sentTo(reg.email)
+        .map((row) => row.text)
+        .join(),
+    ).not.toContain(theirs);
+    // Nor does either carry the company's.
+    expect(sent.map((row) => row.text).join()).not.toContain(WAIVER_URL + "?");
+
+    const { data } = await open(theirs);
+    expect(data).toMatchObject({ rider_name: "Ben", accepted_at: null });
+    expect(JSON.stringify(data)).not.toContain(reg.email);
+
+    expect((await accept(theirs, null, VERSION - 1)).error?.message).toBe(
+      "WAIVER_CHANGED",
+    );
+    expect((await accept(theirs, " ")).error?.message).toBe(
+      "RIDE_GUARDIAN_NAME_INVALID",
+    );
+    expect((await accept(theirs)).error).toBeNull();
+    // Again changes nothing: the first acceptance is the record.
+    expect((await accept(theirs, "Somebody Else")).error).toBeNull();
+    const [mine, ben] = (await only(eventId)).riders;
+    expect(mine.waiverCompletedAt).toBeNull();
+    expect(ben.waiverCompletedAt).not.toBeNull();
+    expect(ben.waiverGuardianName).toBeNull();
+
+    // Staff have nothing to tick on anybody's behalf.
+    expect(
+      await setRiderWaiverAction({ eventId, riderId: mine.id, done: true }),
+    ).toHaveProperty("error.code", "conflict");
+  });
+
+  test("a guardian accepts in their own name, unless the event is 18 and over", async () => {
+    const { eventId, bookingId, other } = await ownWaiverRide();
+    await confirmRidePaymentAction({ eventId, bookingId });
+    const token = tokenFor(other);
+    const setAge = (minimum_age: number | null) =>
+      service.from("events").update({ minimum_age }).eq("id", eventId);
+    await setAge(21);
+    expect((await accept(token, "Pat Parent")).error?.message).toBe(
+      "RIDE_GUARDIAN_NOT_ALLOWED",
+    );
+    await setAge(null);
+    expect((await accept(token, "Pat Parent")).error).toBeNull();
+    expect((await only(eventId)).riders[1].waiverGuardianName).toBe(
+      "Pat Parent",
+    );
+  });
+
+  test("a registrant who accepted this version isn't asked again", async () => {
+    const { eventId, bookingId, reg } = await ownWaiverRide({
+      waiver_version: VERSION,
+      waiver_accepted_at: "2026-12-01T00:00:00Z",
+    });
+    expect(
+      await confirmRidePaymentAction({ eventId, bookingId }),
+    ).toMatchObject({ waivers: { sent: 1 } });
+    expect(tokenFor(reg.email)).toBe("");
+    expect((await only(eventId)).riders[0].waiverCompletedAt).not.toBeNull();
+  });
+
+  test("replacing a rider ends the old link, clears the acceptance and asks the new one", async () => {
+    const { eventId, bookingId, other, riders } = await ownWaiverRide();
+    await confirmRidePaymentAction({ eventId, bookingId });
+    const old = tokenFor(other);
+    await accept(old);
+    const cy = uniqueEmail(`ride-cy-${run}`);
+    expect(
+      await updateBookingRidersAction({
+        eventId,
+        bookingId,
+        riders: [riders[0], { ...person("Cy"), email: cy }],
+      }),
+    ).toEqual({ success: true });
+    await Promise.all(deferred);
+    expect((await open(old)).error?.message).toBe("LINK_INVALID");
+    expect((await only(eventId)).riders[1].waiverCompletedAt).toBeNull();
+    expect((await open(tokenFor(cy))).data).toMatchObject({ rider_name: "Cy" });
+  });
+
+  test("a link dies with the confirmation, and nobody signed in can mint one", async () => {
+    const { eventId, bookingId, other } = await ownWaiverRide();
+    await confirmRidePaymentAction({ eventId, bookingId });
+    const riderId = (await only(eventId)).riders[1].id;
+    await undoRideConfirmationAction({ eventId, bookingId });
+    expect((await accept(tokenFor(other))).error?.message).toBe("LINK_INVALID");
+    for (const [fn, args] of [
+      ["ride_waiver_recipients", { p_booking_id: bookingId }],
+      [
+        "issue_ride_waiver_link",
+        { p_rider_id: riderId, p_token_hash: "a".repeat(64) },
+      ],
+    ] as const) {
+      expect((await adminClient.rpc(fn, args)).error?.code).toBe("42501");
+    }
+  });
 });
 
 test("view-only staff read the list and change nothing; anon reads nothing", async () => {
@@ -327,6 +641,10 @@ test("view-only staff read the list and change nothing; anon reads nothing", asy
       ["confirm_ride_booking", { p_booking_id: bookingId }],
       ["undo_ride_confirmation", { p_booking_id: bookingId }],
       ["release_ride_booking", { p_booking_id: bookingId }],
+      [
+        "update_ride_booking_riders",
+        { p_booking_id: bookingId, p_riders: [person("X"), person("Y")] },
+      ],
       ["set_ride_rider_waiver", { p_rider_id: riderId, p_done: true }],
       [
         "add_ride_booking",

@@ -43,7 +43,7 @@ export const PARTY_INCLUDES_MINOR_QUESTION =
  * below, not in a sentence every tenant serves.
  */
 export const PARTY_INCLUDES_MINOR_DESCRIPTION =
-  "It helps us plan the day, and it tells us who to reach if we need to.";
+  "So we can plan the day and know who to reach.";
 
 export const PARTY_INCLUDES_MINOR_OPTIONS = [
   { value: "no", label: "No — everyone is 18 or over" },

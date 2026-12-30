@@ -26,6 +26,7 @@ import {
 } from "@/lib/person-questions-public";
 import {
   getPublicAsksAboutMinors,
+  getPublicProfileQuestionsOnForm,
   getPublicRequiresInstagram,
 } from "@/lib/registration-settings";
 import { loadEventWaiver } from "./event-waiver-data";
@@ -41,6 +42,7 @@ import {
   hasPublicEventMedia,
 } from "@/lib/public-event-gallery";
 import { EventRegistrationDisclosure } from "./event-registration-disclosure";
+import { RegisteredOrForm } from "./registered-or-form";
 import { checkRegistrationWindow } from "./event-registration-form";
 import { EventRegistrationForm } from "./event-registration-form-fields";
 import { EventSponsors } from "./event-sponsors";
@@ -50,6 +52,11 @@ import { RegistrationEmailStep } from "./registration-email-step";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { signInCodeOffered } from "@/lib/notifications/sign-in-code";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
+import {
+  offersCarpools,
+  openCarpoolQuestion,
+  type CarpoolQuestion,
+} from "@/lib/getting-there";
 import {
   loadEventViewer,
   loadRegistrationAccountOffer,
@@ -117,6 +124,8 @@ function EventDetailBody({
   minorAccompaniment,
   photoConsent,
   carpoolCostNotice,
+  carpoolQuestion,
+  carpoolMayOpen,
   rideOffer,
   rideNotice,
   photosNotice,
@@ -124,6 +133,7 @@ function EventDetailBody({
   registrationQuestions,
   profileQuestions,
   myProfileAnswers,
+  questionsOnForm,
   offersSignInCode,
   preview,
 }: {
@@ -157,8 +167,11 @@ function EventDetailBody({
    * exactly what it rendered before #599 shipped.
    */
   photoConsent: string[];
-  /** The carpool cost-split notice (#1650), empty unless the event organizes carpools. */
+  /** The carpool cost-split notice (#1650), empty unless the event offers carpools. */
   carpoolCostNotice: string[];
+  /** Which question is the carpool one (#2016), or null. */
+  carpoolQuestion: CarpoolQuestion | null;
+  carpoolMayOpen: boolean;
   /** The partner ride on offer (#2004), or null. */
   rideOffer: RideOffer | null;
   rideNotice: string[];
@@ -168,13 +181,15 @@ function EventDetailBody({
   registrationOptions: RegistrationOptionsQuestion | null;
   /** The event's registration questions (#1501), empty for most events. */
   registrationQuestions: RegistrationQuestion[];
-  /** The profile questions step 2 asks for this event (#1744), empty for most tenants. */
+  /** The profile questions registration asks for this event (#1744), empty for most tenants. */
   profileQuestions: RegistrationQuestion[];
   /**
    * A linked reader's own answers to pre-fill them with; empty for everyone
    * else, since the anonymous form is never pre-filled (#1409 section 3).
    */
   myProfileAnswers: RegistrationAnswers;
+  /** Whether those are asked on the form rather than after it (#2017). */
+  questionsOnForm: boolean;
   /** A staff preview (#1764): the form makes a test registration. */
   /**
    * Whether a visitor with no session starts with the email-first step
@@ -208,12 +223,15 @@ function EventDetailBody({
       minorAccompaniment={minorAccompaniment}
       photoConsent={photoConsent}
       carpoolCostNotice={carpoolCostNotice}
+      carpoolQuestion={carpoolQuestion}
+      carpoolMayOpen={carpoolMayOpen}
       rideOffer={rideOffer}
       rideNotice={rideNotice}
       photosNotice={photosNotice}
       registrationOptions={registrationOptions}
       registrationQuestions={registrationQuestions}
       profileQuestions={profileQuestions}
+      questionsOnForm={questionsOnForm}
       preview={preview}
     />
   );
@@ -254,8 +272,10 @@ function EventDetailBody({
            ("you're registered", "the deadline has passed") only announced a
            form that is not there. */
         <section className="mt-10 max-w-2xl">
-          {existingRegistration ? (
-            /* Already signed up. Showing the state instead of a second form
+          <RegisteredOrForm
+            registered={
+              existingRegistration ? (
+                /* Already signed up. Showing the state instead of a second form
                is the point of knowing who is reading: the database would
                refuse the duplicate anyway, and being told "you are already
                registered" after filling a form in is a worse way to learn
@@ -265,67 +285,75 @@ function EventDetailBody({
                mind is a button here until the event starts. A cancelled
                registration is not returned by `my_event_registration()`, so
                the form comes back for registering again. */
-            <div className="space-y-2">
-              <Alert>
-                <div className="rainbow-accent mb-2 w-10" />
-                <AlertDescription>
-                  You&apos;re registered
-                  {existingRegistration.party_size > 1
-                    ? `, for ${existingRegistration.party_size} of you`
-                    : ""}
-                  .
-                </AlertDescription>
-              </Alert>
-              {canCancelOwnRegistration(event.starts_at) && (
-                <CantMakeItButton
-                  registrationId={existingRegistration.registration_id}
+                <div className="space-y-2">
+                  <Alert>
+                    <div className="rainbow-accent mb-2 w-10" />
+                    <AlertDescription>
+                      You&apos;re registered
+                      {existingRegistration.party_size > 1
+                        ? `, for ${existingRegistration.party_size} of you`
+                        : ""}
+                      .
+                    </AlertDescription>
+                  </Alert>
+                  {canCancelOwnRegistration(event.starts_at) && (
+                    <CantMakeItButton
+                      registrationId={existingRegistration.registration_id}
+                      eventId={event.id}
+                      eventName={event.name}
+                    />
+                  )}
+                  <p className="app-muted text-sm">
+                    <Link href={MY_PATH_PREFIX} className="underline">
+                      See this on your account
+                    </Link>
+                  </p>
+                </div>
+              ) : null
+            }
+            form={
+              !registrationWindow.open ? (
+                <p className="app-muted text-sm">{registrationWindow.reason}</p>
+              ) : (
+                <EventRegistrationDisclosure
                   eventId={event.id}
                   eventName={event.name}
-                />
-              )}
-              <p className="app-muted text-sm">
-                <Link href={MY_PATH_PREFIX} className="underline">
-                  See this on your account
-                </Link>
-              </p>
-            </div>
-          ) : !registrationWindow.open ? (
-            <p className="app-muted text-sm">{registrationWindow.reason}</p>
-          ) : (
-            <EventRegistrationDisclosure
-              eventId={event.id}
-              eventName={event.name}
-            >
-              {viewer?.kind === "linked" ? (
-                <MyEventRegistrationForm
-                  eventId={event.id}
-                  person={viewer.person}
-                  waiver={waiver}
-                  waiverBlock={waiverBlock}
-                  waiverOnFile={viewer.waiverOnFile}
-                  asksAboutMinors={asksAboutMinors}
-                  requiresInstagram={requiresInstagram}
-                  minimumAge={parseMinimumAge(event.minimum_age)}
-                  minorAccompaniment={minorAccompaniment}
-                  photoConsent={photoConsent}
-                  carpoolCostNotice={carpoolCostNotice}
-                  rideOffer={rideOffer}
-                  rideNotice={rideNotice}
-                  photosNotice={photosNotice}
-                  registrationOptions={registrationOptions}
-                  registrationQuestions={registrationQuestions}
-                  profileQuestions={profileQuestions}
-                  profileAnswers={myProfileAnswers}
-                />
-              ) : offersSignInCode ? (
-                <RegistrationEmailStep eventId={event.id} preview={preview}>
-                  {anonymousForm}
-                </RegistrationEmailStep>
-              ) : (
-                anonymousForm
-              )}
-            </EventRegistrationDisclosure>
-          )}
+                >
+                  {viewer?.kind === "linked" ? (
+                    <MyEventRegistrationForm
+                      eventId={event.id}
+                      person={viewer.person}
+                      waiver={waiver}
+                      waiverBlock={waiverBlock}
+                      waiverOnFile={viewer.waiverOnFile}
+                      asksAboutMinors={asksAboutMinors}
+                      requiresInstagram={requiresInstagram}
+                      minimumAge={parseMinimumAge(event.minimum_age)}
+                      minorAccompaniment={minorAccompaniment}
+                      photoConsent={photoConsent}
+                      carpoolCostNotice={carpoolCostNotice}
+                      carpoolQuestion={carpoolQuestion}
+                      carpoolMayOpen={carpoolMayOpen}
+                      rideOffer={rideOffer}
+                      rideNotice={rideNotice}
+                      photosNotice={photosNotice}
+                      registrationOptions={registrationOptions}
+                      registrationQuestions={registrationQuestions}
+                      profileQuestions={profileQuestions}
+                      profileAnswers={myProfileAnswers}
+                      questionsOnForm={questionsOnForm}
+                    />
+                  ) : offersSignInCode ? (
+                    <RegistrationEmailStep eventId={event.id} preview={preview}>
+                      {anonymousForm}
+                    </RegistrationEmailStep>
+                  ) : (
+                    anonymousForm
+                  )}
+                </EventRegistrationDisclosure>
+              )
+            }
+          />
         </section>
       )}
     </>
@@ -392,14 +420,17 @@ export async function EventDetailContent({
     ? content.paragraphs("events.photo_consent")
     : [];
   // #1650. The cost-split notice, off the same read, and only on an event
-  // that organizes carpools: everywhere else the form says nothing about them.
+  // offering carpools (closed, #2016, it is not one): everywhere else the form says nothing about them.
   // The event's own words, or none, when it has set them.
-  const carpoolCostNotice = event.carpools_enabled
+  const carpoolCostNotice = offersCarpools(event)
     ? eventCarpoolNotice(
         event.carpool_cost_notice,
         content.paragraphs("events.carpool_cost_notice"),
       )
     : [];
+  const carpoolQuestion = openCarpoolQuestion(event);
+  const carpoolMayOpen =
+    event.carpools_enabled === true && event.carpool_open === false;
   // #1555. That the address will carry the photos afterward, if it will.
   const photosNotice = content.text("events.photos_notice");
   // The event's own registration question (#1407). Only where registration
@@ -416,7 +447,7 @@ export async function EventDetailContent({
   const registrationQuestions = event.registration_enabled
     ? await loadRegistrationQuestions(supabase, event.id)
     : [];
-  // The profile questions step 2 asks for this event (#1744), under the same
+  // The profile questions registration asks for this event (#1744), under the same
   // condition; a linked reader's own answers pre-fill them, nobody else's do.
   // An event can leave them out (#1946); the RPC returns none for it too.
   const profileQuestions =
@@ -437,6 +468,10 @@ export async function EventDetailContent({
   // #1647. Only where there is a registration form, like the setting above.
   const requiresInstagram = event.registration_enabled
     ? await getPublicRequiresInstagram(supabase)
+    : false;
+  // #2017. Likewise.
+  const questionsOnForm = event.registration_enabled
+    ? await getPublicProfileQuestionsOnForm(supabase)
     : false;
   // Email-first registration (#1765): only for a visitor with no session (a
   // staff preview has none), where there is a form to open, and on a tenant
@@ -549,6 +584,8 @@ export async function EventDetailContent({
             minorAccompaniment={minorAccompaniment}
             photoConsent={photoConsent}
             carpoolCostNotice={carpoolCostNotice}
+            carpoolQuestion={carpoolQuestion}
+            carpoolMayOpen={carpoolMayOpen}
             rideOffer={rideOffer}
             rideNotice={rideNotice}
             photosNotice={photosNotice}
@@ -556,6 +593,7 @@ export async function EventDetailContent({
             registrationQuestions={registrationQuestions}
             profileQuestions={profileQuestions}
             myProfileAnswers={myProfileAnswers}
+            questionsOnForm={questionsOnForm}
             offersSignInCode={offersSignInCode}
             preview={preview}
           />

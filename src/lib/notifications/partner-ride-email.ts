@@ -10,6 +10,7 @@ import {
   renderEmailShell,
   type EmailBranding,
 } from "@/lib/notifications/email-shell";
+import { rideWaiverNotice } from "@/lib/ride-waiver";
 import type { RenderedEmail } from "@/lib/notifications/rendered-email";
 import {
   rideReminderIntro,
@@ -63,7 +64,7 @@ function sectionParts(section: RideEmailSection) {
   return {
     status: rideStatusText(booking.status, section.orgName),
     lines: [
-      ...rideBookingLines(booking),
+      ...rideBookingLines(booking, section.timeZone),
       ...(owed
         ? ridePaymentLines({
             amount: booking.amount,
@@ -79,6 +80,7 @@ function sectionParts(section: RideEmailSection) {
           booking.paymentMethod.instructions,
           "Put the reference code in your payment's note so we can match it to you.",
           ...section.notice,
+          rideWaiverNotice(booking.waiverSource, booking.companyName) ?? "",
           section.besideCarpool ? RIDE_SEPARATE_FROM_CARPOOL : "",
         ].filter((paragraph) => paragraph.trim())
       : [],
@@ -114,9 +116,10 @@ export function rideSectionHtml(section: RideEmailSection | null): string {
   ]);
 }
 
-/** Riders the company still needs a waiver from: names, else a count. */
+/** Riders a waiver is still needed from: names, else a count, or "" for none. */
 function ridersOwingWaiver(booking: RideBooking): string {
   const owing = booking.riders.filter((rider) => !rider.waiverCompleted);
+  if (owing.length === 0) return "";
   const names = owing.flatMap((rider) => (rider.name ? [rider.name] : []));
   return names.length === owing.length
     ? names.join(", ")
@@ -129,13 +132,16 @@ function ridersOwingWaiver(booking: RideBooking): string {
  * registration link. An unpaid ride's section already says what is owed.
  */
 export function rideWaiverMissingText(booking: RideBooking): string {
-  if (
-    booking.status !== "confirmed" ||
-    !(booking.waiverUrl || booking.waiverInstructions)
-  ) {
+  if (booking.status !== "confirmed" || booking.waiverSource === "none") {
     return "";
   }
   const owing = ridersOwingWaiver(booking);
+  if (booking.waiverSource === "organization") {
+    return owing
+      ? `Still needed: our waiver, accepted by ${owing}. Each of them has a link by email.`
+      : "";
+  }
+  if (!booking.waiverUrl && !booking.waiverInstructions) return "";
   return owing
     ? `Still needed: ${booking.companyName}'s waiver for ${owing}. Your registration has the details.`
     : "";
@@ -246,6 +252,7 @@ export function renderRideReminderEmail(message: {
     group,
     message.eventName,
     booking.companyName,
+    booking.waiverSource,
   );
   const owing =
     group === "waiver" ? `Still needed for: ${ridersOwingWaiver(booking)}` : "";
@@ -310,9 +317,15 @@ export function renderRideConfirmedEmail(message: {
   const intro = `Your ride to ${eventName} is confirmed.`;
   const signoff = `— ${section.orgName}`;
   const waiver = waiverBlocks(booking, palette.link);
-  const hasWaiver = waiver.text.length > 0;
-  const waiverHeading = "Next: the ride company's waiver";
-  const waiverIntro = `Each rider needs to complete a waiver with ${booking.companyName} before the ride.`;
+  const own = booking.waiverSource === "organization";
+  const owing = own ? ridersOwingWaiver(booking) : "";
+  const hasWaiver = own ? owing !== "" : waiver.text.length > 0;
+  const waiverHeading = own
+    ? "Next: our waiver"
+    : "Next: the ride company's waiver";
+  const waiverIntro = own
+    ? `Each rider needs to read and accept our waiver before the ride, through a link sent to their own email address. Still needed from: ${owing}.`
+    : `Each rider needs to complete a waiver with ${booking.companyName} before the ride.`;
 
   return {
     subject: hasWaiver
@@ -341,6 +354,61 @@ export function renderRideConfirmedEmail(message: {
           : []),
         ...waiver.html,
         rideSectionHtml(section),
+        `  <p style="color: ${palette.muted}; margin: 12px 0 0;">${escapeHtml(signoff)}</p>`,
+      ]),
+    }),
+  };
+}
+
+/**
+ * One rider's own link to the organization's waiver (#2015). It may reach a
+ * parent or guardian, whose address a booking gives for a rider under 18, so
+ * it speaks about the rider rather than to them.
+ */
+export function renderRideWaiverEmail(message: {
+  riderName: string;
+  eventName: string;
+  companyName: string;
+  orgName: string;
+  minorsAllowed: boolean;
+  /** Absolute, token included. */
+  url: string;
+  siteUrl: string;
+  branding?: EmailBranding;
+}): RenderedEmail {
+  const { riderName, orgName, url } = message;
+  const branding = message.branding ?? EMPTY_EMAIL_BRANDING;
+  const palette = emailPalette(branding);
+  const eventName = message.eventName.trim() || "the event";
+  const intro = `${riderName}'s seat on the ${message.companyName} ride to ${eventName} is confirmed. ${orgName} needs each rider to read and accept its waiver before the trip.`;
+  const guardian = message.minorsAllowed
+    ? `If ${riderName} is under 18, a parent or legal guardian needs to accept it for them.`
+    : "";
+  const linkLabel = "Read and accept the waiver";
+  const linkNote = `The link is only for ${riderName}, so please don't forward it. It replaces any earlier one we sent.`;
+  const signoff = `— ${orgName}`;
+
+  return {
+    subject: `Waiver for ${riderName}'s ride to ${eventName}`,
+    text: joinTextBlocks([
+      "Hi,",
+      intro,
+      guardian,
+      `${linkLabel}: ${url}\n${linkNote}`,
+      signoff,
+    ]),
+    html: renderEmailShell({
+      orgName,
+      siteUrl: message.siteUrl,
+      branding,
+      bodyHtml: joinHtmlLines([
+        `  <p style="margin: 0 0 16px;">Hi,</p>`,
+        `  <p style="margin: 0 0 16px;">${escapeHtml(intro)}</p>`,
+        ...(guardian
+          ? [`  <p style="margin: 0 0 16px;">${escapeHtml(guardian)}</p>`]
+          : []),
+        `  <p style="margin: 0 0 4px;"><a href="${escapeHtml(url)}" style="color: ${palette.link}; font-weight: 600; text-decoration: underline;">${escapeHtml(linkLabel)}</a></p>`,
+        `  <p style="color: ${palette.muted}; font-size: 14px; margin: 0 0 20px;">${escapeHtml(linkNote)}</p>`,
         `  <p style="color: ${palette.muted}; margin: 12px 0 0;">${escapeHtml(signoff)}</p>`,
       ]),
     }),
