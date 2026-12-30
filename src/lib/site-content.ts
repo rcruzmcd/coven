@@ -2109,7 +2109,7 @@ export const SITE_CONTENT_SLOTS: readonly ContentSlot[] = [
     // software works (#2002). The organization collects the money, staff
     // confirm it, and a ride and its registration are cancelled separately.
     default: [
-      "You pay us for this ride. Your seat is held when you ask for it, and confirmed once we've received your payment.",
+      "You pay us for this ride. Your seat is not confirmed until we've received your payment.",
       "The ride is separate from your registration: cancelling the ride doesn't cancel your registration.",
     ],
   },

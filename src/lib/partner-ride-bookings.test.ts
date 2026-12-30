@@ -26,7 +26,6 @@ function booking(
     seats: 1,
     amount: 45,
     paymentMethod: "Venmo",
-    referenceCode: `RIDE-${id.toUpperCase()}`,
     status: "requested",
     requestedAt: "2026-12-01T00:00:00Z",
     paymentReportedAt: null,
@@ -128,10 +127,6 @@ describe("filters", () => {
 
   test("none shows everything, and the search narrows a filter", () => {
     expect(filterRideBookings(bookings, null)).toHaveLength(bookings.length);
-    // A payment arrives with only its reference code to go by.
-    expect(
-      filterRideBookings(bookings, null, " ride-reported ").map((r) => r.id),
-    ).toEqual(["reported"]);
     expect(filterRideBookings(bookings, null, "cy").map((r) => r.id)).toEqual([
       "owing",
     ]);

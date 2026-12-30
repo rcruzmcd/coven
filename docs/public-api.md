@@ -143,7 +143,7 @@ registration or not at all: a ride that is full or past its deadline refuses the
 whole registration with `conflict`, so offer to register without it.
 
 The seats are held, **not confirmed**, until the organization receives the
-payment. The amount, how to pay, the reference code and a link to report the
+payment. The amount, how to pay and a link to report the
 payment are in the confirmation email, not in this API's response.
 
 ## Photo consent

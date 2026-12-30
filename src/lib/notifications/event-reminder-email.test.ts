@@ -134,7 +134,6 @@ describe("the partner ride in the reminder (#2007)", () => {
       seats: 2,
       amount: 90,
       paymentDeadline: "2026-03-10T17:00:00Z",
-      referenceCode: "RIDE-ABC234",
       paymentMethod: {
         key: "venmo",
         label: "Venmo",
@@ -189,7 +188,7 @@ describe("the partner ride in the reminder (#2007)", () => {
       ride: ride("requested"),
     });
     expect(text).toContain("Amount due: $90.00");
-    expect(text).toContain("RIDE-ABC234");
+    expect(text).toContain("Put the name you registered with");
     expect(text).not.toContain("Still needed");
   });
 });

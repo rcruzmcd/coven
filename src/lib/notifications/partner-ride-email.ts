@@ -21,6 +21,7 @@ import {
   RIDE_CARD_HEADING,
   RIDE_SEPARATE_FROM_CARPOOL,
   rideBookingLines,
+  RIDE_PAYMENT_NOTE,
   ridePaymentLines,
   rideStatusText,
   type RideBooking,
@@ -69,7 +70,6 @@ function sectionParts(section: RideEmailSection) {
         ? ridePaymentLines({
             amount: booking.amount,
             method: booking.paymentMethod,
-            referenceCode: booking.referenceCode,
             deadline: booking.paymentDeadline,
             timeZone: section.timeZone,
           })
@@ -78,7 +78,7 @@ function sectionParts(section: RideEmailSection) {
     paragraphs: owed
       ? [
           booking.paymentMethod.instructions,
-          "Put the reference code in your payment's note so we can match it to you.",
+          RIDE_PAYMENT_NOTE,
           ...section.notice,
           rideWaiverNotice(booking.waiverSource, booking.companyName) ?? "",
           section.besideCarpool ? RIDE_SEPARATE_FROM_CARPOOL : "",

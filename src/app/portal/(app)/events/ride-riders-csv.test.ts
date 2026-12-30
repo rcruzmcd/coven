@@ -15,7 +15,6 @@ function booking(
     seats: riders.length,
     amount: 45,
     paymentMethod: "Venmo",
-    referenceCode: "RIDE-SECRET",
     status,
     requestedAt: "2026-12-01T00:00:00Z",
     paymentReportedAt: null,
@@ -67,7 +66,6 @@ describe("rideRidersCsv", () => {
       "Di,Di@example.test,212-555-0100,To check,No",
       "",
     ]);
-    expect(csv).not.toContain("RIDE-SECRET");
   });
 
   test("names each rider's stop where the ride has any, and no waiver where it needs none", () => {

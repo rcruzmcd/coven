@@ -21,7 +21,6 @@ type BookingRow = {
   seats: number;
   unit_price: number;
   payment_method: string;
-  reference_code: string;
   status: RideBookingStatus;
   created_at: string;
   payment_reported_at: string | null;
@@ -95,7 +94,7 @@ export async function loadEventRide(
     supabase
       .from("event_ride_bookings")
       .select(
-        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, last_reminded_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, email, phone, stop_key, waiver_completed_at, waiver_marked_by, waiver_accepted_at, waiver_guardian_name, waiver_link_sent_at)",
+        "id, registration_id, seats, unit_price, payment_method, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, last_reminded_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, email, phone, stop_key, waiver_completed_at, waiver_marked_by, waiver_accepted_at, waiver_guardian_name, waiver_link_sent_at)",
       )
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
@@ -164,7 +163,6 @@ export async function loadEventRide(
           paymentMethod:
             methods.find((method) => method.key === row.payment_method)
               ?.label ?? row.payment_method,
-          referenceCode: row.reference_code,
           status: row.status,
           requestedAt: row.created_at,
           paymentReportedAt: row.payment_reported_at,

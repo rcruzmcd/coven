@@ -24,7 +24,6 @@ function booking(
     seats: 1,
     amount: 45,
     paymentMethod: "Venmo",
-    referenceCode: `RIDE-${id}`,
     status,
     requestedAt: hoursAgo(100),
     paymentReportedAt: null,
