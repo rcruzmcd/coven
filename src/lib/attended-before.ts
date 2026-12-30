@@ -33,7 +33,7 @@ export const ATTENDED_BEFORE_QUESTION =
  * changes anything about the registration, because it does not.
  */
 export const ATTENDED_BEFORE_DESCRIPTION =
-  "Optional. It helps us look after people who are new, and helps us find you if you ever ask us for your records.";
+  "Optional. It helps us look after new people, and find your records if you ask for them.";
 
 /**
  * The placeholder, which is also how the question goes unanswered: leaving the

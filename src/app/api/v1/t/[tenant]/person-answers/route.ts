@@ -3,7 +3,7 @@ import { personAnswersSchema } from "@/lib/api/schemas";
 
 /**
  * Answer the organization's profile questions after registering (#1746):
- * the site's registration step 2, for a headless consumer.
+ * the site's questions after registering, for a headless consumer.
  *
  * Keyed by question key, because the questions' ids are not readable from
  * outside. The registration id is the credential, for a day, and the form is

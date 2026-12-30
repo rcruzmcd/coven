@@ -22,7 +22,7 @@ function toQuestions(rows: readonly Record<string, unknown>[] | null) {
 }
 
 /**
- * The questions registration step 2 asks for one event: questions only, with
+ * The questions registration asks for one event: questions only, with
  * no answers, because the form is never pre-filled for a registrant matched
  * from a typed email (#1409 section 3). Empty for a tenant asking none.
  */

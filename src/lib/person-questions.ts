@@ -97,7 +97,7 @@ export type PersonAnswerRow = {
 };
 
 /**
- * The form field registration step 2's profile answers travel in, beside
+ * The form field a registrant's profile answers travel in, beside
  * #1501's `registrationAnswers`.
  */
 export const PROFILE_ANSWERS_FIELD = "profileAnswers";
@@ -154,7 +154,7 @@ export const PERSON_ANSWER_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
- * What is wrong with step 2's profile answers, or null (#1744). The step is
+ * What is wrong with a registrant's profile answers, or null (#1744). They are
  * skippable: answering nothing is never wrong, and only a form that answers
  * something is held to `required` on the questions it shows -- the rule
  * `apply_person_answers()` applies to the registration form.

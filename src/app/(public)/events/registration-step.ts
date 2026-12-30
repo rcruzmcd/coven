@@ -37,7 +37,7 @@ const ABOUT_ERROR_CODES = new Set([
   ...REGISTRATION_CONTACT_ERROR_CODES,
 ]);
 
-/** RPC error codes about something typed on "This event". */
+/** RPC error codes about something typed on "Your group". */
 const EVENT_ERROR_CODES = new Set([
   "INVALID_PARTY_SIZE",
   MINOR_CONTACTS_REQUIRED_CODE,
@@ -72,7 +72,7 @@ export function registrationErrorStep(code: string): RegistrationStep {
 
 /**
  * The form fields `parseEventRegistrationForm` can refuse that belong to
- * "This event". Every other field it checks is on "About you".
+ * "Your group". Every other field it checks is on "About you".
  */
 const EVENT_FIELDS = new Set([
   "partySize",

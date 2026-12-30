@@ -6,9 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { PronounsField } from "@/components/pronouns-field";
-import { AttendedBeforeField } from "@/components/attended-before-field";
 import {
   EMPTY_MINOR_CONTACTS,
   MinorAccompanimentFields,
@@ -34,16 +32,10 @@ import {
 import { waiverAcceptanceLabel } from "@/lib/photo-consent";
 import { RegistrationOptionCountsField } from "@/components/registration-option-counts-field";
 import { RegistrationQuestionsFields } from "@/components/registration-questions-fields";
-import { ProfileQuestionsFieldset } from "@/components/profile-questions-fieldset";
-import {
-  PROFILE_ANSWERS_FIELD,
-  profileAnswersError,
-} from "@/lib/person-questions";
 import {
   answerSummaryRows,
   answersError,
   draftToAnswers,
-  answersToDraft,
   emptyAnswerDraft,
   setAnswersField,
   type AnswerDraft,
@@ -75,11 +67,11 @@ import { RegistrationSteps } from "./registration-steps";
 import { GettingThereFields } from "./getting-there-fields";
 import { useGettingThere } from "./use-getting-there";
 import { trackForm } from "@/lib/analytics/form-events";
-import {
-  attendedBeforeRows,
-  contactSummaryRows,
-  eventSummaryRows,
-} from "./registration-summary";
+import { contactSummaryRows, eventSummaryRows } from "./registration-summary";
+import { AboutYouQuestions } from "./about-you-questions";
+import { useAboutYouAnswers } from "./use-about-you-answers";
+import { RegistrationFollowUp } from "./registration-follow-up";
+import { RegistrationNoteField } from "./registration-note-field";
 
 /**
  * Registering as yourself (#1165).
@@ -92,11 +84,10 @@ import {
  * `/my/details` -- where a name is saved and an address is confirmed before it
  * moves.
  *
- * The rest is about this one attendance and travels on the registration alone:
- * a phone number corrected here reaches the organizer of this event and does
- * not silently rewrite the record. The one exception is the profile
- * questions (#1744), which describe the person rather than this attendance:
- * they start from the record and are written back to it.
+ * The rest is about this one attendance and travels on the registration alone.
+ * The one exception is the profile questions (#1744), which describe the
+ * person rather than this attendance: they start from the record and are
+ * written back to it.
  */
 export function MyEventRegistrationForm({
   eventId,
@@ -118,7 +109,8 @@ export function MyEventRegistrationForm({
   registrationOptions = null,
   registrationQuestions = [],
   profileQuestions = [],
-  profileAnswers: storedProfileAnswers = {},
+  profileAnswers = {},
+  questionsOnForm = false,
 }: {
   eventId: string;
   person: MyContactDetails;
@@ -211,8 +203,15 @@ export function MyEventRegistrationForm({
    */
   profileQuestions?: RegistrationQuestion[];
   profileAnswers?: RegistrationAnswers;
+  /**
+   * Whether this organization keeps the optional questions about the person on
+   * the form (#2017). Off, the default, they are asked on the success screen.
+   */
+  questionsOnForm?: boolean;
 }) {
-  const [phone, setPhone] = useState(person.phone ?? "");
+  // The number on their record, as before. It is changed on /my/details rather
+  // than here (#2017), and the review step shows it.
+  const phone = person.phone ?? "";
   const [pronouns, setPronouns] = useState(person.pronouns ?? "");
   // #1647. The handle starts from their record, as it always has; the
   // no-Instagram contact is about this registration and starts empty.
@@ -220,12 +219,11 @@ export function MyEventRegistrationForm({
     contactValuesFrom({ instagram_handle: person.instagram_handle }),
   );
   const [partySize, setPartySize] = useState("1");
-  // Empty until they say otherwise (#1259). Deliberately not seeded from
-  // `my_event_history()`: prefilling it would cost this public page a second
-  // round trip to pre-tick a control that is one click either way, and it
-  // would blur the one self-reported answer into the derived figure it exists
-  // to sit beside.
-  const [attendedBefore, setAttendedBefore] = useState("");
+  // Used only where they are on the form; the success screen's prompt holds its
+  // own. The profile questions start from their own record: this reader is
+  // signed in and linked to it, the only case where prefilling discloses
+  // nothing.
+  const aboutYou = useAboutYouAnswers(profileQuestions, profileAnswers);
   // #685. Required here as on the anonymous form, and starting empty for the
   // same reason: holding an account says nothing about who is coming with you.
   const [partyIncludesMinor, setPartyIncludesMinor] = useState("");
@@ -250,12 +248,6 @@ export function MyEventRegistrationForm({
   });
   const { ride } = travel;
   const answers = draftToAnswers(registrationQuestions, travel.answerDraft);
-  // #1744. From their own record -- this reader is signed in and linked to
-  // it, which is the only case where prefilling discloses nothing.
-  const [profileDraft, setProfileDraft] = useState<AnswerDraft>(() =>
-    answersToDraft(profileQuestions, storedProfileAnswers),
-  );
-  const profileAnswers = draftToAnswers(profileQuestions, profileDraft);
   const [profileAnswersNotSaved, setProfileAnswersNotSaved] = useState<
     string | null
   >(null);
@@ -283,6 +275,12 @@ export function MyEventRegistrationForm({
       return;
     }
 
+    const aboutProblem = questionsOnForm ? aboutYou.problem() : null;
+    if (aboutProblem) {
+      setError({ message: aboutProblem, step: "about" });
+      return;
+    }
+
     if (registrationOptions) {
       const message = optionCountsError(optionCounts, Number(partySize));
       if (message) {
@@ -299,15 +297,6 @@ export function MyEventRegistrationForm({
           ? "travel"
           : "event",
       });
-      return;
-    }
-
-    const profileProblem = profileAnswersError(
-      profileQuestions,
-      profileAnswers,
-    );
-    if (profileProblem) {
-      setError({ message: profileProblem.message, step: "event" });
       return;
     }
 
@@ -331,15 +320,12 @@ export function MyEventRegistrationForm({
     }
     if (registrationOptions) setOptionCounts(formData, optionCounts);
     if (registrationQuestions.length > 0) setAnswersField(formData, answers);
-    if (profileQuestions.length > 0) {
-      setAnswersField(formData, profileAnswers, PROFILE_ANSWERS_FIELD);
-    }
     if (rideRequest) setRideFields(formData, rideRequest);
     formData.set("notes", notes);
     formData.set("phone", phone);
     formData.set("pronouns", pronouns);
     setContactFields(formData, contact, requiresInstagram);
-    formData.set("attendedBefore", attendedBefore);
+    if (questionsOnForm) aboutYou.setFields(formData);
     if (asksAboutMinors) {
       formData.set(MINORS_ASKED_FIELD, "on");
       formData.set("partyIncludesMinor", partyIncludesMinor);
@@ -376,36 +362,46 @@ export function MyEventRegistrationForm({
 
   if (registrationId) {
     return (
-      <Alert>
-        <div className="rainbow-accent mb-2 w-10" />
-        <AlertDescription>
-          You&apos;re registered! We look forward to seeing you there.
-          <span className="mt-1 block">
-            {person.email
-              ? `We've emailed a copy to ${person.email}.`
-              : "It is on your account."}{" "}
-            <Link href={MY_PATH_PREFIX} className="underline">
-              See it on your account
-            </Link>
-            .
-          </span>
-          {ride && (
-            <span className="mt-3 block">
-              Your ride seats are held.{" "}
-              <Link
-                href={myRegistrationClaimPath(registrationId)}
-                className="underline"
-              >
-                See how to pay
+      <div>
+        <Alert>
+          <div className="rainbow-accent mb-2 w-10" />
+          <AlertDescription>
+            You&apos;re registered! We look forward to seeing you there.
+            <span className="mt-1 block">
+              {person.email
+                ? `We've emailed a copy to ${person.email}.`
+                : "It is on your account."}{" "}
+              <Link href={MY_PATH_PREFIX} className="underline">
+                See it on your account
               </Link>
               .
             </span>
-          )}
-          {profileAnswersNotSaved && (
-            <span className="mt-3 block">{profileAnswersNotSaved}</span>
-          )}
-        </AlertDescription>
-      </Alert>
+            {ride && (
+              <span className="mt-3 block">
+                Your ride seats are held.{" "}
+                <Link
+                  href={myRegistrationClaimPath(registrationId)}
+                  className="underline"
+                >
+                  See how to pay
+                </Link>
+                .
+              </span>
+            )}
+            {profileAnswersNotSaved && (
+              <span className="mt-3 block">{profileAnswersNotSaved}</span>
+            )}
+          </AlertDescription>
+        </Alert>
+        {!questionsOnForm && (
+          <RegistrationFollowUp
+            idPrefix="my-registration"
+            registrationId={registrationId}
+            profileQuestions={profileQuestions}
+            profileAnswers={profileAnswers}
+          />
+        )}
+      </div>
     );
   }
 
@@ -438,26 +434,6 @@ export function MyEventRegistrationForm({
             <p className="app-muted text-sm">{photosNotice}</p>
           )}
 
-          <Field orientation="responsive">
-            <Field>
-              <FieldLabel htmlFor="my-registration-phone">Phone</FieldLabel>
-              <Input
-                id="my-registration-phone"
-                type="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-              <FieldDescription>
-                For this event only. We keep what is on your record.
-              </FieldDescription>
-            </Field>
-            <PronounsField
-              id="my-registration-pronouns"
-              value={pronouns}
-              onChange={setPronouns}
-            />
-          </Field>
-
           <InstagramOrContactFields
             idPrefix="my-registration"
             values={contact}
@@ -467,24 +443,26 @@ export function MyEventRegistrationForm({
             instagramLabel="Instagram"
           />
 
-          {/* The same question the anonymous form asks, in the same words, from
-                the same component (#1259). This reader is the one place the ticket
-                allows it to be skipped or prefilled from their own history, and it
-                is neither: a self-reported answer is a different fact from the
-                check-in ledger, and the ledger only knows the events this tenant
-                ran here. */}
-          <AttendedBeforeField
-            id="my-registration-attended-before"
-            value={attendedBefore}
-            onChange={setAttendedBefore}
+          <PronounsField
+            id="my-registration-pronouns"
+            value={pronouns}
+            onChange={setPronouns}
           />
+
+          {questionsOnForm && (
+            <AboutYouQuestions
+              idPrefix="my-registration"
+              about={aboutYou}
+              disabled={isPending}
+            />
+          )}
         </>
       }
       event={
         <>
           <Field>
             <FieldLabel htmlFor="my-registration-party">
-              How many of you?
+              Number attending
             </FieldLabel>
             <Input
               id="my-registration-party"
@@ -548,28 +526,15 @@ export function MyEventRegistrationForm({
             include={({ id }) => !travel.questionIds.has(id)}
             disabled={isPending}
           />
-          <ProfileQuestionsFieldset
-            idPrefix="my-registration"
-            questions={profileQuestions}
-            draft={profileDraft}
-            onChange={setProfileDraft}
-            disabled={isPending}
-            skippable
-          />
           {!travel.carpool && (
             <CarpoolCostNotice paragraphs={travel.costNotice} />
           )}
-          <Field>
-            <FieldLabel htmlFor="my-registration-notes">
-              Anything we should know?
-            </FieldLabel>
-            <Textarea
-              id="my-registration-notes"
-              rows={3}
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </Field>
+          <RegistrationNoteField
+            id="my-registration-notes"
+            value={notes}
+            onChange={setNotes}
+            disabled={isPending}
+          />
         </>
       }
       travel={
@@ -601,7 +566,7 @@ export function MyEventRegistrationForm({
             ? [{ label: "Pronouns", value: pronouns.trim() }]
             : []),
           ...contactSummaryRows(contact, requiresInstagram),
-          ...attendedBeforeRows(attendedBefore),
+          ...(questionsOnForm ? aboutYou.summaryRows() : []),
         ],
         event: eventSummaryRows({
           partySize,
@@ -610,14 +575,11 @@ export function MyEventRegistrationForm({
           confirmedMinimumAge: adultsOnlyConfirmed ? minimumAge : null,
           registrationOptions,
           optionCounts,
-          answers: [
-            ...answerSummaryRows(
-              registrationQuestions,
-              answers,
-              ({ id }) => !travel.questionIds.has(id),
-            ),
-            ...answerSummaryRows(profileQuestions, profileAnswers),
-          ],
+          answers: answerSummaryRows(
+            registrationQuestions,
+            answers,
+            ({ id }) => !travel.questionIds.has(id),
+          ),
           notes,
         }),
         travel: travel.summaryRows(answers),

@@ -42,6 +42,36 @@ export async function getPublicRequiresInstagram(
 }
 
 /**
+ * Whether the tenant the request host resolves to asks the optional questions
+ * about a person on the registration form (#2017) rather than after it. False
+ * on a failed read: after is every tenant's default, and nothing is lost.
+ */
+export async function getPublicProfileQuestionsOnForm(
+  supabase: SupabaseClient,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("public_registration_settings")
+    .select("profile_questions_on_form")
+    .maybeSingle();
+  if (error || !data) return false;
+  return data.profile_questions_on_form === true;
+}
+
+/**
+ * The current tenant's setting for the same (#2017), for the portal switch.
+ * Null when the caller may not change it (events:manage).
+ */
+export async function getRegistrationProfileQuestionsOnForm(
+  supabase: SupabaseClient,
+): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc(
+    "registration_profile_questions_on_form",
+  );
+  if (error || typeof data !== "boolean") return null;
+  return data;
+}
+
+/**
  * The current tenant's Instagram requirement (#1647), for the portal switch.
  * Null when the caller may not change it (events:manage).
  */

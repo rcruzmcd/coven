@@ -12109,6 +12109,7 @@ export type Database = {
       public_registration_settings: {
         Row: {
           asks_about_minors: boolean | null;
+          profile_questions_on_form: boolean | null;
           requires_instagram: boolean | null;
           service_area: string[] | null;
         };
@@ -14483,6 +14484,7 @@ export type Database = {
           value: Json;
         }[];
       };
+      registration_profile_questions_on_form: { Args: never; Returns: boolean };
       registration_requires_instagram: { Args: never; Returns: boolean };
       registration_service_area: { Args: never; Returns: Json };
       registrations_needing_answer_backfill: {
@@ -15166,6 +15168,14 @@ export type Database = {
         Args: { p_id: string; p_issue: Json; p_pages: Json };
         Returns: undefined;
       };
+      save_registrant_attended_before: {
+        Args: {
+          p_attended_before: boolean;
+          p_ip_address?: unknown;
+          p_registration_id: string;
+        };
+        Returns: undefined;
+      };
       save_registrant_person_answers: {
         Args: {
           p_answers: Json;
@@ -15440,6 +15450,10 @@ export type Database = {
           p_preferred_contact_method: string;
           p_registration_id: string;
         };
+        Returns: undefined;
+      };
+      set_registration_profile_questions_on_form: {
+        Args: { p_enabled: boolean };
         Returns: undefined;
       };
       set_registration_requires_instagram: {

@@ -129,7 +129,7 @@ export async function registerMyselfForEventAction(
 
   // #1744, as on the anonymous path.
   const profile = parseProfileAnswers(formData);
-  if ("error" in profile) return { error: profile.error, step: "event" };
+  if ("error" in profile) return { error: profile.error, step: "about" };
 
   // #1647, as on the anonymous path.
   const contact = parseRegistrationContact(formData);

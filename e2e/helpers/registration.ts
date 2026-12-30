@@ -48,8 +48,8 @@ export async function sayNoMinors(scope: Locator) {
 }
 
 /**
- * Answers the riding questions, which the seeded tenant asks on step 2 as
- * profile questions (#1746, seeded like Chatter Snow's). The discipline is
+ * Answers the riding questions, which the seeded tenant asks after
+ * registering (#2017) as profile questions (#1746, seeded like Chatter Snow's). The discipline is
  * optional but its level is required once shown, so one discipline and one
  * level is the shortest complete answer. The mountain is left alone.
  */
@@ -66,14 +66,14 @@ export async function answerRiding(scope: Locator) {
 }
 
 /**
- * Registration is three steps at every width (#1413): "About you", "This
- * event", then "Review and agree" with the notices, the agreement and the
+ * Registration is three steps at every width (#1413): "About you", "Your
+ * group", then "Review and agree" with the notices, the agreement and the
  * button. These move through them, so a spec says where it is going rather
  * than how many times to press Next.
  */
-export async function continueToThisEvent(scope: Locator) {
+export async function continueToYourGroup(scope: Locator) {
   await scope.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(scope.getByRole("group", { name: /This event/ })).toBeVisible();
+  await expect(scope.getByRole("group", { name: /Your group/ })).toBeVisible();
 }
 
 /** From either earlier step to "Review and agree". */
