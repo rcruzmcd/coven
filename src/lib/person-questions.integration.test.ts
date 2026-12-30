@@ -551,7 +551,7 @@ describe("apply_person_answers, through the staff form", () => {
 });
 
 describe("save_registrant_person_answers (anonymous, after registration)", () => {
-  test("holds to required, writes nothing for nothing, and never clears", async () => {
+  test("writes nothing for nothing, and never clears", async () => {
     const fixture = rider();
     await saved(fixture);
     const eventId = await event();
@@ -560,15 +560,6 @@ describe("save_registrant_person_answers (anonymous, after registration)", () =>
     // Skipped: nothing written.
     expect((await saveRegistrant(registrationId, {})).error).toBeNull();
     expect(await answersOf(personId)).toEqual({});
-
-    // A discipline without its level is refused.
-    expect(
-      (
-        await saveRegistrant(registrationId, {
-          [fixture.discipline.id]: fixture.discipline.ski.id,
-        })
-      ).error?.message,
-    ).toBe("PERSON_ANSWERS_REQUIRED");
 
     expect(
       (
@@ -590,8 +581,7 @@ describe("save_registrant_person_answers (anonymous, after registration)", () =>
         .error?.message,
     ).toBe("PERSON_ANSWERS_INVALID");
 
-    // A later partial answer leaves the stored ones standing, and a stored
-    // level satisfies required.
+    // A later partial answer leaves the stored ones standing.
     expect(
       (
         await saveRegistrant(registrationId, {
@@ -602,6 +592,70 @@ describe("save_registrant_person_answers (anonymous, after registration)", () =>
     ).toBeNull();
     answers = await answersOf(personId);
     expect(answers[fixture.ski.id].value).toBe(fixture.ski.beginner.id);
+    await clearQuestions();
+  });
+
+  // #2022. Anybody can register with somebody else's email, so what a call
+  // answers must not depend on what that person has stored.
+  test("answers the same whether or not the person has answers stored", async () => {
+    const fixture = rider();
+    const retired: Option = {
+      id: uuid(),
+      key: "retired",
+      label: "Retired",
+      archived: true,
+    };
+    fixture.questions[1].options!.push(retired);
+    await saved(fixture);
+    const { discipline, ski } = fixture;
+
+    const calls: [string, Record<string, unknown>, string | undefined][] = [
+      [
+        "required follow-up left out",
+        { [discipline.id]: discipline.ski.id },
+        undefined,
+      ],
+      [
+        "follow-up without the question that shows it",
+        { [ski.id]: ski.beginner.id },
+        undefined,
+      ],
+      [
+        "bad follow-up without the question that shows it",
+        { [ski.id]: "nonsense" },
+        "PERSON_ANSWERS_INVALID",
+      ],
+      [
+        "archived option",
+        { [discipline.id]: discipline.ski.id, [ski.id]: retired.id },
+        undefined,
+      ],
+    ];
+    for (const [name, answers, expected] of calls) {
+      const blank = await register(await event());
+      const known = await register(await event());
+      const stored = await service.from("person_answers").insert(
+        [
+          { id: discipline.id, value: discipline.ski.id, text: "Ski" },
+          { id: ski.id, value: retired.id, text: "Retired" },
+        ].map((answer) => ({
+          tenant_id: tenantId,
+          person_id: known.personId,
+          question_id: answer.id,
+          kind: "single_choice",
+          value: answer.value,
+          answer_text: answer.text,
+          prompt_as_shown: "Asked before",
+          answered_via: "staff",
+        })),
+      );
+      if (stored.error) throw stored.error;
+
+      for (const { registrationId } of [blank, known]) {
+        const { error } = await saveRegistrant(registrationId, answers);
+        expect([name, error?.message]).toEqual([name, expected]);
+      }
+    }
     await clearQuestions();
   });
 
