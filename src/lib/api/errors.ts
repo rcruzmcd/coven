@@ -294,6 +294,13 @@ const RPC_ERRORS: Record<
       "answers names a question this event does not have, or an answer that does not fit its question's kind, options or bounds.",
     field: "answers",
   },
+  // #2016
+  CARPOOL_CLOSED: {
+    code: "conflict",
+    message:
+      "This event is not offering carpools at the moment, so its carpool question is not in registration_questions. Leave it out of answers.",
+    field: "answers",
+  },
   // #2004
   RIDE_NOT_OFFERED: {
     code: "conflict",

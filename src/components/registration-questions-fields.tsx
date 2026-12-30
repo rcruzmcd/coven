@@ -50,6 +50,7 @@ export function RegistrationQuestionsFields({
   questions,
   draft,
   onChange,
+  include = () => true,
   required = true,
   disabled,
 }: {
@@ -57,22 +58,30 @@ export function RegistrationQuestionsFields({
   questions: readonly RegistrationQuestion[];
   draft: AnswerDraft;
   onChange: (draft: AnswerDraft) => void;
+  /**
+   * Which of `questions` to ask here, where a form splits them over two steps
+   * (#2016). All of them are still given, since a condition may name one asked
+   * elsewhere.
+   */
+  include?: (question: RegistrationQuestion) => boolean;
   required?: boolean;
   disabled?: boolean;
 }) {
   return (
     <>
-      {visibleQuestions(questions, draft).map((question) => (
-        <QuestionField
-          key={question.id}
-          id={`${idPrefix}-question-${question.id}`}
-          question={question}
-          value={draft[question.id]}
-          onChange={(value) => onChange({ ...draft, [question.id]: value })}
-          required={required && question.required}
-          disabled={disabled}
-        />
-      ))}
+      {visibleQuestions(questions, draft)
+        .filter(include)
+        .map((question) => (
+          <QuestionField
+            key={question.id}
+            id={`${idPrefix}-question-${question.id}`}
+            question={question}
+            value={draft[question.id]}
+            onChange={(value) => onChange({ ...draft, [question.id]: value })}
+            required={required && question.required}
+            disabled={disabled}
+          />
+        ))}
     </>
   );
 }

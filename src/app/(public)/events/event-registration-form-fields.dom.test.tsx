@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 mock.module("server-only", () => ({}));
 
 type RegisterForEventResult =
-  | { error: string; step: "about" | "event" | "review" }
+  | { error: string; step: "about" | "event" | "travel" | "review" }
   | {
       success: true;
       registrationId: string;
@@ -1144,7 +1144,11 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     ],
   };
   const rideBox = () =>
-    screen.getByRole("checkbox", { name: "Request seats on this ride" });
+    screen.getByRole("radio", { name: "Snow Bus Co, $45.00 per seat" });
+  const ownWay = () =>
+    screen.getByRole("radio", { name: "I'll get there myself" });
+  const next = () =>
+    userEvent.click(screen.getByRole("button", { name: "Next" }));
 
   beforeEach(() => {
     registerForEventActionMock.mockClear();
@@ -1171,14 +1175,25 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     show(OFFER);
     await fillAboutYou();
     await toThisEvent();
-    expect(screen.getByText("$45.00 per seat")).toBeVisible();
+    await next();
+    expect(screen.getByText("Step 3 of 4")).toBeVisible();
+    // Nothing about the ride but its name and price until it is chosen.
+    expect(screen.queryByText("Union Square, 6 AM")).toBeNull();
+    // And a choice has to be made.
+    await next();
+    expect(screen.getByText("Step 3 of 4")).toBeVisible();
     await userEvent.click(rideBox());
+    expect(screen.getByText("Union Square, 6 AM")).toBeVisible();
+    expect(screen.queryAllByText("Company", { selector: "dt" })).toHaveLength(
+      0,
+    );
     // Whoever is registering, until they say otherwise.
     expect(screen.getByLabelText(/Full name/)).toHaveValue("Jane");
     await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(screen.getByText("1 seat: Jane")).toBeVisible();
+    expect(screen.getAllByText("$45.00")[0]).toBeVisible();
     expect(screen.getByText("Venmo: @org-pays")).toBeVisible();
     // On the ride itself too, a step back and hidden.
     expect(
@@ -1202,11 +1217,12 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
   test("a ride that filled up meanwhile keeps the form, on its step", async () => {
     registerForEventActionMock.mockResolvedValueOnce({
       error: "There aren't enough seats left.",
-      step: "event",
+      step: "travel",
     });
     show(OFFER);
     await fillAboutYou();
     await toThisEvent();
+    await next();
     await userEvent.click(rideBox());
     await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
     await submit();
@@ -1217,24 +1233,136 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     expect(screen.getByLabelText(/Full name/)).toHaveValue("Jane");
   });
 
-  test("is optional, and a full one says so without stopping anybody", async () => {
+  test("a full one says so and can't be chosen, without stopping anybody", async () => {
     show({ ...OFFER, seatsLeft: 0 });
     await fillAboutYou();
     await toThisEvent();
+    await next();
     expect(screen.getByText(/This ride is full/)).toBeVisible();
-    expect(
-      screen.queryByRole("checkbox", { name: /Request seats/ }),
-    ).toBeNull();
+    expect(rideBox()).toBeDisabled();
+    await userEvent.click(ownWay());
     await submit();
     expect(lastSubmission().rideSeats).toBeUndefined();
   });
 
-  test("says nothing about a ride where there is none", async () => {
+  test("says nothing about a ride where there is none, in three steps", async () => {
     show(null);
     await fillAboutYou();
     await toThisEvent();
+    expect(screen.getByText("Step 2 of 3")).toBeVisible();
     expect(screen.queryByText(/ride/i)).toBeNull();
     await submit();
     expect(Object.keys(lastSubmission()).join()).not.toMatch(/ride/i);
+  });
+
+  describe("beside a carpool question (#2016)", () => {
+    const base = {
+      help: null,
+      min_value: null,
+      max_value: null,
+      show_if: null,
+      options: [],
+    };
+    const QUESTIONS: RegistrationQuestion[] = [
+      {
+        ...base,
+        id: "diet",
+        kind: "short_text",
+        prompt: "Diet",
+        required: false,
+      },
+      {
+        ...base,
+        id: "carpool",
+        kind: "single_choice",
+        prompt: "Carpool to this event?",
+        required: true,
+        options: [
+          { id: "none", label: "No thanks" },
+          { id: "need", label: "I need a ride" },
+          { id: "drive", label: "I can drive" },
+        ],
+      },
+      {
+        ...base,
+        id: "seats",
+        kind: "number",
+        prompt: "Open seats",
+        required: true,
+        show_if: { any: [{ question_id: "carpool", option_ids: ["drive"] }] },
+      },
+    ];
+    const answers = () => JSON.parse(lastSubmission().registrationAnswers);
+
+    async function reachTravel(
+      props: Partial<Parameters<typeof EventRegistrationForm>[0]> = {},
+    ) {
+      render(
+        <EventRegistrationForm
+          eventId="event-1"
+          asksAboutMinors={false}
+          rideOffer={OFFER}
+          registrationQuestions={QUESTIONS}
+          carpoolQuestion={{ questionId: "carpool", ownWayOptionId: "none" }}
+          carpoolCostNotice={["Split it."]}
+          {...props}
+        />,
+      );
+      await fillAboutYou();
+      await toThisEvent();
+      expect(screen.getByLabelText(/Diet/)).toBeVisible();
+      expect(screen.queryByText("Carpool to this event?")).toBeNull();
+      await next();
+    }
+
+    test("is one choice, with its own option folded into theirs", async () => {
+      await reachTravel();
+      expect(
+        screen
+          .getAllByRole("radio")
+          .map((radio) => (radio as HTMLInputElement).value),
+      ).toEqual(["ride", "own", "need", "drive"]);
+      await userEvent.click(ownWay());
+      await submit();
+      expect(answers()).toEqual({ carpool: "none" });
+      expect(lastSubmission().rideSeats).toBeUndefined();
+    });
+
+    test("asks a carpool option's follow-up and shows its costs", async () => {
+      await reachTravel();
+      expect(screen.queryByText("Split it.")).toBeNull();
+      await userEvent.click(screen.getByRole("radio", { name: "I can drive" }));
+      expect(screen.getAllByText("Split it.")[0]).toBeVisible();
+      await next();
+      // Required, and on this step.
+      expect(screen.getByText("Step 3 of 4")).toBeVisible();
+      await userEvent.type(screen.getByLabelText(/Open seats/), "3");
+      await submit();
+      expect(answers()).toEqual({ carpool: "drive", seats: 3 });
+    });
+
+    test("a rider answers it as no carpool, and keeps their details on a change of mind", async () => {
+      await reachTravel();
+      await userEvent.click(rideBox());
+      await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
+      await userEvent.click(ownWay());
+      expect(screen.queryByLabelText(/Phone/)).toBeNull();
+      await userEvent.click(rideBox());
+      expect(screen.getByLabelText(/Phone/)).toHaveValue("212 555 0100");
+      await submit();
+      expect(answers()).toEqual({ carpool: "none" });
+      expect(lastSubmission().rideSeats).toBe("1");
+    });
+
+    test("closed, it offers no carpool and says one may come", async () => {
+      await reachTravel({
+        registrationQuestions: [QUESTIONS[0]],
+        carpoolQuestion: null,
+        carpoolCostNotice: [],
+        carpoolMayOpen: true,
+      });
+      expect(screen.getAllByRole("radio")).toHaveLength(2);
+      expect(screen.getByText(/Carpools aren't open/)).toBeVisible();
+    });
   });
 });

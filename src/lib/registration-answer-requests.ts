@@ -102,7 +102,36 @@ export type AnswerRequestCandidate = {
   person_id: string | null;
   answers: readonly { question_id: string | null; value: unknown }[];
   answer_request: AnswerRequestStatus | null;
+  /** A live booking on the event's partner ride (#2016). Absent is none. */
+  has_ride?: boolean;
 };
+
+/**
+ * Who a bulk request is for: anybody missing a required answer, or, once staff
+ * open carpool (#2016), anybody with no ride booking who has not said whether
+ * they want one -- whether or not the question is required.
+ */
+export type AnswerRequestAudience = "missing" | "carpool";
+
+function isInAudience(
+  registration: AnswerRequestCandidate,
+  questions: readonly RegistrationQuestion[],
+  audience: AnswerRequestAudience,
+): boolean {
+  const answers = answerRowsToAnswers(registration.answers);
+  if (audience === "missing") {
+    return (
+      missingRequiredQuestions(questions, answers, registration.has_ride)
+        .length > 0
+    );
+  }
+  const carpool = questions.find((question) => question.asks_carpool);
+  return (
+    carpool !== undefined &&
+    !registration.has_ride &&
+    answers[carpool.id] === undefined
+  );
+}
 
 export type AnswerRequestRecipient = {
   registrationId: string;
@@ -123,8 +152,8 @@ export type ResolvedAnswerRequests = {
 };
 
 /**
- * Who a bulk request reaches: every active registration still missing a
- * required answer it was shown, with an address, not asked in the last day
+ * Who a bulk request reaches: every active registration in its audience, with
+ * an address, not asked in the last day
  * unless `includeRecent`, up to the cap.
  *
  * Unlike an announcement, a repeated address is NOT collapsed. Each link opens
@@ -134,7 +163,11 @@ export type ResolvedAnswerRequests = {
 export function resolveAnswerRequests(
   registrations: readonly AnswerRequestCandidate[],
   questions: readonly RegistrationQuestion[],
-  options: { includeRecent: boolean; now?: number },
+  options: {
+    includeRecent: boolean;
+    audience?: AnswerRequestAudience;
+    now?: number;
+  },
 ): ResolvedAnswerRequests {
   const now = options.now ?? Date.now();
   const resolved: ResolvedAnswerRequests = {
@@ -145,11 +178,9 @@ export function resolveAnswerRequests(
   };
 
   for (const registration of registrations) {
-    const missing = missingRequiredQuestions(
-      questions,
-      answerRowsToAnswers(registration.answers),
-    );
-    if (missing.length === 0) continue;
+    if (!isInAudience(registration, questions, options.audience ?? "missing")) {
+      continue;
+    }
 
     const email = (registration.email ?? "").trim();
     if (!email) {
@@ -181,12 +212,13 @@ export function resolveAnswerRequests(
 /** The sentence the dialog shows before the send. */
 export function describeAnswerRequests(
   resolved: ResolvedAnswerRequests,
+  audience: AnswerRequestAudience = "missing",
 ): string {
   const count = resolved.recipients.length;
   const head =
     count === 0
       ? "This will email nobody"
-      : `This will email ${count} ${count === 1 ? "registrant" : "registrants"} missing a required answer`;
+      : `This will email ${count} ${count === 1 ? "registrant" : "registrants"} ${audience === "carpool" ? "without a ride booking or a carpool answer" : "missing a required answer"}`;
 
   const notes: string[] = [];
   if (resolved.overCap > 0) {
@@ -234,12 +266,22 @@ export function defaultAnswersRequestIntro(eventName: string): string {
   return `We've added a few questions to ${name} since you registered. Could you take a minute to answer them? It helps us plan the day.`;
 }
 
+/** #2016. The same, once staff have opened carpool. */
+export function defaultCarpoolRequestIntro(eventName: string): string {
+  const name = eventName.trim() || "the event";
+  return `Carpools are now open for ${name}. Could you take a minute to tell us whether you'd like a ride, can offer one, or will get there yourself?`;
+}
+
 export const MAX_ANSWERS_REQUEST_INTRO_LENGTH = 1000;
 
 export const ANSWER_REQUEST_ERRORS = {
   NO_QUESTIONS: "This event asks no registration questions.",
   NO_RECIPIENTS:
     "Nobody is missing a required answer with an address to write to, so there is nothing to send.",
+  CARPOOL_CLOSED:
+    "Open carpool and choose its question in the Carpools card's settings first.",
+  NO_CARPOOL_RECIPIENTS:
+    "Everybody with an address has a ride booking or has answered the carpool question, so there is nothing to send.",
   INTRO_EMPTY: "Write a sentence or two to go above the link.",
   INTRO_TOO_LONG: `Keep the message to ${MAX_ANSWERS_REQUEST_INTRO_LENGTH} characters or fewer.`,
   EVENT_ENDED:

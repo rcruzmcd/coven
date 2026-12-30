@@ -206,11 +206,69 @@ describe("CarpoolSettingsDialog (#1780)", () => {
     expect(submittedKeys(carpoolMock)).toEqual([
       "carpoolNoticeMode",
       "carpoolNoticeText",
+      "carpoolOpen",
+      "carpoolOwnWayOptionId",
+      "carpoolQuestionId",
       "carpoolSeatsQuestionId",
     ]);
+    // Open until staff close it (#2016).
+    expect(carpoolMock.mock.calls[0][1].get("carpoolOpen")).toBe("on");
     expect(carpoolMock.mock.calls[0][1].get("carpoolNoticeMode")).toBe(
       "organization",
     );
+  });
+});
+
+describe("CarpoolSettingsDialog, open or closed (#2016)", () => {
+  test("closes carpool and names its question and own-way answer", async () => {
+    carpoolMock.mockClear();
+    const user = userEvent.setup();
+    render(
+      <CarpoolSettingsDialog
+        event={makeEvent({
+          carpools_enabled: true,
+          carpool_open: true,
+          registration_questions: [
+            {
+              id: "q-carpool",
+              kind: "single_choice",
+              prompt: "Carpool?",
+              options: [
+                { id: "none", label: "No thanks" },
+                { id: "drive", label: "I can drive" },
+              ],
+            },
+            // Asked only of some, so it can't be the one.
+            {
+              id: "q-follow",
+              kind: "single_choice",
+              prompt: "Which car?",
+              options: [],
+              show_if: { any: [] },
+            },
+          ] as unknown as EventRow["registration_questions"],
+        })}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Carpool settings" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("switch", { name: "Carpool is open" }),
+    );
+    await user.click(within(dialog).getByLabelText("Carpool question"));
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["None", "Carpool?"]);
+    await user.click(screen.getByRole("option", { name: "Carpool?" }));
+    await user.click(within(dialog).getByLabelText(/get there themselves/));
+    await user.click(screen.getByRole("option", { name: "No thanks" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(carpoolMock).toHaveBeenCalledTimes(1));
+    const sent = carpoolMock.mock.calls[0][1];
+    expect(sent.get("carpoolOpen")).toBe("off");
+    expect(sent.get("carpoolQuestionId")).toBe("q-carpool");
+    expect(sent.get("carpoolOwnWayOptionId")).toBe("none");
   });
 });
 

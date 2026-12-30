@@ -26,16 +26,36 @@ import {
   ANSWER_REQUEST_ERRORS,
   answersRequestSubject,
   defaultAnswersRequestIntro,
+  defaultCarpoolRequestIntro,
   describeAnswerRequests,
   MAX_ANSWERS_REQUEST_INTRO_LENGTH,
   resolveAnswerRequests,
+  type AnswerRequestAudience,
   type AnswerRequestCandidate,
 } from "@/lib/registration-answer-requests";
 import { askForMissingAnswersAction } from "./registrants-actions";
 
+const AUDIENCES: Record<
+  AnswerRequestAudience,
+  { title: string; defaultIntro: (eventName: string) => string; nobody: string }
+> = {
+  missing: {
+    title: "Ask for missing answers",
+    defaultIntro: defaultAnswersRequestIntro,
+    nobody: ANSWER_REQUEST_ERRORS.NO_RECIPIENTS,
+  },
+  carpool: {
+    title: "Ask about carpools",
+    defaultIntro: defaultCarpoolRequestIntro,
+    nobody: ANSWER_REQUEST_ERRORS.NO_CARPOOL_RECIPIENTS,
+  },
+};
+
 /**
  * Email everybody still missing a required answer their own link to fill it
- * in (#1502), beside "Message registrants".
+ * in (#1502), beside "Message registrants". On the Carpools card
+ * `audience="carpool"` asks everybody with no ride booking and no carpool
+ * answer instead (#2016).
  *
  * The count is resolved here and again in the action from the same pure
  * function, for the announcement composer's reason: the browser's copy makes
@@ -47,6 +67,7 @@ export function AskForMissingAnswersDialog({
   eventName,
   registrations,
   questions,
+  audience = "missing",
   disabledReason,
   onSent,
   open: controlledOpen,
@@ -58,10 +79,12 @@ export function AskForMissingAnswersDialog({
   /** The tab's own active list, so the count matches what is on screen. */
   registrations: readonly AnswerRequestCandidate[];
   questions: readonly RegistrationQuestion[];
+  audience?: AnswerRequestAudience;
   /** Set when nothing can be sent: org email is switched off. */
   disabledReason?: string;
   onSent?: () => void;
 }) {
+  const { title, defaultIntro, nobody } = AUDIENCES[audience];
   const fieldId = useId();
   const [open, setOpen] = useControlledOpen(controlledOpen, onOpenChange);
   const [error, setError] = useState<string | null>(null);
@@ -69,9 +92,7 @@ export function AskForMissingAnswersDialog({
   // Half of each recipient's dedupe key; see AnnounceToRegistrantsDialog.
   const [batchId, setBatchId] = useState(() => crypto.randomUUID());
   const [includeRecent, setIncludeRecent] = useState(false);
-  const [intro, setIntro] = useState(() =>
-    defaultAnswersRequestIntro(eventName),
-  );
+  const [intro, setIntro] = useState(() => defaultIntro(eventName));
   // Resolved against the moment the dialog opened rather than every render,
   // so the count does not move under the staffer while they read it.
   const [openedAt, setOpenedAt] = useState(() => Date.now());
@@ -80,9 +101,10 @@ export function AskForMissingAnswersDialog({
     () =>
       resolveAnswerRequests(registrations, questions, {
         includeRecent,
+        audience,
         now: openedAt,
       }),
-    [registrations, questions, includeRecent, openedAt],
+    [registrations, questions, includeRecent, audience, openedAt],
   );
   const count = resolved.recipients.length;
 
@@ -92,7 +114,7 @@ export function AskForMissingAnswersDialog({
       setError(null);
       setBatchId(crypto.randomUUID());
       setIncludeRecent(false);
-      setIntro(defaultAnswersRequestIntro(eventName));
+      setIntro(defaultIntro(eventName));
       setOpenedAt(Date.now());
     }
   }
@@ -107,6 +129,7 @@ export function AskForMissingAnswersDialog({
         eventId,
         includeRecent,
         intro,
+        audience,
       });
       if ("error" in result) {
         setError(result.error);
@@ -132,7 +155,7 @@ export function AskForMissingAnswersDialog({
       size="sm"
       disabled={Boolean(disabledReason)}
     >
-      Ask for missing answers
+      {title}
     </Button>
   );
 
@@ -157,7 +180,7 @@ export function AskForMissingAnswersDialog({
       onOpenChange={handleOpenChange}
       withTrigger={withTrigger}
       trigger={trigger}
-      title="Ask for missing answers"
+      title={title}
       description="Each registrant gets their own link to answer this event's questions — no account needed."
       onSubmit={handleSubmit}
       footer={
@@ -179,7 +202,7 @@ export function AskForMissingAnswersDialog({
       <div className="py-2">
         <FieldGroup>
           <p className="text-sm" role="status">
-            {describeAnswerRequests(resolved)}
+            {describeAnswerRequests(resolved, audience)}
           </p>
 
           <Field orientation="horizontal">
@@ -229,9 +252,7 @@ export function AskForMissingAnswersDialog({
 
           {count === 0 ? (
             <Alert>
-              <AlertDescription>
-                {ANSWER_REQUEST_ERRORS.NO_RECIPIENTS}
-              </AlertDescription>
+              <AlertDescription>{nobody}</AlertDescription>
             </Alert>
           ) : null}
           {error ? (

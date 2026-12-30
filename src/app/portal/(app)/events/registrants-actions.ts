@@ -75,6 +75,7 @@ import {
   defaultAnswersRequestIntro,
   MAX_ANSWERS_REQUEST_INTRO_LENGTH,
   resolveAnswerRequests,
+  type AnswerRequestAudience,
   type AnswerRequestRecipient,
   type AnswerRequestStatus,
 } from "@/lib/registration-answer-requests";
@@ -272,6 +273,11 @@ export type EventRegistrant = {
    * has been asked. Read at `events: view`, like the answers themselves.
    */
   answer_request: AnswerRequestStatus | null;
+  /**
+   * A live booking on the event's partner ride (#2016), which settles the
+   * carpool question. Absent on rows built elsewhere.
+   */
+  has_ride?: boolean;
   /**
    * When the registrant last changed their own answers after registering --
    * through their link or `/my` (#1591). Null where they never have. Staff
@@ -520,17 +526,34 @@ async function loadRegistrationQuestions(
   supabase: SupabaseClient,
   eventId: string,
 ): Promise<RegistrationQuestion[]> {
-  const { data } = await supabase
-    .from("event_registration_questions")
-    .select(
-      "id, kind, prompt, help, column_label, required, options, min_value, max_value, show_if, place_granularity, place_allow_other, allow_other",
-    )
-    .eq("event_id", eventId)
-    .is("archived_at", null)
-    .order("sort_order", { ascending: true });
+  const [{ data }, { data: event }] = await Promise.all([
+    supabase
+      .from("event_registration_questions")
+      .select(
+        "id, kind, prompt, help, column_label, required, options, min_value, max_value, show_if, place_granularity, place_allow_other, allow_other",
+      )
+      .eq("event_id", eventId)
+      .is("archived_at", null)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("events")
+      .select("carpool_open, carpool_question_id")
+      .eq("id", eventId)
+      .maybeSingle<{
+        carpool_open: boolean;
+        carpool_question_id: string | null;
+      }>(),
+  ]);
   return (data ?? []).flatMap((row) => {
     const question = toRegistrationQuestion(row);
-    return question ? [question] : [];
+    if (!question) return [];
+    if (question.id !== event?.carpool_question_id) return [question];
+    // #2016. While carpool is closed nobody is asked, so nobody is missing it.
+    return [
+      event.carpool_open
+        ? { ...question, asks_carpool: true }
+        : { ...question, required: false },
+    ];
   });
 }
 
@@ -773,10 +796,10 @@ async function loadGroupChat(
 // could be carved out of it, and a column missing from the list simply
 // disappears from the portal.
 //
-// `option_counts`, `answers` and `discount_codes` are embeds, not columns of
-// this table (#1407, #1501, #1589).
+// `option_counts`, `answers`, `discount_codes` and `ride_bookings` are embeds,
+// not columns of this table (#1407, #1501, #1589, #2016).
 const REGISTRANT_COLUMNS =
-  "id, event_id, is_test, name, email, phone, instagram_handle, has_no_instagram, preferred_contact_method, preferred_contact_detail, pronouns, party_size, notes, created_at, person_id, checked_in_at, attended_before, waiver_accepted_at, waiver_version, party_includes_minor, adults_only_confirmed_at, confirmed_minimum_age, answers_changed_at, group_chat_added_at, group_chat_added_by, reminder_sent_at, cancelled_at, cancellation_reason, cancellation_note, photo_consent, photo_consent_at, photo_consent_text, option_counts:event_registration_option_counts(option_id, label, quantity, sort_order), answers:event_registration_answers(question_id, prompt_as_shown, answer_text, sort_order, value), answer_request:event_registration_answer_requests(requested_at, answered_at, source), discount_codes(code, pin)";
+  "id, event_id, is_test, name, email, phone, instagram_handle, has_no_instagram, preferred_contact_method, preferred_contact_detail, pronouns, party_size, notes, created_at, person_id, checked_in_at, attended_before, waiver_accepted_at, waiver_version, party_includes_minor, adults_only_confirmed_at, confirmed_minimum_age, answers_changed_at, group_chat_added_at, group_chat_added_by, reminder_sent_at, cancelled_at, cancellation_reason, cancellation_note, photo_consent, photo_consent_at, photo_consent_text, option_counts:event_registration_option_counts(option_id, label, quantity, sort_order), answers:event_registration_answers(question_id, prompt_as_shown, answer_text, sort_order, value), answer_request:event_registration_answer_requests(requested_at, answered_at, source), discount_codes(code, pin), ride_bookings:event_ride_bookings(status)";
 
 type RegistrantRow = Omit<
   EventRegistrant,
@@ -785,7 +808,9 @@ type RegistrantRow = Omit<
   | "answer_request"
   | "discount_codes"
   | "group_chat_added_by_name"
+  | "has_ride"
 > & {
+  ride_bookings?: { status: string }[] | null;
   group_chat_added_by: string | null;
   // A registration holds at most one code (discount_codes_unique_registration),
   // so PostgREST embeds an object; read either shape as a list.
@@ -806,6 +831,7 @@ function toRegistrant(
     answers,
     answer_request,
     discount_codes,
+    ride_bookings,
     ...fields
   } = row as RegistrantRow;
   return {
@@ -813,6 +839,9 @@ function toRegistrant(
     group_chat_added_by_name: adderNames.get(group_chat_added_by) ?? null,
     option_counts: option_counts ?? [],
     answers: answers ?? [],
+    has_ride: (ride_bookings ?? []).some(
+      ({ status }) => status !== "cancelled",
+    ),
     discount_codes: Array.isArray(discount_codes)
       ? discount_codes
       : discount_codes
@@ -1531,7 +1560,8 @@ async function loadAnswerRequestEvent(
 
 /**
  * Email every active registration still missing a required answer its own
- * link to complete them (#1502).
+ * link to complete them (#1502), or -- `audience: "carpool"` -- everybody with
+ * no ride booking and no carpool answer, once staff open carpool (#2016).
  *
  * Shaped like sendEventAnnouncementAction(): who is mailed is resolved here,
  * under the caller's session and from the same pure function the dialog
@@ -1544,7 +1574,9 @@ export async function askForMissingAnswersAction(input: {
   eventId: string;
   includeRecent: boolean;
   intro: string;
+  audience?: AnswerRequestAudience;
 }): Promise<AnswerRequestResult> {
+  const audience = input.audience === "carpool" ? "carpool" : "missing";
   const guard = await requireEventsManage();
   if ("error" in guard) return guard;
 
@@ -1559,7 +1591,7 @@ export async function askForMissingAnswersAction(input: {
     guard.supabase
       .from("event_registrations")
       .select(
-        "id, name, email, person_id, answers:event_registration_answers(question_id, value), answer_request:event_registration_answer_requests(requested_at, answered_at, source)",
+        "id, name, email, person_id, answers:event_registration_answers(question_id, value), answer_request:event_registration_answer_requests(requested_at, answered_at, source), ride_bookings:event_ride_bookings(status)",
       )
       .eq("event_id", input.eventId)
       .is("cancelled_at", null)
@@ -1576,13 +1608,25 @@ export async function askForMissingAnswersAction(input: {
   if (questions.length === 0)
     return { error: ANSWER_REQUEST_ERRORS.NO_QUESTIONS };
 
+  if (
+    audience === "carpool" &&
+    !questions.some((question) => question.asks_carpool)
+  ) {
+    return { error: ANSWER_REQUEST_ERRORS.CARPOOL_CLOSED };
+  }
+
   const resolved = resolveAnswerRequests(
     (registrations.data ?? []).map((row) => toRegistrant(row)),
     questions,
-    { includeRecent: input.includeRecent },
+    { includeRecent: input.includeRecent, audience },
   );
   if (resolved.recipients.length === 0) {
-    return { error: ANSWER_REQUEST_ERRORS.NO_RECIPIENTS };
+    return {
+      error:
+        audience === "carpool"
+          ? ANSWER_REQUEST_ERRORS.NO_CARPOOL_RECIPIENTS
+          : ANSWER_REQUEST_ERRORS.NO_RECIPIENTS,
+    };
   }
   if (!(await getOrgEmailEnabled(guard.supabase))) {
     return { error: RECORD_MESSAGE_ERRORS.EMAIL_OFF };

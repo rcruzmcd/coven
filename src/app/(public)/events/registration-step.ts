@@ -6,19 +6,25 @@ import { PARTNER_RIDE_REQUEST_ERROR_CODES } from "@/lib/partner-ride-request";
 import { REGISTRATION_CONTACT_ERROR_CODES } from "@/lib/registration-contact";
 
 /**
- * The three steps of a registration form (#1413), at every width: the
- * questions about the registrant, the questions about this attendance, then a
- * summary of both beside the notices, the agreement and the button.
+ * The steps of a registration form (#1413), at every width: the questions about
+ * the registrant, the questions about this attendance, how they are getting
+ * there (#2016, only on an event with a ride or an open carpool), then a
+ * summary beside the notices, the agreement and the button.
+ *
+ * These are also the funnel's `step` values (#1480). `about`, `event` and
+ * `review` mean the same with or without `travel` between them, so a funnel
+ * over those three compares every event; `travel` is an extra, optional step.
  *
  * A plain module rather than part of `registration-steps.tsx`, because the
  * server actions need the codes below and a `"use client"` module would hand
  * them a client reference instead of the value.
  */
-export type RegistrationStep = "about" | "event" | "review";
+export type RegistrationStep = "about" | "event" | "travel" | "review";
 
 export const REGISTRATION_STEPS: readonly RegistrationStep[] = [
   "about",
   "event",
+  "travel",
   "review",
 ];
 
@@ -42,7 +48,12 @@ const EVENT_ERROR_CODES = new Set([
   ...REGISTRATION_OPTION_ERROR_CODES,
   // #1501. The event's questions are asked on this step too.
   ...REGISTRATION_ANSWER_ERROR_CODES,
-  // #2004. So is the ride; the form comes back with everything typed.
+]);
+
+/** RPC error codes about the choice on "Getting there" (#2016). */
+const TRAVEL_ERROR_CODES = new Set([
+  "CARPOOL_CLOSED",
+  // #2004. The form comes back with everything typed.
   ...PARTNER_RIDE_REQUEST_ERROR_CODES,
 ]);
 
@@ -53,6 +64,8 @@ const EVENT_ERROR_CODES = new Set([
  */
 export function registrationErrorStep(code: string): RegistrationStep {
   if (ABOUT_ERROR_CODES.has(code)) return "about";
+  // Before "event", whose answer codes include CARPOOL_CLOSED.
+  if (TRAVEL_ERROR_CODES.has(code)) return "travel";
   if (EVENT_ERROR_CODES.has(code)) return "event";
   return "review";
 }
