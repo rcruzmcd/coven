@@ -46,7 +46,8 @@ comment on column public.event_ride_booking_riders.waiver_accepted_at is
 comment on column public.event_ride_booking_riders.waiver_guardian_name is
   'Who accepted for a rider under 18 (#2015). Null where the rider accepted for themselves, and once the registration is anonymized.';
 
-create function pg_temp.patch_function(p_name text, p_edits text[][], p_note text)
+-- "or replace": 20261230100000 made it too, and both may run in one session.
+create or replace function pg_temp.patch_function(p_name text, p_edits text[][], p_note text)
 returns void
 language plpgsql
 as $$
