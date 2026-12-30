@@ -232,7 +232,7 @@ describe("RideBookings", () => {
       screen.getByRole("button", { name: "Confirm payment from Pia" }),
     );
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("RIDE-Pia");
+    expect(dialog.textContent).toContain("Check that it arrived by Venmo.");
     expect(dialog.textContent).toContain("They'll be emailed");
     expect(confirm).not.toHaveBeenCalled();
     await user.click(
