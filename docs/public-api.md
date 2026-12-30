@@ -121,6 +121,14 @@ registration accepts whatever is in force at the moment it lands.
 Where no waiver is in force — which is almost every organization — omit both
 and nothing changes.
 
+## Carpool questions
+
+An organization can hold its carpool question back and open it later (#2016).
+While it is closed, `registration_questions` leaves out that question and those
+that follow from it, and none is required. So read the event before each
+registration rather than caching its questions: an answer asking for a carpool
+that has since closed is refused with `conflict`.
+
 ## Partner rides
 
 Where `GET /events/{event}` returns a `partner_ride` (#2004), a registration may

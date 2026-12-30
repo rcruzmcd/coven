@@ -14,11 +14,6 @@ import type {
   OptionCounts,
   RegistrationOptionsQuestion,
 } from "@/lib/registration-options";
-import {
-  rideRequestFrom,
-  seatsText,
-  type RideDraft,
-} from "@/lib/partner-ride-request";
 import type { RegistrationSummaryRow } from "./registration-steps";
 
 /**
@@ -73,7 +68,6 @@ export function eventSummaryRows({
   registrationOptions,
   optionCounts,
   answers = [],
-  ride = null,
   notes,
 }: {
   partySize: string;
@@ -88,8 +82,6 @@ export function eventSummaryRows({
   optionCounts: OptionCounts;
   /** #1501. The answered questions, from `answerSummaryRows`. */
   answers?: RegistrationSummaryRow[];
-  /** #2004. The seats asked for on the partner ride, or null for none. */
-  ride?: RideDraft | null;
   notes: string;
 }): RegistrationSummaryRow[] {
   const rows: RegistrationSummaryRow[] = [
@@ -139,14 +131,6 @@ export function eventSummaryRows({
   }
 
   rows.push(...answers);
-
-  if (ride) {
-    const { seats, riders } = rideRequestFrom(ride);
-    rows.push({
-      label: "Ride",
-      value: `${seatsText(seats)}: ${riders.map((rider) => rider.name).join(", ")}`,
-    });
-  }
 
   if (notes.trim()) rows.push({ label: "Notes", value: notes.trim() });
   return rows;

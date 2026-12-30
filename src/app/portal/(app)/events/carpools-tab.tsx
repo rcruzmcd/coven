@@ -3,6 +3,8 @@
 import Link from "next/link";
 import type { TabData } from "@/hooks/use-tab-data";
 import type { EventRegistrantsData } from "./registrants-actions";
+import type { EventRow } from "./event-badges";
+import { AskForMissingAnswersDialog } from "./ask-for-missing-answers-dialog";
 import {
   carpoolAssignments,
   carpoolsHref,
@@ -19,13 +21,13 @@ import { TabLoadingSkeleton } from "@/components/portal/tab-loading-skeleton";
  * carpools on.
  */
 export function CarpoolsTab({
-  eventId,
+  event,
   registrants,
 }: {
-  eventId: string;
+  event: Pick<EventRow, "id" | "name" | "carpool_open">;
   registrants: TabData<EventRegistrantsData>;
 }) {
-  const { data, loadError } = registrants;
+  const { data, loadError, refresh } = registrants;
   if (loadError) {
     return (
       <Alert variant="destructive">
@@ -47,6 +49,12 @@ export function CarpoolsTab({
   const used = cars.reduce((sum, car) => sum + seatsUsed(car), 0);
   const seats = cars.reduce((sum, car) => sum + car.seats, 0);
 
+  const open = event.carpool_open !== false;
+  // #2016. Only while there is an open carpool question to ask.
+  const asksCarpool = data.registrationQuestions.some(
+    (question) => question.asks_carpool,
+  );
+
   const figures = [
     { label: "Cars", value: String(cars.length) },
     { label: "Seats taken", value: `${used} of ${seats}` },
@@ -56,6 +64,14 @@ export function CarpoolsTab({
 
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm">
+        <span className="font-medium">
+          Carpool: {open ? "open" : "closed"}.
+        </span>{" "}
+        {open
+          ? "Registrants can ask for or offer a ride."
+          : "Registrants aren't offered carpools. Open it in this card's settings."}
+      </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {figures.map((figure) => (
           <div
@@ -82,14 +98,29 @@ export function CarpoolsTab({
           .
         </p>
       )}
-      <div>
+      <div className="flex flex-wrap items-start gap-2">
         <Button
           variant="secondary"
           nativeButton={false}
-          render={<Link href={carpoolsHref(eventId)} />}
+          render={<Link href={carpoolsHref(event.id)} />}
         >
-          Open carpools
+          Plan carpools
         </Button>
+        {data.messaging && asksCarpool && (
+          <AskForMissingAnswersDialog
+            audience="carpool"
+            eventId={event.id}
+            eventName={event.name}
+            registrations={data.registrants}
+            questions={data.registrationQuestions}
+            onSent={refresh}
+            disabledReason={
+              data.messaging.orgEmailEnabled
+                ? undefined
+                : "Outbound email is switched off for this organization."
+            }
+          />
+        )}
       </div>
     </div>
   );

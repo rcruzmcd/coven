@@ -278,6 +278,11 @@ export function parseEventRegistrantEmailsForm(
 export type EventCarpoolSettingsFormData = {
   /** #1649. The number question seats come from, null for none. */
   carpoolSeatsQuestionId: string | null;
+  /** #2016. Whether registrants are offered carpools. */
+  carpoolOpen: boolean;
+  /** The carpool question and its "get there myself" option: both, or neither. */
+  carpoolQuestionId: string | null;
+  carpoolOwnWayOptionId: string | null;
   /**
    * `events.carpool_cost_notice`: null for the organization's notice, [] for
    * none, otherwise the event's paragraphs.
@@ -290,6 +295,16 @@ export function parseEventCarpoolSettingsForm(
 ): ParseResult<EventCarpoolSettingsFormData> {
   const carpoolSeatsQuestionId =
     String(formData.get("carpoolSeatsQuestionId") ?? "").trim() || null;
+  const carpoolQuestionId =
+    String(formData.get("carpoolQuestionId") ?? "").trim() || null;
+  const carpoolOwnWayOptionId = carpoolQuestionId
+    ? String(formData.get("carpoolOwnWayOptionId") ?? "").trim() || null
+    : null;
+  if (carpoolQuestionId && !carpoolOwnWayOptionId) {
+    return {
+      error: "Choose which answer means they'll get there themselves.",
+    };
+  }
   const mode = String(formData.get("carpoolNoticeMode") ?? "");
   if (mode !== "organization" && mode !== "custom" && mode !== "hidden") {
     return { error: "Choose which carpool cost notice to show." };
@@ -300,7 +315,13 @@ export function parseEventCarpoolSettingsForm(
   );
   if ("error" in notice) return { error: notice.error };
   return {
-    data: { carpoolSeatsQuestionId, carpoolCostNotice: notice.data },
+    data: {
+      carpoolSeatsQuestionId,
+      carpoolOpen: isChecked(formData.get("carpoolOpen")),
+      carpoolQuestionId,
+      carpoolOwnWayOptionId,
+      carpoolCostNotice: notice.data,
+    },
   };
 }
 

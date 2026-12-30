@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 
+import { openCarpoolQuestion } from "@/lib/getting-there";
 import type { Program } from "../../programs/actions";
 import type { EventRow } from "../event-badges";
 import { StatusBadge, VisibilityBadge } from "../event-badges";
@@ -419,6 +420,7 @@ function EventDetailContent({
             reads and keeps every read it has been asked for -- see
             EventSharedDataProvider. */}
         <EventSharedDataProvider
+          registrantsKey={openCarpoolQuestion(event)?.questionId}
           eventId={event.id}
           resources={entry.sharedData ?? []}
         >

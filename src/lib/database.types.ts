@@ -5010,6 +5010,9 @@ export type Database = {
           budget_amount: number | null;
           capacity: number | null;
           carpool_cost_notice: Json | null;
+          carpool_open: boolean;
+          carpool_own_way_option_id: string | null;
+          carpool_question_id: string | null;
           carpool_seats_question_id: string | null;
           carpools_enabled: boolean;
           confirmation_note: string | null;
@@ -5067,6 +5070,9 @@ export type Database = {
           budget_amount?: number | null;
           capacity?: number | null;
           carpool_cost_notice?: Json | null;
+          carpool_open?: boolean;
+          carpool_own_way_option_id?: string | null;
+          carpool_question_id?: string | null;
           carpool_seats_question_id?: string | null;
           carpools_enabled?: boolean;
           confirmation_note?: string | null;
@@ -5124,6 +5130,9 @@ export type Database = {
           budget_amount?: number | null;
           capacity?: number | null;
           carpool_cost_notice?: Json | null;
+          carpool_open?: boolean;
+          carpool_own_way_option_id?: string | null;
+          carpool_question_id?: string | null;
           carpool_seats_question_id?: string | null;
           carpools_enabled?: boolean;
           confirmation_note?: string | null;
@@ -11854,6 +11863,9 @@ export type Database = {
           asks_profile_questions: boolean | null;
           capacity: number | null;
           carpool_cost_notice: Json | null;
+          carpool_open: boolean | null;
+          carpool_own_way_option_id: string | null;
+          carpool_question_id: string | null;
           carpools_enabled: boolean | null;
           description: string | null;
           ends_at: string | null;
@@ -12536,6 +12548,13 @@ export type Database = {
       };
       carpool_car_event: { Args: { p_car_id: string }; Returns: string };
       carpool_event_guard: { Args: { p_event_id: string }; Returns: string };
+      carpool_question_usable: {
+        Args: {
+          p_own_way_option_id: string;
+          p_question: Database["public"]["Tables"]["event_registration_questions"]["Row"];
+        };
+        Returns: boolean;
+      };
       carpool_registration_guard: {
         Args: {
           p_event_id: string;
@@ -13223,6 +13242,10 @@ export type Database = {
       };
       has_role: { Args: { p_role: string }; Returns: boolean };
       has_tenant_membership: { Args: never; Returns: boolean };
+      hidden_carpool_questions: {
+        Args: { p_event_id: string; p_registration_id?: string };
+        Returns: string[];
+      };
       insert_event_plan_posts: {
         Args: { p_event_id: string; p_posts: Json };
         Returns: number;
@@ -14567,6 +14590,9 @@ export type Database = {
           budget_amount: number | null;
           capacity: number | null;
           carpool_cost_notice: Json | null;
+          carpool_open: boolean;
+          carpool_own_way_option_id: string | null;
+          carpool_question_id: string | null;
           carpool_seats_question_id: string | null;
           carpools_enabled: boolean;
           confirmation_note: string | null;
@@ -15564,6 +15590,9 @@ export type Database = {
           budget_amount: number | null;
           capacity: number | null;
           carpool_cost_notice: Json | null;
+          carpool_open: boolean;
+          carpool_own_way_option_id: string | null;
+          carpool_question_id: string | null;
           carpool_seats_question_id: string | null;
           carpools_enabled: boolean;
           confirmation_note: string | null;

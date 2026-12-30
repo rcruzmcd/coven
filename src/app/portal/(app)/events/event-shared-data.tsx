@@ -75,10 +75,16 @@ export function useEventSharedData(): EventSharedData {
  */
 export function EventSharedDataProvider({
   eventId,
+  registrantsKey = "",
   resources,
   children,
 }: {
   eventId: string;
+  /**
+   * The event's own settings the registrants data depends on, so saving them
+   * reads it again: which carpool question is open (#2016).
+   */
+  registrantsKey?: string;
   resources: readonly SharedEventResource[];
   children: ReactNode;
 }) {
@@ -98,7 +104,7 @@ export function EventSharedDataProvider({
 
   const registrants = useTabData<EventRegistrantsData>(
     () => listEventRegistrantsAction(eventId),
-    [eventId],
+    [eventId, registrantsKey],
     wants("registrants"),
   );
   const impactDerived = useTabData<EventImpactDerived>(

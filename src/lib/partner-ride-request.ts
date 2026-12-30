@@ -283,7 +283,7 @@ export const PARTNER_RIDE_REQUEST_ERROR_MESSAGES: Record<string, string> = {
   RIDE_PAYMENT_METHOD_INVALID: "Choose how you'll pay for the ride.",
 };
 
-/** Codes the registration form shows on "This event", where the ride is asked. */
+/** Codes the registration form shows on "Getting there", where the ride is asked. */
 export const PARTNER_RIDE_REQUEST_ERROR_CODES = Object.keys(
   PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
 );

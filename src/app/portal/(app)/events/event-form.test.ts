@@ -608,7 +608,13 @@ describe("parseEventCarpoolSettingsForm (#1780)", () => {
         }),
       ),
     ).toEqual({
-      data: { carpoolSeatsQuestionId: "q-1", carpoolCostNotice: null },
+      data: {
+        carpoolSeatsQuestionId: "q-1",
+        carpoolOpen: false,
+        carpoolQuestionId: null,
+        carpoolOwnWayOptionId: null,
+        carpoolCostNotice: null,
+      },
     });
     // Blank is "typed for each car".
     expect(
@@ -616,7 +622,35 @@ describe("parseEventCarpoolSettingsForm (#1780)", () => {
         formData({ carpoolSeatsQuestionId: "", carpoolNoticeMode: "hidden" }),
       ),
     ).toEqual({
-      data: { carpoolSeatsQuestionId: null, carpoolCostNotice: [] },
+      data: {
+        carpoolSeatsQuestionId: null,
+        carpoolOpen: false,
+        carpoolQuestionId: null,
+        carpoolOwnWayOptionId: null,
+        carpoolCostNotice: [],
+      },
+    });
+  });
+
+  test("a carpool question needs its own-way answer (#2016)", () => {
+    const fields = {
+      carpoolNoticeMode: "organization",
+      carpoolOpen: "on",
+      carpoolQuestionId: "q-2",
+    };
+    expect(parseEventCarpoolSettingsForm(formData(fields))).toHaveProperty(
+      "error",
+    );
+    expect(
+      parseEventCarpoolSettingsForm(
+        formData({ ...fields, carpoolOwnWayOptionId: "o-1" }),
+      ),
+    ).toMatchObject({
+      data: {
+        carpoolOpen: true,
+        carpoolQuestionId: "q-2",
+        carpoolOwnWayOptionId: "o-1",
+      },
     });
   });
 

@@ -100,6 +100,10 @@ export type EventRow = {
   requires_waiver?: boolean;
   shows_photo_notice?: boolean;
   carpool_seats_question_id?: string | null;
+  /** #2016. Whether registrants are offered carpools, and by which question. */
+  carpool_open?: boolean;
+  carpool_question_id?: string | null;
+  carpool_own_way_option_id?: string | null;
   /** This event's carpool cost notice: null for the organization's. */
   carpool_cost_notice?: unknown;
   registration_options?: {

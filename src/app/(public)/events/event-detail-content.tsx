@@ -51,6 +51,11 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { signInCodeOffered } from "@/lib/notifications/sign-in-code";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
 import {
+  offersCarpools,
+  openCarpoolQuestion,
+  type CarpoolQuestion,
+} from "@/lib/getting-there";
+import {
   loadEventViewer,
   loadRegistrationAccountOffer,
   type EventViewer,
@@ -117,6 +122,8 @@ function EventDetailBody({
   minorAccompaniment,
   photoConsent,
   carpoolCostNotice,
+  carpoolQuestion,
+  carpoolMayOpen,
   rideOffer,
   rideNotice,
   photosNotice,
@@ -157,8 +164,11 @@ function EventDetailBody({
    * exactly what it rendered before #599 shipped.
    */
   photoConsent: string[];
-  /** The carpool cost-split notice (#1650), empty unless the event organizes carpools. */
+  /** The carpool cost-split notice (#1650), empty unless the event offers carpools. */
   carpoolCostNotice: string[];
+  /** Which question is the carpool one (#2016), or null. */
+  carpoolQuestion: CarpoolQuestion | null;
+  carpoolMayOpen: boolean;
   /** The partner ride on offer (#2004), or null. */
   rideOffer: RideOffer | null;
   rideNotice: string[];
@@ -208,6 +218,8 @@ function EventDetailBody({
       minorAccompaniment={minorAccompaniment}
       photoConsent={photoConsent}
       carpoolCostNotice={carpoolCostNotice}
+      carpoolQuestion={carpoolQuestion}
+      carpoolMayOpen={carpoolMayOpen}
       rideOffer={rideOffer}
       rideNotice={rideNotice}
       photosNotice={photosNotice}
@@ -309,6 +321,8 @@ function EventDetailBody({
                   minorAccompaniment={minorAccompaniment}
                   photoConsent={photoConsent}
                   carpoolCostNotice={carpoolCostNotice}
+                  carpoolQuestion={carpoolQuestion}
+                  carpoolMayOpen={carpoolMayOpen}
                   rideOffer={rideOffer}
                   rideNotice={rideNotice}
                   photosNotice={photosNotice}
@@ -392,14 +406,17 @@ export async function EventDetailContent({
     ? content.paragraphs("events.photo_consent")
     : [];
   // #1650. The cost-split notice, off the same read, and only on an event
-  // that organizes carpools: everywhere else the form says nothing about them.
+  // offering carpools (closed, #2016, it is not one): everywhere else the form says nothing about them.
   // The event's own words, or none, when it has set them.
-  const carpoolCostNotice = event.carpools_enabled
+  const carpoolCostNotice = offersCarpools(event)
     ? eventCarpoolNotice(
         event.carpool_cost_notice,
         content.paragraphs("events.carpool_cost_notice"),
       )
     : [];
+  const carpoolQuestion = openCarpoolQuestion(event);
+  const carpoolMayOpen =
+    event.carpools_enabled === true && event.carpool_open === false;
   // #1555. That the address will carry the photos afterward, if it will.
   const photosNotice = content.text("events.photos_notice");
   // The event's own registration question (#1407). Only where registration
@@ -549,6 +566,8 @@ export async function EventDetailContent({
             minorAccompaniment={minorAccompaniment}
             photoConsent={photoConsent}
             carpoolCostNotice={carpoolCostNotice}
+            carpoolQuestion={carpoolQuestion}
+            carpoolMayOpen={carpoolMayOpen}
             rideOffer={rideOffer}
             rideNotice={rideNotice}
             photosNotice={photosNotice}

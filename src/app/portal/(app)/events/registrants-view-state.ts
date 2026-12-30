@@ -191,8 +191,11 @@ export function isMissingRequired(
   questions: readonly RegistrationQuestion[],
 ): boolean {
   return (
-    missingRequiredQuestions(questions, answerRowsToAnswers(registrant.answers))
-      .length > 0
+    missingRequiredQuestions(
+      questions,
+      answerRowsToAnswers(registrant.answers),
+      registrant.has_ride,
+    ).length > 0
   );
 }
 

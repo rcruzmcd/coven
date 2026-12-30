@@ -23,14 +23,12 @@ import {
 import { MINORS_ASKED_FIELD } from "@/lib/minors";
 import { PhotoConsentNotice } from "@/components/photo-consent-notice";
 import { CarpoolCostNotice } from "@/components/carpool-cost-notice";
-import { PartnerRideFieldset } from "@/components/partner-ride-fields";
 import { PartnerRideReview } from "@/components/partner-ride-review";
-import { writtenParagraphs } from "@/lib/event-carpools";
+import type { CarpoolQuestion } from "@/lib/getting-there";
 import {
   rideRequestError,
   rideRequestFrom,
   setRideFields,
-  type RideDraft,
   type RideOffer,
 } from "@/lib/partner-ride-request";
 import { waiverAcceptanceLabel } from "@/lib/photo-consent";
@@ -74,6 +72,8 @@ import { registerMyselfForEventAction } from "./my-registration-actions";
 import type { WaiverOnFile } from "./my-registration";
 import type { RegistrationStep } from "./registration-step";
 import { RegistrationSteps } from "./registration-steps";
+import { GettingThereFields } from "./getting-there-fields";
+import { useGettingThere } from "./use-getting-there";
 import { trackForm } from "@/lib/analytics/form-events";
 import {
   attendedBeforeRows,
@@ -110,6 +110,8 @@ export function MyEventRegistrationForm({
   minorAccompaniment = [],
   photoConsent = [],
   carpoolCostNotice = [],
+  carpoolQuestion = null,
+  carpoolMayOpen = false,
   rideOffer = null,
   rideNotice = [],
   photosNotice = "",
@@ -167,14 +169,23 @@ export function MyEventRegistrationForm({
    */
   photoConsent?: string[];
   /**
-   * The carpool cost-split notice (#1650), shown under the event's questions
-   * and again on the review step. Empty -- every event that does not organize
-   * carpools -- renders nothing. Notice only: no box, nothing sent back.
+   * The carpool cost-split notice (#1650), shown with the carpool choice, or
+   * under the event's questions where none is named as the carpool one, and
+   * again on the review step. Empty -- every event not offering carpools --
+   * renders nothing. Notice only: no box, nothing sent back.
    */
   carpoolCostNotice?: string[];
   /**
-   * The partner ride on offer (#2004), asked for on "This event". Null for an
-   * event that offers none, which leaves this form exactly as it was.
+   * Which of `registrationQuestions` asks about carpooling (#2016), asked on
+   * "Getting there". Null while carpool is closed or none is named, and any
+   * such question then stays with the others.
+   */
+  carpoolQuestion?: CarpoolQuestion | null;
+  /** Carpool is closed, and "Getting there" may say it could open later. */
+  carpoolMayOpen?: boolean;
+  /**
+   * The partner ride on offer (#2004), asked for on "Getting there" (#2016).
+   * Null for an event that offers none.
    */
   rideOffer?: RideOffer | null;
   /** `events.partner_ride_notice`, shown with the ride. */
@@ -227,13 +238,18 @@ export function MyEventRegistrationForm({
   const [optionCounts, setOptionCountsState] = useState<OptionCounts>({});
   // #1501. Nothing chosen and every box unticked: a preselected answer is one
   // the form gave on their behalf, and a pre-ticked consent is no consent.
-  // #2004. No ride until they ask for one.
-  const [ride, setRide] = useState<RideDraft | null>(null);
-  const besideCarpool = writtenParagraphs(carpoolCostNotice).length > 0;
   const [answerDraft, setAnswerDraft] = useState<AnswerDraft>(() =>
     emptyAnswerDraft(registrationQuestions),
   );
-  const answers = draftToAnswers(registrationQuestions, answerDraft);
+  const travel = useGettingThere({
+    rideOffer,
+    carpool: carpoolQuestion,
+    questions: registrationQuestions,
+    answerDraft,
+    costNotice: carpoolCostNotice,
+  });
+  const { ride } = travel;
+  const answers = draftToAnswers(registrationQuestions, travel.answerDraft);
   // #1744. From their own record -- this reader is signed in and linked to
   // it, which is the only case where prefilling discloses nothing.
   const [profileDraft, setProfileDraft] = useState<AnswerDraft>(() =>
@@ -277,7 +293,12 @@ export function MyEventRegistrationForm({
 
     const answerProblem = answersError(registrationQuestions, answers);
     if (answerProblem) {
-      setError({ message: answerProblem.message, step: "event" });
+      setError({
+        message: answerProblem.message,
+        step: travel.questionIds.has(answerProblem.questionId)
+          ? "travel"
+          : "event",
+      });
       return;
     }
 
@@ -298,7 +319,7 @@ export function MyEventRegistrationForm({
         Number(partySize),
       );
       if (message) {
-        setError({ message, step: "event" });
+        setError({ message, step: "travel" });
         return;
       }
     }
@@ -394,7 +415,7 @@ export function MyEventRegistrationForm({
   const hasReview =
     waiver !== null ||
     ride !== null ||
-    [...photoConsent, ...carpoolCostNotice].some((paragraph) =>
+    [...photoConsent, ...travel.costNotice].some((paragraph) =>
       paragraph.trim(),
     );
 
@@ -522,8 +543,9 @@ export function MyEventRegistrationForm({
           <RegistrationQuestionsFields
             idPrefix="my-registration"
             questions={registrationQuestions}
-            draft={answerDraft}
+            draft={travel.answerDraft}
             onChange={setAnswerDraft}
+            include={({ id }) => !travel.questionIds.has(id)}
             disabled={isPending}
           />
           <ProfileQuestionsFieldset
@@ -534,25 +556,9 @@ export function MyEventRegistrationForm({
             disabled={isPending}
             skippable
           />
-          <CarpoolCostNotice paragraphs={carpoolCostNotice} />
-          {rideOffer && (
-            <PartnerRideFieldset
-              idPrefix="my-registration"
-              offer={rideOffer}
-              notice={rideNotice}
-              besideCarpool={besideCarpool}
-              draft={ride}
-              onChange={setRide}
-              partySize={Number(partySize)}
-              rider={{
-                name: displayName ?? "",
-                email: person.email ?? "",
-                phone,
-              }}
-              disabled={isPending}
-            />
+          {!travel.carpool && (
+            <CarpoolCostNotice paragraphs={travel.costNotice} />
           )}
-
           <Field>
             <FieldLabel htmlFor="my-registration-notes">
               Anything we should know?
@@ -565,6 +571,26 @@ export function MyEventRegistrationForm({
             />
           </Field>
         </>
+      }
+      travel={
+        travel.asked ? (
+          <GettingThereFields
+            idPrefix="my-registration"
+            travel={travel}
+            rideOffer={rideOffer}
+            rideNotice={rideNotice}
+            carpoolMayOpen={carpoolMayOpen}
+            questions={registrationQuestions}
+            onAnswersChange={setAnswerDraft}
+            partySize={Number(partySize)}
+            rider={{
+              name: displayName ?? "",
+              email: person.email ?? "",
+              phone,
+            }}
+            disabled={isPending}
+          />
+        ) : null
       }
       summary={{
         about: [
@@ -585,12 +611,16 @@ export function MyEventRegistrationForm({
           registrationOptions,
           optionCounts,
           answers: [
-            ...answerSummaryRows(registrationQuestions, answers),
+            ...answerSummaryRows(
+              registrationQuestions,
+              answers,
+              ({ id }) => !travel.questionIds.has(id),
+            ),
             ...answerSummaryRows(profileQuestions, profileAnswers),
           ],
-          ride,
           notes,
         }),
+        travel: travel.summaryRows(answers),
       }}
       review={
         hasReview ? (
@@ -603,13 +633,13 @@ export function MyEventRegistrationForm({
                 and the waiver's box below it is the only control taking
                 anything (#1376). */}
             <PhotoConsentNotice paragraphs={photoConsent} />
-            <CarpoolCostNotice paragraphs={carpoolCostNotice} />
+            <CarpoolCostNotice paragraphs={travel.costNotice} />
             {rideOffer && ride && (
               <PartnerRideReview
                 offer={rideOffer}
                 draft={ride}
                 notice={rideNotice}
-                besideCarpool={besideCarpool}
+                besideCarpool={travel.besideCarpool}
               />
             )}
 

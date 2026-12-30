@@ -11,7 +11,15 @@ import {
   toEventCarpoolNotice,
   type CarpoolNoticeMode,
 } from "@/lib/event-carpools";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { OWN_WAY_LABEL } from "@/lib/getting-there";
+import { offeredOptions } from "@/lib/registration-questions";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -22,6 +30,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 const NO_SEATS_QUESTION = "__typed__";
+const NO_CARPOOL_QUESTION = "__none__";
 
 const CARPOOL_NOTICE_MODE_LABELS: Record<CarpoolNoticeMode, string> = {
   organization: "Your organization's notice",
@@ -41,8 +50,25 @@ export function seatsQuestionChoices(event: EventRow) {
   );
 }
 
+/**
+ * #2016. The saved questions that can be the carpool one; the database holds
+ * the same rule, in `carpool_question_usable()`.
+ */
+function carpoolQuestionChoices(event: EventRow) {
+  return (event.registration_questions ?? []).filter(
+    (question) =>
+      question.kind === "single_choice" &&
+      !question.show_if &&
+      !question.allow_other &&
+      !(question as { archived_at?: string | null }).archived_at,
+  );
+}
+
 function formStateFor(event: EventRow) {
   return {
+    open: event.carpool_open ?? true,
+    questionId: event.carpool_question_id ?? "",
+    ownWayOptionId: event.carpool_own_way_option_id ?? "",
     seatsQuestionId: event.carpool_seats_question_id ?? "",
     noticeMode: carpoolNoticeMode(event.carpool_cost_notice),
     noticeText: carpoolNoticeText(
@@ -52,8 +78,9 @@ function formStateFor(event: EventRow) {
 }
 
 /**
- * #1780. The Carpools card's settings, moved off Registration: where a new
- * car's seats come from and the cost notice registrants are shown.
+ * #1780. The Carpools card's settings, moved off Registration: whether carpool
+ * is open and which question asks about it (#2016), where a new car's seats
+ * come from and the cost notice registrants are shown.
  */
 export function CarpoolSettingsDialog({
   event,
@@ -64,6 +91,10 @@ export function CarpoolSettingsDialog({
 }) {
   const [form, setForm] = useState(() => formStateFor(event));
   const choices = seatsQuestionChoices(event);
+  const carpoolQuestions = carpoolQuestionChoices(event);
+  const carpoolQuestion = carpoolQuestions.find(
+    ({ id }) => id === form.questionId,
+  );
 
   return (
     <EventCardSettingsDialog
@@ -72,6 +103,9 @@ export function CarpoolSettingsDialog({
       onOpen={() => setForm(formStateFor(event))}
       buildFormData={() => {
         const formData = new FormData();
+        formData.set("carpoolOpen", form.open ? "on" : "off");
+        formData.set("carpoolQuestionId", form.questionId);
+        formData.set("carpoolOwnWayOptionId", form.ownWayOptionId);
         formData.set("carpoolSeatsQuestionId", form.seatsQuestionId);
         formData.set("carpoolNoticeMode", form.noticeMode);
         formData.set("carpoolNoticeText", form.noticeText);
@@ -80,6 +114,104 @@ export function CarpoolSettingsDialog({
       save={(formData) => updateEventCarpoolSettingsAction(event.id, formData)}
       onSaved={onSaved}
     >
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldLabel htmlFor="carpools-open">Carpool is open</FieldLabel>
+          <FieldDescription>
+            {form.open
+              ? "Registrants are asked about carpools."
+              : form.questionId
+                ? "Registrants aren't asked about carpools. Answers already given are kept."
+                : "Choose the carpool question below, or it is still asked."}{" "}
+            Only you change this: it never opens or closes by itself.
+          </FieldDescription>
+        </FieldContent>
+        <Switch
+          id="carpools-open"
+          checked={form.open}
+          onCheckedChange={(open) => setForm((prev) => ({ ...prev, open }))}
+        />
+      </Field>
+
+      {carpoolQuestions.length > 0 && (
+        <Field>
+          <FieldLabel htmlFor="carpools-questionId">
+            Carpool question
+          </FieldLabel>
+          <Select
+            value={form.questionId || NO_CARPOOL_QUESTION}
+            onValueChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                questionId:
+                  value === NO_CARPOOL_QUESTION || value === null
+                    ? ""
+                    : String(value),
+                ownWayOptionId: "",
+              }))
+            }
+          >
+            <SelectTrigger id="carpools-questionId" className="w-full">
+              <SelectValue>
+                {(value: string) =>
+                  carpoolQuestions.find(({ id }) => id === value)?.prompt ??
+                  "None"
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_CARPOOL_QUESTION}>None</SelectItem>
+              {carpoolQuestions.map((question) => (
+                <SelectItem key={question.id} value={question.id}>
+                  {question.prompt}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            Asked on the form&apos;s Getting there step, with any questions that
+            follow from it. A single choice asked of everybody.
+          </FieldDescription>
+        </Field>
+      )}
+
+      {carpoolQuestion && (
+        <Field>
+          <FieldLabel htmlFor="carpools-ownWayOptionId" required>
+            Answer that means they&apos;ll get there themselves
+          </FieldLabel>
+          <Select
+            value={form.ownWayOptionId || null}
+            onValueChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                ownWayOptionId: String(value ?? ""),
+              }))
+            }
+          >
+            <SelectTrigger id="carpools-ownWayOptionId" className="w-full">
+              <SelectValue placeholder="Choose one">
+                {(value: string | null) =>
+                  carpoolQuestion.options.find(({ id }) => id === value)
+                    ?.label ?? "Choose one"
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {offeredOptions(carpoolQuestion).map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            Shown as “{OWN_WAY_LABEL}”, and saved for anybody who takes the
+            partner ride.
+          </FieldDescription>
+        </Field>
+      )}
+
       {choices.length > 0 && (
         <Field>
           <FieldLabel htmlFor="carpools-seatsQuestionId">

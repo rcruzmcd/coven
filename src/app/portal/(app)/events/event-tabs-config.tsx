@@ -365,12 +365,10 @@ export const TAB_CONFIG: readonly TabConfigEntry[] = [
     shownWhen: "carpoolsEnabled",
     sharedData: ["registrants"],
     render: (ctx) => (
-      <CarpoolsTab
-        eventId={ctx.event.id}
-        registrants={ctx.shared.registrants}
-      />
+      <CarpoolsTab event={ctx.event} registrants={ctx.shared.registrants} />
     ),
-    // #1780. Seats and the cost notice; the switch stays on Registration,
+    // #1780, #2016. Open or closed, the question, seats and the cost notice;
+    // the Organize carpools switch stays on Registration,
     // since this card is listed only while it is on.
     settingsActions: (ctx) => (
       <CarpoolSettingsDialog event={ctx.event} onSaved={ctx.onSaved} />

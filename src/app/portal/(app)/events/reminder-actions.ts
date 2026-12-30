@@ -20,6 +20,7 @@ import {
 } from "@/lib/event-reminders";
 import { publicEventAnswersPath } from "@/app/(public)/events/event-path";
 import { eventCarpoolNotice } from "@/lib/event-carpools";
+import { offersCarpools } from "@/lib/getting-there";
 import {
   actionError,
   fromGuard,
@@ -72,7 +73,7 @@ export async function previewEventReminderAction(input: {
   const { data: event, error } = await supabase
     .from("events")
     .select(
-      "id, tenant_id, name, starts_at, ends_at, timezone, location, carpools_enabled, carpool_cost_notice",
+      "id, tenant_id, name, starts_at, ends_at, timezone, location, carpools_enabled, carpool_open, carpool_cost_notice",
     )
     .eq("id", input.eventId)
     .maybeSingle<{
@@ -84,6 +85,7 @@ export async function previewEventReminderAction(input: {
       timezone: string;
       location: string | null;
       carpools_enabled: boolean;
+      carpool_open: boolean;
       carpool_cost_notice: unknown;
     }>();
   if (error || !event) {
@@ -105,7 +107,7 @@ export async function previewEventReminderAction(input: {
     timeZone: event.timezone,
     location: event.location,
     intro: storedReminderIntro(input.intro),
-    carpool: event.carpools_enabled
+    carpool: offersCarpools(event)
       ? {
           car: null,
           notice: eventCarpoolNotice(event.carpool_cost_notice, context.notice),
