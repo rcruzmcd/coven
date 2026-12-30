@@ -20,7 +20,6 @@ const booking: RideBooking = {
   seats: 1,
   amount: 45,
   paymentDeadline: "2026-12-20T17:00:00Z",
-  referenceCode: "RIDE-ABC234",
   paymentMethod: {
     key: "venmo",
     label: "Venmo",
@@ -90,7 +89,7 @@ test("seats staff added are emailed how to pay, with no link", () => {
     }),
     url: null,
   });
-  expect(email.text).toContain("RIDE-ABC234");
+  expect(email.text).toContain("Put the name you registered with");
   expect(email.text).not.toContain("tell us you've paid");
   expect(email.html).not.toContain("null");
 });
@@ -110,7 +109,7 @@ describe("renderRideReminderEmail (#2007)", () => {
     });
     expect(subject).toBe("Reminder: pay for your ride to Snow Day");
     expect(text).toContain("Amount due: $45.00");
-    expect(text).toContain("RIDE-ABC234");
+    expect(text).toContain("Put the name you registered with");
     expect(text).toContain(`tell us you've paid: ${url}`);
     // That one is coming, and never where it is.
     expect(text).not.toContain("bus.example");

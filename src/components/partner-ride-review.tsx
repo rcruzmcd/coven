@@ -3,6 +3,7 @@ import {
   RideLines,
 } from "@/components/partner-ride-details";
 import {
+  RIDE_PAYMENT_NOTE,
   ridePaymentLines,
   rideRequestFrom,
   seatsText,
@@ -11,9 +12,8 @@ import {
 } from "@/lib/partner-ride-request";
 
 /**
- * The ride on the review step (#2004): what will be due and how to pay it. The
- * reference code does not exist until the registration is saved, so this says
- * where it will be rather than leaving the reader to pay without one.
+ * The ride on the review step (#2004): what will be due and how to pay it,
+ * and to register first, since a payment without a booking holds no seat.
  */
 export function PartnerRideReview({
   offer,
@@ -42,7 +42,6 @@ export function PartnerRideReview({
         lines={ridePaymentLines({
           amount: request.seats * offer.pricePerSeat,
           method,
-          referenceCode: null,
           deadline: offer.paymentDeadline,
           timeZone: offer.timeZone,
         })}
@@ -51,8 +50,8 @@ export function PartnerRideReview({
         <p className="text-sm whitespace-pre-line">{method.instructions}</p>
       )}
       <p className="text-sm">
-        Please register before you pay. You&apos;ll then get a reference code to
-        put on the payment, here and by email.
+        Please register before you pay. We&apos;ll email you these details too.{" "}
+        {RIDE_PAYMENT_NOTE}
       </p>
       <PartnerRideNotice
         paragraphs={notice}

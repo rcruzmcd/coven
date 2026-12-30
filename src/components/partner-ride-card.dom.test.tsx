@@ -68,7 +68,6 @@ const BOOKING: RideBooking = {
   seats: 2,
   amount: 90,
   paymentDeadline: "2027-01-10T17:00:00Z",
-  referenceCode: "RIDE-ABC234",
   paymentMethod: VENMO,
   riders: [
     { ...CONTACT, name: "Ana", waiverCompleted: true },
@@ -132,7 +131,7 @@ describe("PartnerRideCard (#2004)", () => {
     for (const text of [
       "$90.00",
       "Venmo: @org-pays",
-      "RIDE-ABC234",
+      "Put the name you registered with in your payment's note so we can match it to you.",
       /^Jan 10, 2027.*12:00 PM EST$/,
       "Friends and family, please.",
     ]) {
@@ -178,7 +177,7 @@ describe("PartnerRideCard (#2004)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Your ride was cancelled. You're still registered",
     );
-    expect(screen.queryByText("RIDE-ABC234")).toBeNull();
+    expect(screen.queryByText(/Put the name you registered with/)).toBeNull();
     expect(screen.getByRole("button", { name: "Request seats" })).toBeVisible();
   });
 

@@ -118,7 +118,7 @@ describe("the site content registry", () => {
     const ride = DEFAULT_SITE_CONTENT.paragraphs(
       "events.partner_ride_notice",
     ).join(" ");
-    expect(ride).toContain("confirmed once we've received your payment");
+    expect(ride).toContain("not confirmed until we've received your payment");
     expect(ride).toContain("doesn't cancel your registration");
     expect(ride).not.toMatch(/agree|consent/i);
     // Whether an organization mails its photos out is its own practice

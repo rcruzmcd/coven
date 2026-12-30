@@ -378,7 +378,8 @@ export function MyEventRegistrationForm({
             </span>
             {ride && (
               <span className="mt-3 block">
-                Your ride seats are held.{" "}
+                Your seats on the ride aren&apos;t confirmed until we&apos;ve
+                received your payment.{" "}
                 <Link
                   href={myRegistrationClaimPath(registrationId)}
                   className="underline"

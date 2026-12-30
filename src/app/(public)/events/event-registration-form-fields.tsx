@@ -417,7 +417,7 @@ export function EventRegistrationForm({
                 </a>
                 <span className="app-muted mt-2 block text-sm">
                   {ride
-                    ? "Your ride seats are held, not confirmed. This link has how to pay and your reference code, and is in your email too."
+                    ? "Your seats on the ride aren't confirmed until we've received your payment. This link has how to pay, and is in your email too."
                     : "Plans changed? You can change your answers until the event ends — the link is in your email too."}
                 </span>
               </span>

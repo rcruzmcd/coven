@@ -43,7 +43,6 @@ export type StaffRideBooking = {
   amount: number;
   /** The method's name, or its key once it has left the tenant's list. */
   paymentMethod: string;
-  referenceCode: string;
   status: RideBookingStatus;
   requestedAt: string;
   paymentReportedAt: string | null;
@@ -192,8 +191,7 @@ export function hasIncompleteRiders(
 export const NO_STOP = "none";
 
 /**
- * `query` matches the registrant, a rider or the reference code; `stop` keeps
- * live bookings with somebody at it.
+ * `query` matches the registrant or a rider; `stop` keeps live bookings with somebody at it.
  */
 export function filterRideBookings(
   bookings: readonly StaffRideBooking[],
@@ -210,11 +208,9 @@ export function filterRideBookings(
         (booking.status !== "cancelled" &&
           booking.riders.some((rider) => (rider.stop ?? NO_STOP) === stop))) &&
       (!needle ||
-        [
-          booking.name,
-          booking.referenceCode,
-          ...booking.riders.map((rider) => rider.name ?? ""),
-        ].some((text) => text.toLowerCase().includes(needle))),
+        [booking.name, ...booking.riders.map((rider) => rider.name ?? "")].some(
+          (text) => text.toLowerCase().includes(needle),
+        )),
   );
 }
 
