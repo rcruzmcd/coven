@@ -15,7 +15,7 @@ export const RIDE_WAIVER_SOURCES = [
     key: "organization",
     label: "Our waiver",
     description:
-      "Each rider is emailed a link to read and accept your participant waiver once the payment is confirmed. Nobody can accept for another adult.",
+      "Once the payment is confirmed, each rider who hasn't accepted your participant waiver is emailed a link to it. Nobody can accept for another adult.",
   },
   { key: "none", label: "No waiver", description: "Riders aren't asked." },
 ] as const;
@@ -35,7 +35,7 @@ export function rideWaiverNotice(
     case "company":
       return `Once your payment is confirmed we'll send you ${companyName}'s own waiver, which each rider needs to complete.`;
     case "organization":
-      return "Once your payment is confirmed we'll email each rider a link to read and accept our waiver.";
+      return "Once your payment is confirmed, we'll email any rider who hasn't accepted our waiver yet a link to read and accept it.";
     case "none":
       return null;
   }
