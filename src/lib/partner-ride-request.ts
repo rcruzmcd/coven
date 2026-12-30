@@ -431,7 +431,7 @@ function rideStopLines(booking: RideBooking, timeZone: string): RideLine[] {
         : chosen
             .map(
               ({ who, stop }) =>
-                `${who}: ${rideStopText(stop, timeZone).replace("\n", ", ")}`,
+                `${who}: ${rideStopText(stop, timeZone).replaceAll("\n", ", ")}`,
             )
             .join("\n"),
     },
