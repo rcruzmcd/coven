@@ -176,7 +176,8 @@ consumer: `{registration_id, answers}`, with `answers` keyed by **question
 key**, since a consumer cannot read the questions' ids. A choice is named by
 its option key. The registration id is the credential, for a day, and the
 step is never pre-filled, so a question left out keeps the stored answer. A
-question with no key cannot be answered here.
+question with no key cannot be answered here. No question is required, so check that in your
+own form if you need it.
 
 `POST /rider-profile` keeps its v1 contract: its four fields are mapped onto
 the questions keyed `riding_discipline`, `ski_level`, `snowboard_level` and
