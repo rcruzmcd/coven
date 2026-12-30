@@ -87,6 +87,13 @@ export const PARTNER_RIDE_CONFIRMED_KIND = "partner_ride_confirmed";
  */
 export const PARTNER_RIDE_REMINDER_KIND = "partner_ride_reminder";
 
+/**
+ * One rider's own link to the organization's waiver (#2015), sent to the rider
+ * rather than the registrant. Not a notification kind, for #1502's reason. The
+ * org-wide switch governs it.
+ */
+export const PARTNER_RIDE_WAIVER_KIND = "partner_ride_waiver";
+
 /** Matching the check constraints on `outbound_messages`. */
 export const MAX_MESSAGE_SUBJECT_LENGTH = 200;
 export const MAX_MESSAGE_BODY_LENGTH = 5000;
@@ -208,6 +215,9 @@ export function outboundMessageSenderLabel(
   }
   if (kind === PARTNER_RIDE_REMINDER_KIND) {
     return `Ride reminder, sent by ${senderName}`;
+  }
+  if (kind === PARTNER_RIDE_WAIVER_KIND) {
+    return `Ride waiver link for a rider, sent by ${senderName}`;
   }
   return `Receipt, resent by ${senderName}`;
 }

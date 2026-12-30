@@ -30,6 +30,8 @@ const OFFER: RideOffer = {
   pickupDetails: null,
   returnDetails: null,
   stops: [],
+  waiverSource: "company",
+  minorsAllowed: false,
   pricePerSeat: 45,
   seatsLeft: 3,
   paymentDeadline: "2027-01-10T17:00:00Z",

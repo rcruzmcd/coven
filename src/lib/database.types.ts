@@ -3619,6 +3619,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
           waiver_instructions: string | null;
+          waiver_source: string;
           waiver_url: string | null;
         };
         Insert: {
@@ -3637,6 +3638,7 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           waiver_instructions?: string | null;
+          waiver_source?: string;
           waiver_url?: string | null;
         };
         Update: {
@@ -3655,6 +3657,7 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           waiver_instructions?: string | null;
+          waiver_source?: string;
           waiver_url?: string | null;
         };
         Relationships: [
@@ -4384,8 +4387,13 @@ export type Database = {
           position: number;
           stop_key: string | null;
           tenant_id: string;
+          waiver_accepted_at: string | null;
           waiver_completed_at: string | null;
+          waiver_guardian_name: string | null;
+          waiver_link_sent_at: string | null;
           waiver_marked_by: string | null;
+          waiver_token_hash: string | null;
+          waiver_version: number | null;
         };
         Insert: {
           booking_id: string;
@@ -4397,8 +4405,13 @@ export type Database = {
           position: number;
           stop_key?: string | null;
           tenant_id?: string;
+          waiver_accepted_at?: string | null;
           waiver_completed_at?: string | null;
+          waiver_guardian_name?: string | null;
+          waiver_link_sent_at?: string | null;
           waiver_marked_by?: string | null;
+          waiver_token_hash?: string | null;
+          waiver_version?: number | null;
         };
         Update: {
           booking_id?: string;
@@ -4410,8 +4423,13 @@ export type Database = {
           position?: number;
           stop_key?: string | null;
           tenant_id?: string;
+          waiver_accepted_at?: string | null;
           waiver_completed_at?: string | null;
+          waiver_guardian_name?: string | null;
+          waiver_link_sent_at?: string | null;
           waiver_marked_by?: string | null;
+          waiver_token_hash?: string | null;
+          waiver_version?: number | null;
         };
         Relationships: [
           {
@@ -12242,6 +12260,15 @@ export type Database = {
       };
     };
     Functions: {
+      accept_ride_waiver_by_token: {
+        Args: {
+          p_guardian_name: string;
+          p_ip_address: unknown;
+          p_token_hash: string;
+          p_version: number;
+        };
+        Returns: undefined;
+      };
       accepted_waiver_version: {
         Args: {
           p_accepted: boolean;
@@ -13342,6 +13369,10 @@ export type Database = {
           registration_id: string;
         }[];
       };
+      issue_ride_waiver_link: {
+        Args: { p_rider_id: string; p_token_hash: string };
+        Returns: boolean;
+      };
       link_person_to_auth_user: {
         Args: { p_person_id: string; p_user_id: string };
         Returns: undefined;
@@ -13855,6 +13886,7 @@ export type Database = {
           receives: boolean;
         }[];
       };
+      organization_waiver_in_force: { Args: never; Returns: boolean };
       people_with_permission: {
         Args: {
           p_min_level: string;
@@ -14807,6 +14839,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      resolve_ride_waiver_link: {
+        Args: { p_token_hash: string };
+        Returns: {
+          minors_allowed: boolean;
+          rider_id: string;
+          tenant_id: string;
+        }[];
+      };
       resolve_tenant_id_from_host: {
         Args: { p_host: string };
         Returns: string;
@@ -14998,6 +15038,27 @@ export type Database = {
         Returns: number;
       };
       ride_stops_from: { Args: { p_stops: Json }; Returns: Json };
+      ride_waiver_by_token: {
+        Args: { p_ip_address: unknown; p_token_hash: string };
+        Returns: Json;
+      };
+      ride_waiver_done: {
+        Args: {
+          p_accepted_at: string;
+          p_completed_at: string;
+          p_source: string;
+        };
+        Returns: boolean;
+      };
+      ride_waiver_recipients: {
+        Args: { p_booking_id: string };
+        Returns: {
+          email: string;
+          link_sent_at: string;
+          name: string;
+          rider_id: string;
+        }[];
+      };
       run_retention_purge: {
         Args: {
           p_as_of?: string;
@@ -15045,6 +15106,7 @@ export type Database = {
           p_seats: number;
           p_stops?: Json;
           p_waiver_instructions: string;
+          p_waiver_source?: string;
           p_waiver_url: string;
         };
         Returns: undefined;
@@ -15777,8 +15839,17 @@ export type Database = {
           version: number;
         }[];
       };
+      waiver_version_in_force: {
+        Args: { p_tenant_id: string };
+        Returns: number;
+      };
       write_ride_riders: {
-        Args: { p_booking_id: string; p_lock_stops: boolean; p_riders: Json };
+        Args: {
+          p_booking_id: string;
+          p_by_staff?: boolean;
+          p_lock_stops: boolean;
+          p_riders: Json;
+        };
         Returns: undefined;
       };
     };

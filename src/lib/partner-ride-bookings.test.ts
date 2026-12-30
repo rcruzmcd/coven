@@ -39,6 +39,7 @@ function booking(
     refundSettledByName: null,
     pastDeadline: false,
     detailsMissing: false,
+    needsWaiver: true,
     riders: [
       {
         id: `${id}-1`,
@@ -48,6 +49,8 @@ function booking(
         stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
+        waiverGuardianName: null,
+        waiverLinkSentAt: null,
       },
     ],
     ...extra,
@@ -63,6 +66,8 @@ const done = {
   stop: null,
   waiverCompletedAt: NOW,
   waiverMarkedByName: null,
+  waiverGuardianName: null,
+  waiverLinkSentAt: null,
 };
 const owing = { ...done, id: "o", name: "Cy", waiverCompletedAt: null };
 
@@ -97,6 +102,8 @@ const ride: NonNullable<EventRide> = {
   paymentDeadline: NOW,
   paymentMethods: [],
   hasWaiver: true,
+  waiverSource: "company",
+  minorsAllowed: false,
   stops: [],
   bookings,
 };
@@ -188,6 +195,12 @@ describe("stops (#2015)", () => {
     ).toBe(true);
     expect(hasIncompleteRiders(rows[3], [stop("x", "X")])).toBe(false);
   });
+});
+
+test("a ride that asks for no waiver has none outstanding (#2015)", () => {
+  const free = bookings.map((row) => ({ ...row, needsWaiver: false }));
+  expect(filterRideBookings(free, "waiver")).toEqual([]);
+  expect(rideFigures({ ...ride, bookings: free }).waiversOutstanding).toBe(0);
 });
 
 test("figures leave out cancelled bookings and never go below zero", () => {

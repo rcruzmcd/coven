@@ -18,16 +18,17 @@ import {
 } from "./registrant-answers-csv";
 
 export function rideRidersCsv(
-  ride: Pick<NonNullable<EventRide>, "bookings" | "stops">,
+  ride: Pick<NonNullable<EventRide>, "bookings" | "stops" | "waiverSource">,
 ): string {
   const withStops = ride.stops.length > 0;
+  const withWaiver = ride.waiverSource !== "none";
   const header = [
     "Rider",
     "Email",
     "Phone",
     ...(withStops ? ["Stop"] : []),
     "Booking status",
-    "Waiver done",
+    ...(withWaiver ? ["Waiver done"] : []),
   ];
 
   const rows = ride.bookings
@@ -41,7 +42,7 @@ export function rideRidersCsv(
           ? [ride.stops.find(({ key }) => key === rider.stop)?.label ?? null]
           : []),
         rideStatus(booking).label,
-        rider.waiverCompletedAt ? "Yes" : "No",
+        ...(withWaiver ? [rider.waiverCompletedAt ? "Yes" : "No"] : []),
       ]),
     );
 

@@ -28,6 +28,7 @@ function booking(
     refundSettledByName: null,
     pastDeadline: false,
     detailsMissing: false,
+    needsWaiver: true,
     riders: riders.map(([name, waiver], index) => ({
       id: `${registrationId}-${index}`,
       name,
@@ -36,6 +37,8 @@ function booking(
       stop: index === 0 ? "bk" : null,
       waiverCompletedAt: waiver ? "2026-12-03T00:00:00Z" : null,
       waiverMarkedByName: null,
+      waiverGuardianName: null,
+      waiverLinkSentAt: null,
     })),
   };
 }
@@ -51,7 +54,11 @@ const bookings = [
 ];
 describe("rideRidersCsv", () => {
   test("a row per rider with a seat, with their own details", () => {
-    const csv = rideRidersCsv({ bookings, stops: [] });
+    const csv = rideRidersCsv({
+      bookings,
+      stops: [],
+      waiverSource: "company",
+    });
     expect(csv.split("\r\n")).toEqual([
       "Rider,Email,Phone,Booking status,Waiver done",
       "Ana,Ana@example.test,212-555-0100,Confirmed,Yes",
@@ -63,12 +70,16 @@ describe("rideRidersCsv", () => {
     expect(csv).not.toContain("RIDE-SECRET");
   });
 
-  test("names each rider's stop where the ride has any", () => {
+  test("names each rider's stop where the ride has any, and no waiver where it needs none", () => {
     const stops = [
       { key: "bk", label: "Brooklyn", address: null, departsAt: null },
     ];
-    const lines = rideRidersCsv({ bookings, stops }).split("\r\n");
-    expect(lines[0]).toBe("Rider,Email,Phone,Stop,Booking status,Waiver done");
+    const lines = rideRidersCsv({
+      bookings,
+      stops,
+      waiverSource: "none",
+    }).split("\r\n");
+    expect(lines[0]).toBe("Rider,Email,Phone,Stop,Booking status");
     expect(lines[1]).toContain(",Brooklyn,Confirmed");
     expect(lines[2]).toContain(",,Confirmed");
   });

@@ -1,6 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { publicEventAnswersPath } from "@/app/(public)/events/event-path";
+import {
+  publicEventAnswersPath,
+  publicEventRideWaiverPath,
+} from "@/app/(public)/events/event-path";
+import { mintConfirmationToken } from "@/lib/notifications/notification-email-token";
 import { myRegistrationClaimPath } from "@/lib/constituent/paths";
 import { tenantMailContext } from "@/lib/email/identity";
 import { deliverEmail } from "@/lib/notifications/deliver";
@@ -9,6 +13,7 @@ import {
   renderRideConfirmedEmail,
   renderRideReminderEmail,
   renderRideRequestEmail,
+  renderRideWaiverEmail,
   type RideEmailSection,
 } from "@/lib/notifications/partner-ride-email";
 import { issueReminderAnswersLink } from "@/lib/notifications/registration-answer-self-links";
@@ -20,6 +25,7 @@ import {
   PARTNER_RIDE_CONFIRMED_KIND,
   PARTNER_RIDE_REMINDER_KIND,
   PARTNER_RIDE_REQUEST_KIND,
+  PARTNER_RIDE_WAIVER_KIND,
   resendDedupeSuffix,
 } from "@/lib/outbound-messages";
 import { ANNOUNCEMENT_SEND_INTERVAL_MS } from "@/lib/event-announcements";
@@ -153,7 +159,10 @@ async function loadRideMail(
  */
 async function deliverRideMail(
   admin: SupabaseClient,
-  ride: RideMail,
+  ride: Pick<
+    RideMail,
+    "tenantId" | "registrationId" | "personId" | "to" | "mail"
+  >,
   message: {
     kind: string;
     dedupeKey: string;
@@ -295,6 +304,164 @@ export async function sendRideConfirmedEmail(
   }
 }
 
+export type RideWaiverLinksSent = { sent: number; failed: number };
+
+/**
+ * Emails each rider still to accept the organization's waiver their own link
+ * (#2015). Does nothing for a ride with another waiver, before the payment is
+ * confirmed, or once everybody has accepted: ride_waiver_recipients() decides.
+ * Never throws; the booking stands whatever became of the email.
+ */
+export async function sendRideWaiverLinks(
+  admin: SupabaseClient,
+  input: {
+    bookingId: string;
+    fallbackOrigin: string;
+    /** The staffer's auth.users id, or null when a registrant's change did it. */
+    sentBy: string | null;
+    /** Only riders with no link out, after a name or address changed. */
+    onlyUnsent?: boolean;
+  },
+): Promise<RideWaiverLinksSent> {
+  const summary = { sent: 0, failed: 0 };
+  try {
+    const { data: booking } = await admin
+      .from("event_ride_bookings")
+      .select(
+        "tenant_id, event_id, registration_id, event:events(name, minimum_age, ride:event_partner_rides(company_name))",
+      )
+      .eq("id", input.bookingId)
+      .maybeSingle<{
+        tenant_id: string;
+        event_id: string;
+        registration_id: string;
+        event: {
+          name: string;
+          minimum_age: number | null;
+          ride: { company_name: string } | null;
+        } | null;
+      }>();
+    if (!booking?.event?.ride) return summary;
+    if (!(await isOrgEmailEnabled(admin, booking.tenant_id))) return summary;
+
+    const { data, error } = await admin.rpc("ride_waiver_recipients", {
+      p_booking_id: input.bookingId,
+    });
+    if (error) throw error;
+    const riders = (
+      (data ?? []) as {
+        rider_id: string;
+        name: string;
+        email: string;
+        link_sent_at: string | null;
+      }[]
+    ).filter((rider) => !input.onlyUnsent || rider.link_sent_at === null);
+    if (riders.length === 0) return summary;
+
+    const mail = await tenantMailContext(admin, booking.tenant_id, {
+      fallbackOrigin: input.fallbackOrigin,
+    });
+    for (const [index, rider] of riders.entries()) {
+      if (index > 0) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, ANNOUNCEMENT_SEND_INTERVAL_MS),
+        );
+      }
+      const { token, hash } = mintConfirmationToken();
+      const issued = await admin.rpc("issue_ride_waiver_link", {
+        p_rider_id: rider.rider_id,
+        p_token_hash: hash,
+      });
+      if (issued.error) {
+        summary.failed += 1;
+        continue;
+      }
+      // Accepted since the list was read.
+      if (issued.data !== true) continue;
+
+      const email = renderRideWaiverEmail({
+        riderName: rider.name,
+        eventName: booking.event.name,
+        companyName: booking.event.ride.company_name,
+        orgName: mail.displayName,
+        minorsAllowed: (booking.event.minimum_age ?? 0) < 18,
+        url: `${mail.origin.replace(/\/+$/, "")}${publicEventRideWaiverPath(booking.event_id, token)}`,
+        siteUrl: mail.origin,
+        branding: mail.branding,
+      });
+      const outcome = await deliverRideMail(
+        admin,
+        {
+          tenantId: booking.tenant_id,
+          registrationId: booking.registration_id,
+          // The rider may be nobody the organization has a record of.
+          personId: null,
+          to: rider.email,
+          mail,
+        },
+        {
+          kind: PARTNER_RIDE_WAIVER_KIND,
+          // Every link is a new one, so every send is its own.
+          dedupeKey: `${PARTNER_RIDE_WAIVER_KIND}:${rider.rider_id}:${crypto.randomUUID()}`,
+          email,
+          sentBy: input.sentBy,
+        },
+      );
+      if (outcome !== "sent") {
+        summary.failed += 1;
+        continue;
+      }
+      summary.sent += 1;
+      const { error: stampError } = await admin
+        .from("event_ride_booking_riders")
+        .update({ waiver_link_sent_at: new Date().toISOString() })
+        .eq("id", rider.rider_id)
+        // Unless the rider was changed while this was going out.
+        .eq("waiver_token_hash", hash);
+      if (stampError) {
+        console.error("[partner-ride] could not stamp a link", stampError);
+      }
+    }
+  } catch (error) {
+    console.error("[partner-ride] the waiver links threw", error);
+    summary.failed += 1;
+  }
+  return summary;
+}
+
+/** sendRideWaiverLinks() after a registrant changed their riders (#2015). */
+export async function sendRideWaiverLinksAfterEdit(
+  admin: SupabaseClient,
+  target: { registrationId: string } | { answersTokenHash: string },
+  fallbackOrigin: string,
+): Promise<void> {
+  let registrationId: string | undefined;
+  if ("registrationId" in target) {
+    registrationId = target.registrationId;
+  } else {
+    const { data } = await admin
+      .from("event_registration_answer_requests")
+      .select("registration_id")
+      .eq("token_hash", target.answersTokenHash)
+      .maybeSingle<{ registration_id: string }>();
+    registrationId = data?.registration_id;
+  }
+  if (!registrationId) return;
+  const { data: booking } = await admin
+    .from("event_ride_bookings")
+    .select("id")
+    .eq("registration_id", registrationId)
+    .eq("status", "confirmed")
+    .maybeSingle<{ id: string }>();
+  if (!booking) return;
+  await sendRideWaiverLinks(admin, {
+    bookingId: booking.id,
+    fallbackOrigin,
+    sentBy: null,
+    onlyUnsent: true,
+  });
+}
+
 /** One booking claim_ride_reminders() stamped. */
 export type RideReminderClaim = {
   bookingId: string;
@@ -360,6 +527,15 @@ async function sendRideReminder(
         : booking.status === "confirmed" &&
           booking.riders.some((rider) => !rider.waiverCompleted);
     if (!due) return "not_due";
+
+    // #2015. Each rider's own link first: the registrant is told it has gone.
+    if (batch.group === "waiver" && booking.waiverSource === "organization") {
+      await sendRideWaiverLinks(admin, {
+        bookingId,
+        fallbackOrigin: batch.fallbackOrigin,
+        sentBy: batch.sentBy,
+      });
+    }
 
     const link = await issueReminderAnswersLink(admin, ride.registrationId);
     return await deliverRideMail(admin, ride, {

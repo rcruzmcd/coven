@@ -99,9 +99,10 @@ export function PartnerRideCard({
         {!live && offer && (
           <Offer target={target} offer={offer} partySize={ride.partySize} />
         )}
-        {booking?.status !== "confirmed" && (
+        {booking?.status !== "confirmed" && (live ? booking : offer) && (
           <PartnerRideNotice
             paragraphs={notice}
+            ride={(live ? booking : offer)!}
             besideCarpool={besideCarpool}
           />
         )}
@@ -257,6 +258,7 @@ function Riders({
           stops={booking.stops}
           timeZone={timeZone}
           companyName={booking.companyName}
+          minorsAllowed={booking.minorsAllowed}
           lockStops={booking.deadlinePassed}
           disabled={isPending}
         />
@@ -293,12 +295,20 @@ function Waiver({
   booking: RideBooking;
   orgName: string;
 }) {
+  if (booking.waiverSource === "none") return null;
+  const own = booking.waiverSource === "organization";
+  const status = own
+    ? { done: "Accepted", owing: "Not accepted yet" }
+    : { done: "Waiver done", owing: "Waiver not marked done yet" };
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium">The ride company&apos;s waiver</h3>
+      <h3 className="text-sm font-medium">
+        {own ? `${orgName}'s waiver` : "The ride company's waiver"}
+      </h3>
       <p className="text-sm">
-        Each rider needs to complete a waiver with {booking.companyName} before
-        the trip.
+        {own
+          ? "Each rider has been emailed their own link to read and accept it before the trip. If somebody can't find theirs, check their email address above and contact us."
+          : `Each rider needs to complete a waiver with ${booking.companyName} before the trip.`}
       </p>
       {booking.waiverInstructions && (
         <p className="text-sm whitespace-pre-line">
@@ -314,7 +324,7 @@ function Waiver({
         >
           Open the waiver
         </a>
-      ) : (
+      ) : own ? null : (
         <p className="text-sm">{orgName} will send you the link.</p>
       )}
       <ul className="flex flex-col gap-1 text-sm">
@@ -322,10 +332,7 @@ function Waiver({
           <li key={index} className="break-words">
             {rider.name ?? `Rider ${index + 1}`}{" "}
             <span className="app-muted">
-              ·{" "}
-              {rider.waiverCompleted
-                ? "Waiver done"
-                : "Waiver not marked done yet"}
+              · {rider.waiverCompleted ? status.done : status.owing}
             </span>
           </li>
         ))}

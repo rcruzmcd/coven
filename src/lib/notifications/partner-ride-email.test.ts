@@ -3,6 +3,7 @@ import type { RideBooking } from "@/lib/partner-ride-request";
 import {
   renderRideConfirmedEmail,
   renderRideReminderEmail,
+  renderRideWaiverEmail,
   renderRideRequestEmail,
 } from "./partner-ride-email";
 
@@ -12,6 +13,8 @@ const booking: RideBooking = {
   pickupDetails: "Union Square, 6 AM",
   returnDetails: null,
   stops: [],
+  waiverSource: "company",
+  minorsAllowed: false,
   deadlinePassed: false,
   started: false,
   seats: 1,
@@ -95,7 +98,7 @@ test("seats staff added are emailed how to pay, with no link", () => {
 describe("renderRideReminderEmail (#2007)", () => {
   const url = "https://org.example/events/e/1/answers?t=secret";
 
-  test("a payment reminder says how to pay and never mentions the waiver", () => {
+  test("a payment reminder says how to pay and never links the waiver", () => {
     const { subject, text } = renderRideReminderEmail({
       ...message({
         status: "requested",
@@ -109,7 +112,8 @@ describe("renderRideReminderEmail (#2007)", () => {
     expect(text).toContain("Amount due: $45.00");
     expect(text).toContain("RIDE-ABC234");
     expect(text).toContain(`tell us you've paid: ${url}`);
-    expect(text.toLowerCase()).not.toContain("waiver");
+    // That one is coming, and never where it is.
+    expect(text).not.toContain("bus.example");
   });
 
   test("a waiver reminder names who is missing and links the company's waiver", () => {
@@ -140,5 +144,44 @@ describe("renderRideReminderEmail (#2007)", () => {
     expect(text).toContain(`See your ride: ${url}`);
     expect(text).not.toContain("Amount due");
     expect(html).toContain("Snow &lt;Bus&gt; Co");
+  });
+});
+
+describe("the organization's own waiver (#2015)", () => {
+  const own = (extra: Partial<RideBooking> = {}) =>
+    message({
+      waiverSource: "organization",
+      waiverUrl: null,
+      waiverInstructions: null,
+      ...extra,
+    });
+
+  test("the confirmation says who still has to accept, and never the link", () => {
+    const { text, subject } = renderRideConfirmedEmail(own());
+    expect(subject).toContain("complete the waiver");
+    expect(text).toContain("Still needed from: Ana.");
+    expect(text).not.toContain("ride-waiver");
+    const done = renderRideConfirmedEmail(
+      own({ riders: [{ ...booking.riders[0], waiverCompleted: true }] }),
+    );
+    expect(done.text.toLowerCase()).not.toContain("waiver");
+  });
+
+  test("a rider's email is about them, whoever's inbox it reaches", () => {
+    const send = (minorsAllowed: boolean) =>
+      renderRideWaiverEmail({
+        riderName: "Ana <b>",
+        eventName: "Snow Day",
+        companyName: "Snow Bus Co",
+        orgName: "Example Org",
+        minorsAllowed,
+        url: "https://org.example/w?t=1",
+        siteUrl: "https://org.example",
+      });
+    const { text, html } = send(true);
+    expect(text).toContain("https://org.example/w?t=1");
+    expect(text).toContain("parent or legal guardian");
+    expect(html).toContain("Ana &lt;b&gt;");
+    expect(send(false).text).not.toContain("guardian");
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "@/lib/partner-ride-bookings";
 import { offeredRideMethods, partnerRideGaps } from "@/lib/partner-ride";
 import { parseRideStops, rideStopText } from "@/lib/ride-riders";
+import { parseRideWaiverSource, RIDE_WAIVER_SOURCES } from "@/lib/ride-waiver";
 import { formatCurrency } from "@/lib/format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -75,10 +76,14 @@ export function RideFigures({ ride }: { ride: NonNullable<EventRide> }) {
           value: `${figures.confirmed} of ${figures.total}`,
         },
         { label: "Payments to check", value: String(figures.toCheck) },
-        {
-          label: "Waivers outstanding",
-          value: String(figures.waiversOutstanding),
-        },
+        ...(ride.waiverSource === "none"
+          ? []
+          : [
+              {
+                label: "Waivers outstanding",
+                value: String(figures.waiversOutstanding),
+              },
+            ]),
         ...(figures.refundsDue > 0
           ? [{ label: "Refunds due", value: String(figures.refundsDue) }]
           : []),
@@ -147,7 +152,12 @@ export function PartnerRideTab({
 
   const tenantMethods = event.ride_payment_methods ?? [];
   const methods = offeredRideMethods(ride, tenantMethods);
-  const gaps = partnerRideGaps(ride, tenantMethods);
+  const gaps = partnerRideGaps(
+    ride,
+    tenantMethods,
+    event.own_waiver_in_force ?? false,
+  );
+  const waiverSource = parseRideWaiverSource(ride.waiver_source);
   const stops = parseRideStops(ride.stops);
 
   return (
@@ -211,28 +221,38 @@ export function PartnerRideTab({
           {methods.map((method) => method.label).join(", ") || "—"}
         </ReadOnlyField>
       </div>
-      <ReadOnlyField label="Company's waiver link" htmlFor="ride-view-waiver">
-        {ride.waiver_url ? (
-          <a
-            href={ride.waiver_url}
-            target="_blank"
-            rel="noreferrer"
-            className="break-all underline underline-offset-4"
+      <ReadOnlyField label="Waiver" htmlFor="ride-view-waiver-source">
+        {RIDE_WAIVER_SOURCES.find(({ key }) => key === waiverSource)?.label}
+      </ReadOnlyField>
+      {waiverSource === "company" && (
+        <>
+          <ReadOnlyField
+            label="Company's waiver link"
+            htmlFor="ride-view-waiver"
           >
-            {ride.waiver_url}
-          </a>
-        ) : (
-          "—"
-        )}
-      </ReadOnlyField>
-      <ReadOnlyField
-        label="Waiver instructions"
-        htmlFor="ride-view-waiver-text"
-      >
-        <span className="whitespace-pre-line">
-          {ride.waiver_instructions ?? "—"}
-        </span>
-      </ReadOnlyField>
+            {ride.waiver_url ? (
+              <a
+                href={ride.waiver_url}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all underline underline-offset-4"
+              >
+                {ride.waiver_url}
+              </a>
+            ) : (
+              "—"
+            )}
+          </ReadOnlyField>
+          <ReadOnlyField
+            label="Waiver instructions"
+            htmlFor="ride-view-waiver-text"
+          >
+            <span className="whitespace-pre-line">
+              {ride.waiver_instructions ?? "—"}
+            </span>
+          </ReadOnlyField>
+        </>
+      )}
     </FieldGroup>
   );
 }

@@ -63,7 +63,11 @@ export function EditRideRidersDialog({
       <PortalFormPopup
         size="md"
         title={`Edit ${booking.name}'s riders`}
-        description="Nobody is emailed about a change here."
+        description={
+          ride.waiverSource === "organization"
+            ? "A new name or email address gets a new waiver link once the payment is confirmed. Changing the name of somebody who accepted the waiver clears it, so the new rider is asked."
+            : "Nobody is emailed about a change here."
+        }
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {error && (
@@ -80,6 +84,7 @@ export function EditRideRidersDialog({
               stops={ride.stops}
               timeZone={timezone}
               companyName={ride.companyName}
+              minorsAllowed={ride.minorsAllowed}
               disabled={pending}
             />
           </FieldGroup>

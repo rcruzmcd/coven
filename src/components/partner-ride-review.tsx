@@ -54,7 +54,11 @@ export function PartnerRideReview({
         Please register before you pay. You&apos;ll then get a reference code to
         put on the payment, here and by email.
       </p>
-      <PartnerRideNotice paragraphs={notice} besideCarpool={besideCarpool} />
+      <PartnerRideNotice
+        paragraphs={notice}
+        ride={offer}
+        besideCarpool={besideCarpool}
+      />
     </section>
   );
 }

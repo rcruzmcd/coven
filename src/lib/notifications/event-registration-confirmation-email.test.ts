@@ -515,6 +515,8 @@ describe("the tenant's shell (#1238)", () => {
         pickupDetails: "Union Square, 6 AM",
         returnDetails: null,
         stops: [],
+        waiverSource: "company" as const,
+        minorsAllowed: false,
         deadlinePassed: false,
         started: false,
         seats: 2,

@@ -133,3 +133,14 @@ export async function getEventMediaRetentionDays(
   if (error) return null;
   return { days: typeof data === "number" ? data : null };
 }
+
+/**
+ * Whether the organization has a participant waiver riders could accept
+ * (#2015). A failed read is false, which says so rather than promising one.
+ */
+export async function ownWaiverInForce(
+  supabase: SupabaseClient,
+): Promise<boolean> {
+  const { data } = await supabase.rpc("organization_waiver_in_force");
+  return data === true;
+}

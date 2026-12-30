@@ -54,6 +54,7 @@ describe("parsePartnerRideForm", () => {
       { paymentDeadline: "soon" },
       { pickupDetails: "x".repeat(1001) },
       { stops: "not json" },
+      { waiverSource: "theirs" },
     ]) {
       expect(parsePartnerRideForm(form(fields))).toHaveProperty("error");
     }
@@ -72,15 +73,27 @@ describe("partnerRideGaps", () => {
     waiver_url: "https://bus.example/waiver",
     waiver_instructions: null,
     stops: [],
+    waiver_source: "company",
   };
   const venmo = { key: "venmo", label: "Venmo", handle: "", instructions: "" };
 
   test("nothing missing", () => {
-    expect(partnerRideGaps(ride, [venmo])).toEqual([]);
+    expect(partnerRideGaps(ride, [venmo], false)).toEqual([]);
   });
 
   test("a method the organization has since removed counts as none", () => {
-    expect(partnerRideGaps(ride, [])).toHaveLength(1);
-    expect(partnerRideGaps({ ...ride, waiver_url: null }, [])).toHaveLength(2);
+    expect(partnerRideGaps(ride, [], false)).toHaveLength(1);
+    expect(
+      partnerRideGaps({ ...ride, waiver_url: null }, [], false),
+    ).toHaveLength(2);
+  });
+
+  test("our own waiver has to be in force, and no waiver needs nothing", () => {
+    const own = { ...ride, waiver_url: null, waiver_source: "organization" };
+    expect(partnerRideGaps(own, [venmo], false)[0]).toContain("Publish");
+    expect(partnerRideGaps(own, [venmo], true)).toEqual([]);
+    expect(
+      partnerRideGaps({ ...own, waiver_source: "none" }, [venmo], false),
+    ).toEqual([]);
   });
 });

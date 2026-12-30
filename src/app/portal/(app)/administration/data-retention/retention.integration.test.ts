@@ -949,6 +949,10 @@ describe("run_retention_purge", () => {
         email: "ana@example.test",
         phone: "212 555 0100",
         stop_key: "bk",
+        waiver_version: 3,
+        waiver_accepted_at: now,
+        waiver_guardian_name: "Pat",
+        waiver_token_hash: "ab".repeat(32),
       });
     if (riderError) throw riderError;
 
@@ -957,7 +961,7 @@ describe("run_retention_purge", () => {
     const { data: after } = await serviceClient
       .from("event_ride_bookings")
       .select(
-        "status, seats, unit_price, event_ride_booking_riders(name, email, phone, stop_key)",
+        "status, seats, unit_price, event_ride_booking_riders(name, email, phone, stop_key, waiver_version, waiver_guardian_name, waiver_token_hash)",
       )
       .eq("id", booking.id)
       .single();
@@ -966,7 +970,16 @@ describe("run_retention_purge", () => {
       seats: 1,
       unit_price: 45,
       event_ride_booking_riders: [
-        { name: null, email: null, phone: null, stop_key: "bk" },
+        {
+          name: null,
+          email: null,
+          phone: null,
+          stop_key: "bk",
+          // The act survives, as a registration's own acceptance does.
+          waiver_version: 3,
+          waiver_guardian_name: null,
+          waiver_token_hash: null,
+        },
       ],
     });
   });

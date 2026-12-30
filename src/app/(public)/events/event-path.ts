@@ -57,6 +57,11 @@ export function publicEventAnswersPath(id: string, token: string): string {
   return `${publicEventPath(id)}/answers?t=${encodeURIComponent(token)}`;
 }
 
+/** One rider's link to the organization's waiver for a partner ride (#2015). */
+export function publicEventRideWaiverPath(id: string, token: string): string {
+  return `${publicEventPath(id)}/ride-waiver?t=${encodeURIComponent(token)}`;
+}
+
 /**
  * The event's stable giving address (#1953): a 302 to its giving link, for a
  * flyer or a QR code that must survive the link changing. Served for a

@@ -126,6 +126,7 @@ export function RideRequestFields({
         stops={offer.stops}
         timeZone={offer.timeZone}
         companyName={offer.companyName}
+        minorsAllowed={offer.minorsAllowed}
         disabled={disabled}
       />
       <Field>
@@ -198,6 +199,7 @@ export function PartnerRideFieldset({
         <>
           <PartnerRideNotice
             paragraphs={notice}
+            ride={offer}
             besideCarpool={besideCarpool}
           />
           <Field orientation="horizontal">

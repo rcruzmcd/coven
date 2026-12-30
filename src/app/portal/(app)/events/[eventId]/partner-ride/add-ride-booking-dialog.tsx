@@ -74,6 +74,8 @@ export function AddRideBookingDialog({
     pickupDetails: null,
     returnDetails: null,
     stops: ride.stops,
+    waiverSource: ride.waiverSource,
+    minorsAllowed: ride.minorsAllowed,
     pricePerSeat: ride.pricePerSeat,
     seatsLeft: rideFigures(ride).left,
     paymentDeadline: ride.paymentDeadline,

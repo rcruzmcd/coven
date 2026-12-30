@@ -39,6 +39,7 @@ export function RideRiderFields({
   stops,
   timeZone,
   companyName,
+  minorsAllowed,
   lockStops = false,
   disabled,
 }: {
@@ -50,6 +51,8 @@ export function RideRiderFields({
   stops: readonly RideStop[];
   timeZone: string;
   companyName: string;
+  /** Whether anybody under 18 may be riding (#2015). */
+  minorsAllowed: boolean;
   /** Past the deadline: a rider who has a stop keeps it. */
   lockStops?: boolean;
   disabled?: boolean;
@@ -71,6 +74,9 @@ export function RideRiderFields({
       <FieldDescription>
         We share these details with {companyName} to book{" "}
         {seats === 1 ? "the seat" : "the seats"}.
+        {minorsAllowed
+          ? " For a rider under 18, give a parent or guardian's email and phone."
+          : ""}
       </FieldDescription>
       {Array.from({ length: seats }, (_, index) => {
         const rider = riders[index] ?? EMPTY_RIDER;

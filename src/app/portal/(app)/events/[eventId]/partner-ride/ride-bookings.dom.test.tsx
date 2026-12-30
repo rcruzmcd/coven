@@ -67,6 +67,7 @@ function booking(
     refundSettledByName: null,
     pastDeadline: false,
     detailsMissing: false,
+    needsWaiver: true,
     riders: [
       {
         id: `rider-${id}`,
@@ -76,6 +77,8 @@ function booking(
         stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
+        waiverGuardianName: null,
+        waiverLinkSentAt: null,
       },
     ],
     ...extra,
@@ -91,6 +94,8 @@ const ride: NonNullable<EventRide> = {
     { key: "venmo", label: "Venmo", handle: "@org", instructions: "" },
   ],
   hasWaiver: true,
+  waiverSource: "company",
+  minorsAllowed: false,
   stops: [],
   bookings: [
     booking("Uma"),
@@ -138,6 +143,38 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RideBookings", () => {
+  test("our own waiver is a record of who accepted, with nothing to tick (#2015)", () => {
+    const cai = ride.bookings[2];
+    show({
+      ride: {
+        ...ride,
+        waiverSource: "organization",
+        bookings: [
+          {
+            ...cai,
+            riders: [
+              {
+                ...cai.riders[0],
+                waiverCompletedAt: "2026-12-05T17:00:00Z",
+                waiverGuardianName: "Pat",
+              },
+              {
+                ...cai.riders[0],
+                id: "second",
+                waiverLinkSentAt: "2026-12-04T17:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.getByText(/^Accepted .* by Pat, parent or guardian$/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Link sent /)).toBeInTheDocument();
+  });
+
   test("counts riders at each stop, filters by one, and edits a booking's riders", async () => {
     const stops = [
       { key: "bk", label: "Brooklyn", address: null, departsAt: null },
@@ -214,7 +251,7 @@ describe("RideBookings", () => {
       screen.getByRole("button", { name: "Confirm payment from Uma" }),
     );
     expect((await screen.findByRole("alertdialog")).textContent).toContain(
-      "won't be sent",
+      "nothing will be sent",
     );
     expect(screen.queryByRole("button", { name: /^Resend/ })).toBeNull();
   });

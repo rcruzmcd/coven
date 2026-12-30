@@ -6,6 +6,7 @@
 import type { StatusTone } from "@/components/portal/status-badge";
 import type { PaymentMethod } from "@/lib/payment-methods";
 import type { RideBookingStatus } from "@/lib/partner-ride-request";
+import type { RideWaiverSource } from "@/lib/ride-waiver";
 import {
   RIDER_ERROR_MESSAGES,
   riderIsIncomplete,
@@ -20,8 +21,16 @@ export type RideRider = {
   phone: string | null;
   /** A stop's key (#2015). */
   stop: string | null;
+  /**
+   * When they had the waiver this ride needs: staff's mark for the company's,
+   * their own acceptance for the organization's (#2015).
+   */
   waiverCompletedAt: string | null;
   waiverMarkedByName: string | null;
+  /** Who accepted the organization's waiver for a rider under 18. */
+  waiverGuardianName: string | null;
+  /** When their own link to it was last emailed. */
+  waiverLinkSentAt: string | null;
 };
 
 export type StaffRideBooking = {
@@ -53,6 +62,8 @@ export type StaffRideBooking = {
   pastDeadline: boolean;
   /** Live, with a rider whose contact details or stop are missing (#2015). */
   detailsMissing: boolean;
+  /** False on a ride that asks for no waiver. */
+  needsWaiver: boolean;
   riders: RideRider[];
 };
 
@@ -65,8 +76,11 @@ export type EventRide = {
   paymentDeadline: string;
   /** The tenant's methods this ride takes. */
   paymentMethods: PaymentMethod[];
-  /** Whether the company's waiver link or instructions are saved. */
+  waiverSource: RideWaiverSource;
+  /** Whether there is one to complete: a link or instructions, or our own in force. */
   hasWaiver: boolean;
+  /** False on an event of 18 and over. */
+  minorsAllowed: boolean;
   stops: RideStop[];
   bookings: StaffRideBooking[];
 } | null;
@@ -92,11 +106,11 @@ export function waiversDone(booking: Pick<StaffRideBooking, "riders">): number {
   return booking.riders.filter((rider) => rider.waiverCompletedAt).length;
 }
 
-/** How many riders on a paid booking still owe the company its waiver. */
+/** How many riders on a paid booking still owe a waiver. */
 export function waiversOutstanding(
-  booking: Pick<StaffRideBooking, "status" | "riders">,
+  booking: Pick<StaffRideBooking, "status" | "riders" | "needsWaiver">,
 ): number {
-  return booking.status === "confirmed"
+  return booking.needsWaiver && booking.status === "confirmed"
     ? booking.riders.length - waiversDone(booking)
     : 0;
 }
@@ -330,7 +344,7 @@ export function rideLine(booking: StaffRideBooking | null): string {
     `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`,
     ...(rideRefund(booking) ? ["Cancelled"] : []),
     rideStatus(booking).label,
-    ...(booking.status === "confirmed"
+    ...(booking.needsWaiver && booking.status === "confirmed"
       ? [`${waiversDone(booking)} of ${booking.riders.length} waivers`]
       : []),
   ].join(" · ");
@@ -360,6 +374,8 @@ export const RIDE_BOOKING_ERRORS: Record<string, string> = {
   RIDE_SEATS_INVALID:
     "Choose at least one seat, and no more than the registration's party size.",
   ...RIDER_ERROR_MESSAGES,
+  RIDE_WAIVER_NOT_STAFF:
+    "This ride doesn't use the company's waiver, so there's nothing to mark. Reload the page.",
   RIDE_RIDER_HAS_WAIVER:
     "That rider's waiver is marked done. If somebody else is riding instead, untick it before changing the name.",
   RIDE_PAYMENT_METHOD_INVALID: "Choose how they'll pay.",
@@ -379,11 +395,13 @@ export type RideEmailOutcome =
 /** After a confirmation or a new booking: what the registrant was sent. */
 export function rideEmailReceipt(
   outcome: RideEmailOutcome,
-  what: "The waiver instructions" | "The payment instructions",
+  what:
+    "The waiver instructions" | "The payment instructions" | "The confirmation",
 ): string {
+  const verb = what === "The confirmation" ? "was" : "were";
   switch (outcome) {
     case "sent":
-      return `${what} were emailed.`;
+      return `${what} ${verb} emailed.`;
     case "failed":
       return `${what} could not be emailed. Nothing was sent.`;
     case "email_off":
@@ -391,6 +409,6 @@ export function rideEmailReceipt(
     case "no_address":
       return "Nothing was sent: this registration has no email address.";
     case "already_sent":
-      return `${what} were already emailed, so nothing was sent this time.`;
+      return `${what} ${verb} already emailed, so nothing was sent this time.`;
   }
 }
