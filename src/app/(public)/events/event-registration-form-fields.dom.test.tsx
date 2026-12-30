@@ -1127,6 +1127,8 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     pickupDetails: "Union Square, 6 AM",
     returnDetails: null,
     stops: [],
+    waiverSource: "company",
+    minorsAllowed: false,
     pricePerSeat: 45,
     seatsLeft: 5,
     paymentDeadline: "2027-01-10T17:00:00Z",

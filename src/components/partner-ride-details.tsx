@@ -1,7 +1,9 @@
 import {
   RIDE_SEPARATE_FROM_CARPOOL,
   type RideLine,
+  type RideOffer,
 } from "@/lib/partner-ride-request";
+import { rideWaiverNotice } from "@/lib/ride-waiver";
 
 /** Labelled lines about a partner ride (#2004), wherever they are shown. */
 export function RideLines({ lines }: { lines: readonly RideLine[] }) {
@@ -26,13 +28,18 @@ export function RideLines({ lines }: { lines: readonly RideLine[] }) {
  */
 export function PartnerRideNotice({
   paragraphs,
+  ride,
   besideCarpool = false,
 }: {
   paragraphs: readonly string[];
+  /** Whose waiver to say is coming (#2015). */
+  ride: Pick<RideOffer, "waiverSource" | "companyName">;
   besideCarpool?: boolean;
 }) {
+  const waiver = rideWaiverNotice(ride.waiverSource, ride.companyName);
   const written = [
     ...paragraphs.filter((paragraph) => paragraph.trim()),
+    ...(waiver ? [waiver] : []),
     ...(besideCarpool ? [RIDE_SEPARATE_FROM_CARPOOL] : []),
   ];
   return written.map((paragraph, index) => (

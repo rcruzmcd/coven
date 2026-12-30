@@ -127,6 +127,8 @@ describe("the partner ride in the reminder (#2007)", () => {
       pickupDetails: "Union Square, 6 AM",
       returnDetails: null,
       stops: [],
+      waiverSource: "company",
+      minorsAllowed: false,
       deadlinePassed: false,
       started: false,
       seats: 2,

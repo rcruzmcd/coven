@@ -14,6 +14,14 @@ import {
 } from "@/lib/partner-ride";
 import { parseRideStops } from "@/lib/ride-riders";
 import { RideStopsEditor, type RideStopDraft } from "./ride-stops-editor";
+import { parseRideWaiverSource, RIDE_WAIVER_SOURCES } from "@/lib/ride-waiver";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { MAX_GIVING_URL_LENGTH } from "@/lib/giving";
 import {
   datetimeLocalToUtcIsoInBrowser,
@@ -49,6 +57,7 @@ function formStateFor(event: EventRow) {
       ? offeredRideMethods(ride, tenantMethods)
       : tenantMethods
     ).map((method) => method.key),
+    waiverSource: parseRideWaiverSource(ride?.waiver_source),
     waiverUrl: ride?.waiver_url ?? "",
     waiverInstructions: ride?.waiver_instructions ?? "",
     stops: parseRideStops(ride?.stops).map((stop): RideStopDraft => ({
@@ -95,6 +104,7 @@ export function PartnerRideSettingsDialog({
         for (const key of form.paymentMethods) {
           formData.append("paymentMethods", key);
         }
+        formData.set("waiverSource", form.waiverSource);
         formData.set("waiverUrl", form.waiverUrl);
         formData.set("waiverInstructions", form.waiverInstructions);
         formData.set(
@@ -247,38 +257,78 @@ export function PartnerRideSettingsDialog({
       </FieldSet>
 
       <Field>
-        <FieldLabel htmlFor="ride-waiverUrl">
-          Company&apos;s waiver link
-        </FieldLabel>
-        <Input
-          id="ride-waiverUrl"
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          maxLength={MAX_GIVING_URL_LENGTH}
-          value={form.waiverUrl}
-          onChange={(change) => set("waiverUrl", change.target.value)}
-        />
+        <FieldLabel htmlFor="ride-waiverSource">Waiver</FieldLabel>
+        <Select
+          items={RIDE_WAIVER_SOURCES.map(({ key, label }) => ({
+            value: key,
+            label,
+          }))}
+          value={form.waiverSource}
+          onValueChange={(next) =>
+            set("waiverSource", parseRideWaiverSource(next))
+          }
+        >
+          <SelectTrigger id="ride-waiverSource" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RIDE_WAIVER_SOURCES.map(({ key, label }) => (
+              <SelectItem key={key} value={key}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <FieldDescription>
-          Sent only after you confirm a payment.
+          {
+            RIDE_WAIVER_SOURCES.find(({ key }) => key === form.waiverSource)
+              ?.description
+          }
+          {form.waiverSource === "organization" &&
+            !event.own_waiver_in_force &&
+            " You haven't published one yet: do that under Website, Legal documents, before confirming payments."}
         </FieldDescription>
       </Field>
 
-      <Field>
-        <FieldLabel htmlFor="ride-waiverInstructions">
-          Waiver instructions
-        </FieldLabel>
-        <Textarea
-          id="ride-waiverInstructions"
-          rows={4}
-          maxLength={RIDE_WAIVER_INSTRUCTIONS_MAX_LENGTH}
-          value={form.waiverInstructions}
-          onChange={(change) => set("waiverInstructions", change.target.value)}
-        />
-        <FieldDescription>
-          Sent with the link, only after you confirm a payment.
-        </FieldDescription>
-      </Field>
+      {form.waiverSource === "company" && (
+        <>
+          <Field>
+            <FieldLabel htmlFor="ride-waiverUrl">
+              Company&apos;s waiver link
+            </FieldLabel>
+            <Input
+              id="ride-waiverUrl"
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              maxLength={MAX_GIVING_URL_LENGTH}
+              value={form.waiverUrl}
+              onChange={(change) => set("waiverUrl", change.target.value)}
+            />
+            <FieldDescription>
+              Sent only after you confirm a payment.
+            </FieldDescription>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="ride-waiverInstructions">
+              Waiver instructions
+            </FieldLabel>
+            <Textarea
+              id="ride-waiverInstructions"
+              rows={4}
+              maxLength={RIDE_WAIVER_INSTRUCTIONS_MAX_LENGTH}
+              value={form.waiverInstructions}
+              onChange={(change) =>
+                set("waiverInstructions", change.target.value)
+              }
+            />
+            <FieldDescription>
+              Sent with the link, only after you confirm a payment.
+            </FieldDescription>
+          </Field>
+        </>
+      )}
     </EventCardSettingsDialog>
   );
 }

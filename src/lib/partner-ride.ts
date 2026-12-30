@@ -3,6 +3,11 @@
  * company, paid to the organization, with the company's own waiver to
  * complete once the payment is confirmed. Separate from Carpools (#1649).
  */
+import {
+  parseRideWaiverSource,
+  RIDE_WAIVER_SOURCES,
+  type RideWaiverSource,
+} from "@/lib/ride-waiver";
 import type { PaymentMethod } from "@/lib/payment-methods";
 import {
   RIDE_STOPS_INVALID_MESSAGE,
@@ -31,10 +36,12 @@ export type PartnerRide = {
   waiver_instructions: string | null;
   /** #2015. Read through parseRideStops(). */
   stops: unknown;
+  /** #2015. Read through parseRideWaiverSource(). */
+  waiver_source: string;
 };
 
 export const PARTNER_RIDE_COLUMNS =
-  "company_name, pickup_details, return_details, price_per_seat, seats, payment_deadline, payment_methods, waiver_url, waiver_instructions, stops";
+  "company_name, pickup_details, return_details, price_per_seat, seats, payment_deadline, payment_methods, waiver_url, waiver_instructions, stops, waiver_source";
 
 /** The tenant's methods this ride takes; one removed from the list is dropped. */
 export function offeredRideMethods(
@@ -48,12 +55,14 @@ export function offeredRideMethods(
 
 /**
  * What still keeps the ride from working, for staff: without a payment method
- * create_ride_booking() refuses every request, and without a waiver link a
- * confirmed rider has nothing to complete.
+ * create_ride_booking() refuses every request, and without the waiver it says
+ * it needs a confirmed rider has nothing to complete.
  */
 export function partnerRideGaps(
   ride: PartnerRide,
   tenantMethods: readonly PaymentMethod[],
+  /** organization_waiver_in_force(). */
+  ownWaiverInForce: boolean,
 ): string[] {
   const gaps: string[] = [];
   if (offeredRideMethods(ride, tenantMethods).length === 0) {
@@ -61,7 +70,13 @@ export function partnerRideGaps(
       "Choose at least one payment method. Seats can't be requested until then.",
     );
   }
-  if (!ride.waiver_url) {
+  const source = parseRideWaiverSource(ride.waiver_source);
+  if (source === "organization" && !ownWaiverInForce) {
+    gaps.push(
+      "Publish your participant waiver under Website, Legal documents, before confirming payments. Riders have nothing to accept until then.",
+    );
+  }
+  if (source === "company" && !ride.waiver_url) {
     gaps.push("Add the company's waiver link before confirming payments.");
   }
   return gaps;
@@ -86,6 +101,7 @@ export type PartnerRideForm = {
   waiverUrl: string;
   waiverInstructions: string;
   stops: RideStop[];
+  waiverSource: RideWaiverSource;
 };
 
 /** save_event_partner_ride()'s refusals, also said by the parser below. */
@@ -105,6 +121,7 @@ export const PARTNER_RIDE_ERRORS = {
   RIDE_PAYMENT_METHOD_INVALID:
     "One of those payment methods is no longer offered. Reload the page and choose again.",
   RIDE_STOPS_INVALID: RIDE_STOPS_INVALID_MESSAGE,
+  RIDE_WAIVER_SOURCE_INVALID: "Choose whose waiver riders complete.",
   RIDE_STOP_IN_USE:
     "Riders are booked at a stop you removed. Move them to another stop first.",
 } as const;
@@ -147,6 +164,13 @@ export function parsePartnerRideForm(
   const stops = validateRideStops(text("stops"));
   if ("error" in stops) return stops;
 
+  const waiverSource = RIDE_WAIVER_SOURCES.find(
+    ({ key }) => key === (text("waiverSource") || "company"),
+  )?.key;
+  if (!waiverSource) {
+    return { error: PARTNER_RIDE_ERRORS.RIDE_WAIVER_SOURCE_INVALID };
+  }
+
   return {
     data: {
       companyName,
@@ -160,6 +184,7 @@ export function parsePartnerRideForm(
       waiverUrl: text("waiverUrl"),
       waiverInstructions,
       stops: stops.data,
+      waiverSource,
     },
   };
 }

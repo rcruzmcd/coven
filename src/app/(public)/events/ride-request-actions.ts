@@ -11,7 +11,10 @@ import {
   hashConfirmationToken,
   isConfirmationToken,
 } from "@/lib/notifications/notification-email-token";
-import { sendRideRequestEmail } from "@/lib/notifications/partner-ride-request";
+import {
+  sendRideRequestEmail,
+  sendRideWaiverLinksAfterEdit,
+} from "@/lib/notifications/partner-ride-request";
 import {
   PARTNER_RIDE_REQUEST_ERROR_MESSAGES,
   type RideRequest,
@@ -156,6 +159,17 @@ export async function updateRideRidersAction(
         });
   if (error) return failure(error.message);
   revalidate(target);
+  // A new name or address on a confirmed ride needs a waiver link of its own.
+  const fallbackOrigin = await getRequestOrigin();
+  after(() =>
+    sendRideWaiverLinksAfterEdit(
+      createSupabaseAdminClient(),
+      target.kind === "my"
+        ? { registrationId: target.registrationId }
+        : { answersTokenHash: hashConfirmationToken(target.token) },
+      fallbackOrigin,
+    ),
+  );
   return { success: true };
 }
 

@@ -19,6 +19,10 @@ import {
   type RiderDetails,
   type RideStop,
 } from "@/lib/ride-riders";
+import {
+  parseRideWaiverSource,
+  type RideWaiverSource,
+} from "@/lib/ride-waiver";
 import { DATE_TIME_WITH_ZONE, formatDateTimeInZone } from "@/lib/time";
 
 export const RIDE_CARD_HEADING = "Your ride";
@@ -37,6 +41,10 @@ export type RideOffer = {
   returnDetails: string | null;
   /** #2015. Empty where riders aren't asked for one. */
   stops: RideStop[];
+  /** Whose waiver riders will be asked for (#2015). */
+  waiverSource: RideWaiverSource;
+  /** False on an event of 18 and over. */
+  minorsAllowed: boolean;
   pricePerSeat: number;
   seatsLeft: number;
   /** ISO. The event's start where staff set none. */
@@ -57,6 +65,8 @@ export type RideBooking = {
   pickupDetails: string | null;
   returnDetails: string | null;
   stops: RideStop[];
+  waiverSource: RideWaiverSource;
+  minorsAllowed: boolean;
   /** Past it, a stop already chosen is staff's to change (#2015). */
   deadlinePassed: boolean;
   /** The event has begun: riders can't be changed any more. */
@@ -115,6 +125,8 @@ export function toRideOffer(raw: unknown): RideOffer | null {
     pickupDetails: text(row.pickup_details),
     returnDetails: text(row.return_details),
     stops: parseRideStops(row.stops),
+    waiverSource: parseRideWaiverSource(row.waiver_source),
+    minorsAllowed: row.minors_allowed === true,
     pricePerSeat: Number(row.price_per_seat),
     seatsLeft: Number(row.seats_left) || 0,
     paymentDeadline,
@@ -138,6 +150,8 @@ export function toRideBooking(raw: unknown): RideBooking | null {
     pickupDetails: text(row.pickup_details),
     returnDetails: text(row.return_details),
     stops: parseRideStops(row.stops),
+    waiverSource: parseRideWaiverSource(row.waiver_source),
+    minorsAllowed: row.minors_allowed === true,
     deadlinePassed: row.deadline_passed === true,
     started: row.started === true,
     seats: Number(row.seats),

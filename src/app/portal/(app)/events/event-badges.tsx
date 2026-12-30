@@ -84,6 +84,8 @@ export type EventRow = {
   partner_ride_enabled?: boolean;
   partner_ride?: PartnerRide | null;
   ride_payment_methods?: PaymentMethod[];
+  /** #2015. Whether riders could accept the organization's own waiver. */
+  own_waiver_in_force?: boolean;
   /**
    * #1952. The event's giving link and its settings. Loaded by the event
    * detail page, where the Giving card shows and edits them.

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { detailTitle } from "@/lib/portal/detail-title";
 import { PARTNER_RIDE_COLUMNS } from "@/lib/partner-ride";
-import { getRidePaymentMethods } from "@/lib/registration-settings";
+import {
+  getRidePaymentMethods,
+  ownWaiverInForce,
+} from "@/lib/registration-settings";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -141,7 +144,12 @@ export default async function EventDetailPage({
 
   // #2003. What the Partner ride card offers to choose from.
   if (event.partner_ride_enabled) {
-    event.ride_payment_methods = (await getRidePaymentMethods(supabase)) ?? [];
+    const [methods, inForce] = await Promise.all([
+      getRidePaymentMethods(supabase),
+      ownWaiverInForce(supabase),
+    ]);
+    event.ride_payment_methods = methods ?? [];
+    event.own_waiver_in_force = inForce;
   }
 
   // #1745. Whether the Profile answers card has anything to break down. Read

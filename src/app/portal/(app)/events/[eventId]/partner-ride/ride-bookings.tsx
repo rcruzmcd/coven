@@ -58,6 +58,7 @@ import {
   type RideRefund,
   type StaffRideBooking,
 } from "@/lib/partner-ride-bookings";
+import type { RideWaiverSource } from "@/lib/ride-waiver";
 import { RIDE_REMINDER_ERRORS } from "@/lib/ride-reminders";
 import {
   cancelPaidRideAction,
@@ -181,7 +182,7 @@ export function RideBookings({
     );
   };
 
-  const { bookings, stops } = ride;
+  const { bookings, stops, waiverSource } = ride;
   const rows = useMemo(
     () => filterRideBookings(bookings, filter, query, stop),
     [bookings, filter, query, stop],
@@ -218,10 +219,17 @@ export function RideBookings({
       } else if (kind === "confirm") {
         await runAction(() => confirmRidePaymentAction(target), {
           success: `${booking.name}'s payment is confirmed.`,
-          description: ({ email }) =>
-            email
-              ? rideEmailReceipt(email, "The waiver instructions")
-              : "It was already confirmed, so nothing was sent.",
+          description: ({ email, waivers }) =>
+            !email
+              ? "It was already confirmed, so nothing was sent."
+              : waiverSource === "organization"
+                ? waiverLinksReceipt(waivers)
+                : rideEmailReceipt(
+                    email,
+                    waiverSource === "company"
+                      ? "The waiver instructions"
+                      : "The confirmation",
+                  ),
           onSuccess: refresh,
         });
       } else if (kind === "undo") {
@@ -334,46 +342,55 @@ export function RideBookings({
         cellClassName: "whitespace-normal",
         render: (booking) => <BookingStatus booking={booking} />,
       },
-      {
-        key: "waivers",
-        label: "Waivers done",
-        sortValue: (booking) =>
-          booking.status === "confirmed" ? waiversDone(booking) : null,
-        hideBelow: "lg",
-        cellClassName: "min-w-32 max-w-64 whitespace-normal",
-        render: (booking) =>
-          booking.status === "confirmed" ? (
-            <ul className="flex flex-col gap-1">
-              {booking.riders.map((rider, index) => {
-                const name = riderName(rider, index);
-                return (
-                  <li key={rider.id}>
-                    <label
-                      className="flex w-fit items-center gap-2"
-                      title={
-                        rider.waiverCompletedAt
-                          ? `Marked ${formatInstantDate(rider.waiverCompletedAt)}${rider.waiverMarkedByName ? ` by ${rider.waiverMarkedByName}` : ""}`
-                          : undefined
-                      }
-                    >
-                      <Checkbox
-                        checked={rider.waiverCompletedAt !== null}
-                        disabled={!canManage || pending}
-                        aria-label={`Waiver done for ${name}`}
-                        onCheckedChange={(checked) =>
-                          setWaiver(rider.id, name, checked === true)
-                        }
-                      />
-                      <span className="break-words">{name}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <span className="app-muted">—</span>
-          ),
-      },
+      ...(waiverSource === "none"
+        ? []
+        : [
+            {
+              key: "waivers",
+              label:
+                waiverSource === "organization"
+                  ? "Waivers accepted"
+                  : "Waivers done",
+              sortValue: (booking: StaffRideBooking) =>
+                booking.status === "confirmed" ? waiversDone(booking) : null,
+              hideBelow: "lg",
+              cellClassName: "min-w-32 max-w-64 whitespace-normal",
+              render: (booking: StaffRideBooking) =>
+                booking.status !== "confirmed" ? (
+                  <span className="app-muted">—</span>
+                ) : waiverSource === "organization" ? (
+                  <Acceptances booking={booking} />
+                ) : (
+                  <ul className="flex flex-col gap-1">
+                    {booking.riders.map((rider, index) => {
+                      const name = riderName(rider, index);
+                      return (
+                        <li key={rider.id}>
+                          <label
+                            className="flex w-fit items-center gap-2"
+                            title={
+                              rider.waiverCompletedAt
+                                ? `Marked ${formatInstantDate(rider.waiverCompletedAt)}${rider.waiverMarkedByName ? ` by ${rider.waiverMarkedByName}` : ""}`
+                                : undefined
+                            }
+                          >
+                            <Checkbox
+                              checked={rider.waiverCompletedAt !== null}
+                              disabled={!canManage || pending}
+                              aria-label={`Waiver done for ${name}`}
+                              onCheckedChange={(checked) =>
+                                setWaiver(rider.id, name, checked === true)
+                              }
+                            />
+                            <span className="break-words">{name}</span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ),
+            } satisfies PortalDataTableColumn<StaffRideBooking>,
+          ]),
       ...(canManage
         ? [
             {
@@ -390,6 +407,7 @@ export function RideBookings({
                   onChoose={(kind) => setConfirming({ kind, booking })}
                   onResend={() => resend(booking)}
                   onEditRiders={() => setEditing(booking)}
+                  ownWaiver={waiverSource === "organization"}
                 />
               ),
             } satisfies PortalDataTableColumn<StaffRideBooking>,
@@ -399,6 +417,7 @@ export function RideBookings({
     [
       eventId,
       stops,
+      waiverSource,
       canManage,
       canEmail,
       emailEnabled,
@@ -513,7 +532,9 @@ export function RideBookings({
                 aria-label="Filter bookings"
                 className="flex flex-wrap gap-2"
               >
-                {RIDE_FILTERS.map(({ key, label, matches }) => (
+                {RIDE_FILTERS.filter(
+                  ({ key }) => key !== "waiver" || waiverSource !== "none",
+                ).map(({ key, label, matches }) => (
                   <FilterButton
                     key={key}
                     label={label}
@@ -569,6 +590,7 @@ export function RideBookings({
 
       <ConfirmChange
         confirming={confirming}
+        waiverSource={waiverSource}
         emailEnabled={emailEnabled}
         onClose={() => setConfirming(null)}
         onConfirm={carryOut}
@@ -696,6 +718,7 @@ function RowActions({
   onChoose,
   onResend,
   onEditRiders,
+  ownWaiver,
 }: {
   booking: StaffRideBooking;
   pending: boolean;
@@ -703,6 +726,7 @@ function RowActions({
   onChoose: (kind: Confirming["kind"]) => void;
   onResend: () => void;
   onEditRiders: () => void;
+  ownWaiver: boolean;
 }) {
   if (booking.status === "cancelled") {
     return (
@@ -710,7 +734,8 @@ function RowActions({
     );
   }
   const awaiting = isAwaitingPayment(booking);
-  const mayResend = canEmail && booking.hasEmail;
+  // The riders have addresses of their own, whatever the registrant gave.
+  const mayResend = canEmail && (booking.hasEmail || ownWaiver);
   return (
     <span className="flex items-center justify-end gap-1">
       {awaiting && (
@@ -872,24 +897,80 @@ function RefundActions({
   );
 }
 
+/** What confirming will send, and to whom. */
+function confirmEmailNote(
+  booking: StaffRideBooking,
+  emailEnabled: boolean,
+  waiverSource: RideWaiverSource,
+): string {
+  if (!emailEnabled) {
+    return "Outbound email is switched off, so nothing will be sent.";
+  }
+  const own =
+    waiverSource === "organization"
+      ? "Each rider will be emailed their own link to accept your waiver. "
+      : "";
+  if (booking.instructionsSentAt) {
+    return `${own}They were already emailed the confirmation, so it isn't sent again.`;
+  }
+  if (!booking.hasEmail) {
+    return `${own}This registration has no email address, so the confirmation won't be sent.`;
+  }
+  return waiverSource === "company"
+    ? "They'll be emailed the company's waiver link and instructions."
+    : `${own}They'll be emailed a confirmation.`;
+}
+
+function waiverLinksReceipt({
+  sent,
+  failed,
+}: {
+  sent: number;
+  failed: number;
+}): string {
+  if (failed > 0) {
+    return "Some riders' waiver links could not be emailed. Use Resend instructions to try again.";
+  }
+  return sent > 0
+    ? `${sent} ${sent === 1 ? "rider was" : "riders were"} emailed a link to accept your waiver.`
+    : "No waiver links were sent. Check the Waivers accepted column for anybody still to accept.";
+}
+
+/** Who has accepted the organization's waiver: a record, not staff's to tick. */
+function Acceptances({ booking }: { booking: StaffRideBooking }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {booking.riders.map((rider, index) => (
+        <li key={rider.id} className="break-words">
+          {riderName(rider, index)}
+          <span className="app-muted block text-xs">
+            {rider.waiverCompletedAt
+              ? `Accepted ${formatInstantDate(rider.waiverCompletedAt)}${rider.waiverGuardianName ? ` by ${rider.waiverGuardianName}, parent or guardian` : ""}`
+              : rider.waiverLinkSentAt
+                ? `Link sent ${formatInstantDate(rider.waiverLinkSentAt)}`
+                : "Link not sent"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function changeCopy(
   { kind, booking }: Confirming,
   emailEnabled: boolean,
+  waiverSource: RideWaiverSource,
 ): { title: string; description: string; action: string } {
   const seats = `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`;
   switch (kind) {
     case "confirm":
       return {
         title: `Confirm ${formatCurrency(booking.amount)} from ${booking.name}?`,
-        description: `Check that it arrived by ${booking.paymentMethod} with the reference ${booking.referenceCode}. ${
-          booking.instructionsSentAt
-            ? "They were already emailed the waiver instructions, so nothing more is sent."
-            : !emailEnabled
-              ? "Outbound email is switched off, so the waiver instructions won't be sent."
-              : !booking.hasEmail
-                ? "This registration has no email address, so the waiver instructions won't be sent."
-                : "They'll be emailed the company's waiver link and instructions."
-        }`,
+        description: `Check that it arrived by ${booking.paymentMethod} with the reference ${booking.referenceCode}. ${confirmEmailNote(
+          booking,
+          emailEnabled,
+          waiverSource,
+        )}`,
         action: "Confirm payment",
       };
     case "undo":
@@ -897,8 +978,8 @@ function changeCopy(
         title: `Undo ${booking.name}'s confirmation?`,
         description: `Their seats stay held, but the payment goes back to unconfirmed. ${
           booking.instructionsSentAt
-            ? `The waiver instructions were emailed ${formatInstantDate(booking.instructionsSentAt)} and can't be taken back, so let them know.`
-            : "The waiver instructions were never emailed."
+            ? `The confirmation was emailed ${formatInstantDate(booking.instructionsSentAt)} and can't be taken back, so let them know.`
+            : "The confirmation was never emailed."
         }`,
         action: "Undo confirmation",
       };
@@ -944,16 +1025,18 @@ function changeCopy(
 
 function ConfirmChange({
   confirming,
+  waiverSource,
   emailEnabled,
   onClose,
   onConfirm,
 }: {
   confirming: Confirming | null;
+  waiverSource: RideWaiverSource;
   emailEnabled: boolean;
   onClose: () => void;
   onConfirm: (confirming: Confirming) => void;
 }) {
-  const copy = confirming && changeCopy(confirming, emailEnabled);
+  const copy = confirming && changeCopy(confirming, emailEnabled, waiverSource);
   return (
     <AlertDialog
       open={confirming !== null}

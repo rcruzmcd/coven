@@ -182,6 +182,14 @@ submitted and worded by the organization for that purpose:
   unlinked registrants always see it in full, because an email match is not
   identity — anyone can type anyone's address — so an anonymous acceptance is
   never put on anybody's file.
+  **On a partner ride** (#2015), where the organization chooses its own waiver
+  for the ride: each rider accepts it through a link sent to their own email,
+  under the same summary, full-text button and unticked box. A registration
+  records one person's acceptance, and nobody can give another adult's.
+  `event_ride_booking_riders.waiver_accepted_at` and `waiver_version` record
+  it. For a rider under 18 a parent or legal guardian accepts, and
+  `waiver_guardian_name` says who. Staff can't record one, and it is kept apart
+  from `waiver_completed_at`, their note about the ride company's own waiver.
 - **Items given as-is** (#1367) — an unticked box on the public request form,
   beneath a summary in the platform's own words of what taking a donated item
   means. Declining it is declining the item, which is what makes it a gate
@@ -220,8 +228,8 @@ What follows from this:
   cannot be declined dilutes the ones that can.
 - No stored pointer to a legal document version on a submission **that did not
   obtain one**. Such a column would assert an acceptance the interface never
-  made. `event_registrations.waiver_version` is the single exception and the
-  only one this shape permits, because the waiver's full text is one tap from
+  made. `event_registrations.waiver_version`, and the same pointer on a partner
+  ride's riders (#2015), are the only exceptions this shape permits, because the waiver's full text is one tap from
   where it is accepted, its box names it, and the box can be left unticked. Nothing stores a pointer to the
   privacy policy, the terms or the code of conduct, and nothing may.
   A **snapshot** is a different thing and is allowed where an acceptance was
