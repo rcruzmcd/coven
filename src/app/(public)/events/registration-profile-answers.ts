@@ -11,7 +11,8 @@ import {
 } from "@/lib/registration-questions";
 
 /**
- * Registration step 2's profile answers (#1744), read off the form. Null
+ * A registrant's profile answers (#1744), from the form or from the prompt
+ * after it (#2017). Null
  * where the form asked none -- which `save_registrant_person_answers()` would
  * read as "nothing submitted" anyway.
  */
@@ -26,7 +27,7 @@ export function parseProfileAnswers(
 }
 
 /**
- * Stores step 2's profile answers on the person the registration resolved
+ * Stores a registrant's profile answers on the person the registration resolved
  * to, with the new registration's id as the credential (a day, as the rider
  * profile had it). After the registration rather than inside it: the
  * registration is what the visitor came to do, so a refused answer must not

@@ -24,6 +24,16 @@ mock.module("./event-registration-actions", () => ({
   registerForEventAction: registerForEventActionMock,
 }));
 
+const saveFollowUpMock = mock<
+  (
+    registrationId: string,
+    formData: FormData,
+  ) => Promise<{ error: string } | { success: true }>
+>(async () => ({ success: true }));
+mock.module("./registration-follow-up-actions", () => ({
+  saveRegistrationFollowUpAction: saveFollowUpMock,
+}));
+
 const { EventRegistrationForm } =
   await import("./event-registration-form-fields");
 
@@ -37,12 +47,12 @@ import type { RegistrationQuestion } from "@/lib/registration-questions";
 type Clicker = { click: (element: Element) => Promise<unknown> };
 
 /**
- * Moves from "About you" to "This event" (#1413), where the party size, the
+ * Moves from "About you" to "Your group" (#1413), where the party size, the
  * minors question and the event's own question are. A no-op once there, so a
  * case can call it without knowing which step it is on.
  */
-async function toThisEvent(user: Clicker = userEvent) {
-  if (screen.queryByRole("group", { name: /This event/ })) return;
+async function toYourGroup(user: Clicker = userEvent) {
+  if (screen.queryByRole("group", { name: /Your group/ })) return;
   await user.click(screen.getByRole("button", { name: "Next" }));
 }
 
@@ -71,10 +81,10 @@ async function fillAboutYou(
 /**
  * #685: the minors question is required, so every case that expects a
  * submission has to answer it. "No" is the answer that leaves the rest of the
- * form exactly as it was. It is on "This event", so this goes there first.
+ * form exactly as it was. It is on "Your group", so this goes there first.
  */
 async function sayNoMinors(user: Clicker = userEvent) {
-  await toThisEvent(user);
+  await toYourGroup(user);
   await user.click(screen.getByLabelText(/under 18/i));
   await user.click(
     screen.getByRole("option", { name: /everyone is 18 or over/i }),
@@ -246,7 +256,7 @@ describe("EventRegistrationForm", () => {
 
       await userEvent.type(screen.getByLabelText(/^Name/), "Jane");
       await userEvent.type(screen.getByLabelText(/^Email/), "jane@example.com");
-      await toThisEvent();
+      await toYourGroup();
       const partySize = screen.getByLabelText("Number attending");
       await userEvent.clear(partySize);
       await userEvent.type(partySize, "3");
@@ -362,7 +372,9 @@ describe("EventRegistrationForm", () => {
   // some people see answers "do you have a record of me?" for anybody who can
   // fill in a form.
   test("asks everyone whether they have been before, in the same words", () => {
-    const { unmount } = render(<EventRegistrationForm eventId="event-1" />);
+    const { unmount } = render(
+      <EventRegistrationForm eventId="event-1" questionsOnForm />,
+    );
     expect(
       screen.getByLabelText("Have you been to one of our events before?"),
     ).toBeVisible();
@@ -371,6 +383,7 @@ describe("EventRegistrationForm", () => {
     render(
       <EventRegistrationForm
         eventId="event-1"
+        questionsOnForm
         account={{ email: "jane@example.com", name: "Jane Rivers" }}
       />,
     );
@@ -381,7 +394,7 @@ describe("EventRegistrationForm", () => {
 
   test("submits nothing for the question when it is left alone", async () => {
     const user = userEvent.setup();
-    render(<EventRegistrationForm eventId="event-1" />);
+    render(<EventRegistrationForm eventId="event-1" questionsOnForm />);
 
     await user.type(screen.getByLabelText(/^Name/), "Jane Rivers");
     await user.type(screen.getByLabelText(/^Email/), "jane@example.com");
@@ -394,7 +407,7 @@ describe("EventRegistrationForm", () => {
 
   test("submits a first-timer's answer", async () => {
     const user = userEvent.setup();
-    render(<EventRegistrationForm eventId="event-1" />);
+    render(<EventRegistrationForm eventId="event-1" questionsOnForm />);
 
     await user.type(screen.getByLabelText(/^Name/), "Jane Rivers");
     await user.type(screen.getByLabelText(/^Email/), "jane@example.com");
@@ -422,7 +435,7 @@ describe("EventRegistrationForm and the minors question", () => {
   test("asks everyone, in the same words", async () => {
     const { unmount } = render(<EventRegistrationForm eventId="event-1" />);
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     expect(
       screen.getByLabelText(/Is anyone in your party under 18\?/),
     ).toBeVisible();
@@ -434,7 +447,7 @@ describe("EventRegistrationForm and the minors question", () => {
         account={{ email: "jane@example.com", name: "Jane Rivers" }}
       />,
     );
-    await toThisEvent();
+    await toYourGroup();
     expect(
       screen.getByLabelText(/Is anyone in your party under 18\?/),
     ).toBeVisible();
@@ -455,7 +468,7 @@ describe("EventRegistrationForm and the minors question", () => {
     ).toBeNull();
 
     await fillAboutYou(user);
-    await toThisEvent(user);
+    await toYourGroup(user);
     await user.click(screen.getByLabelText(/under 18/i));
     await user.click(screen.getByRole("option", { name: "Yes" }));
 
@@ -471,7 +484,7 @@ describe("EventRegistrationForm and the minors question", () => {
 
     await user.type(screen.getByLabelText(/^Name/), "Jane Rivers");
     await user.type(screen.getByLabelText(/^Email/), "jane@example.com");
-    await toThisEvent(user);
+    await toYourGroup(user);
     await user.click(screen.getByLabelText(/under 18/i));
     await user.click(screen.getByRole("option", { name: "Yes" }));
     await user.type(
@@ -525,7 +538,7 @@ describe("EventRegistrationForm and the minors question", () => {
     );
 
     await fillAboutYou(user);
-    await toThisEvent(user);
+    await toYourGroup(user);
     expect(screen.queryByLabelText(/under 18/i)).toBeNull();
     expect(screen.queryByLabelText(/Accompanying adult/i)).toBeNull();
     expect(
@@ -549,7 +562,7 @@ describe("EventRegistrationForm and the minors question", () => {
 
     await user.type(screen.getByLabelText(/^Name/), "Jane Rivers");
     await user.type(screen.getByLabelText(/^Email/), "jane@example.com");
-    await toThisEvent(user);
+    await toYourGroup(user);
     await user.click(screen.getByLabelText(/under 18/i));
     await user.click(screen.getByRole("option", { name: "Yes" }));
     await user.type(
@@ -673,7 +686,7 @@ describe("EventRegistrationForm and the minors question", () => {
       render(<EventRegistrationForm eventId="event-1" photoConsent={SCOPE} />);
 
       await fillAboutYou(user);
-      await toThisEvent(user);
+      await toYourGroup(user);
       await user.click(screen.getByLabelText(/under 18/i));
       await user.click(screen.getByRole("option", { name: "Yes" }));
 
@@ -715,7 +728,7 @@ describe("EventRegistrationForm on an event with an age requirement (#1417, #178
   test("any other event asks nothing about it", async () => {
     render(<EventRegistrationForm eventId="event-1" />);
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     expect(confirmation()).toBeNull();
   });
 
@@ -729,7 +742,7 @@ describe("EventRegistrationForm on an event with an age requirement (#1417, #178
       />,
     );
     await fillAboutYou(user);
-    await toThisEvent(user);
+    await toYourGroup(user);
 
     expect(confirmation()).not.toBeChecked();
     expect(screen.queryByLabelText(/under 18\?/i)).toBeNull();
@@ -749,7 +762,7 @@ describe("EventRegistrationForm on an event with an age requirement (#1417, #178
       />,
     );
     await fillAboutYou(user);
-    await toThisEvent(user);
+    await toYourGroup(user);
     await user.click(confirmation()!);
     await user.click(screen.getByRole("button", { name: "Next" }));
 
@@ -775,7 +788,7 @@ describe("EventRegistrationForm on an event with an age requirement (#1417, #178
       />,
     );
     await fillAboutYou(user);
-    await toThisEvent(user);
+    await toYourGroup(user);
 
     expect(
       screen.getByRole("checkbox", {
@@ -849,7 +862,7 @@ describe("EventRegistrationForm and the event's questions (#1501)", () => {
     // The step's own `required` holds the reader on it.
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    expect(screen.getByRole("group", { name: /This event/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: /Your group/ })).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Complete registration" }),
     ).toBeNull();
@@ -967,7 +980,7 @@ describe("EventRegistrationForm on a carpool event (#1650)", () => {
     registerForEventActionMock.mockClear();
   });
 
-  test("tells them on This event and again on review, with no box", async () => {
+  test("tells them on Your group and again on review, with no box", async () => {
     render(
       <EventRegistrationForm eventId="event-1" carpoolCostNotice={NOTICE} />,
     );
@@ -1047,14 +1060,15 @@ describe("EventRegistrationForm and profile questions (#1744)", () => {
     render(
       <EventRegistrationForm
         eventId="event-1"
+        questionsOnForm
         profileQuestions={[level, household]}
       />,
     );
-    await fillAboutYou();
-    await sayNoMinors();
     expect(
       screen.getByRole("group", { name: "A few questions about you" }),
     ).toBeTruthy();
+    await fillAboutYou();
+    await sayNoMinors();
     await submit();
     expect(JSON.parse(lastSubmission().profileAnswers)).toEqual({});
   });
@@ -1064,6 +1078,7 @@ describe("EventRegistrationForm and profile questions (#1744)", () => {
     render(
       <EventRegistrationForm
         eventId="event-1"
+        questionsOnForm
         profileQuestions={[level, household]}
       />,
     );
@@ -1077,7 +1092,6 @@ describe("EventRegistrationForm and profile questions (#1744)", () => {
       await screen.findByText("Please answer “Household size”."),
     ).toBeTruthy();
 
-    await toThisEvent(user);
     await user.type(screen.getByLabelText(/Household size/), "3");
     await submit(user);
     expect(JSON.parse(lastSubmission().profileAnswers)).toEqual({
@@ -1094,7 +1108,11 @@ describe("EventRegistrationForm and profile questions (#1744)", () => {
       profileAnswersError: "Your answers could not be saved.",
     }));
     render(
-      <EventRegistrationForm eventId="event-1" profileQuestions={[level]} />,
+      <EventRegistrationForm
+        eventId="event-1"
+        questionsOnForm
+        profileQuestions={[level]}
+      />,
     );
     await fillAboutYou();
     await sayNoMinors();
@@ -1102,6 +1120,87 @@ describe("EventRegistrationForm and profile questions (#1744)", () => {
     expect(
       await screen.findByText("Your answers could not be saved."),
     ).toBeTruthy();
+  });
+
+  // #2017. The default: nothing optional about the person on the form, and a
+  // prompt after it that is tied to the registration just made.
+  describe("asked after registering", () => {
+    async function register(user = userEvent.setup()) {
+      saveFollowUpMock.mockClear();
+      render(
+        <EventRegistrationForm
+          eventId="event-1"
+          profileQuestions={[level, household]}
+        />,
+      );
+      expect(screen.queryByLabelText(/been to one of our events/)).toBeNull();
+      expect(screen.queryByLabelText(/Experience level/)).toBeNull();
+      await fillAboutYou(user);
+      await sayNoMinors(user);
+      await submit(user);
+      expect(lastSubmission().attendedBefore).toBeUndefined();
+      expect(lastSubmission().profileAnswers).toBeUndefined();
+      expect(await screen.findByText(/You're registered!/)).toBeVisible();
+      return user;
+    }
+
+    test("saves the answers against the registration", async () => {
+      const user = await register();
+      await user.click(screen.getByLabelText(/been to one of our events/));
+      await user.click(
+        screen.getByRole("option", { name: "No, this would be my first" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Save answers" }));
+
+      const [registrationId, formData] = saveFollowUpMock.mock.calls[0];
+      expect(registrationId).toBe("reg-1");
+      expect(formData.get("attendedBefore")).toBe("no");
+      expect(formData.get("profileAnswers")).toBe("{}");
+      expect(
+        await screen.findByText("Thanks, your answers are saved."),
+      ).toHaveFocus();
+    });
+
+    test("can be skipped, which sends nothing", async () => {
+      const user = await register();
+      await user.click(screen.getByRole("button", { name: "Skip" }));
+      expect(screen.getByText("Skipped. You're all set.")).toHaveFocus();
+      expect(screen.getByText(/You're registered!/)).toBeVisible();
+      expect(saveFollowUpMock).not.toHaveBeenCalled();
+    });
+
+    test("holds a started set of answers to required, and keeps them on a refusal", async () => {
+      const user = await register();
+      const save = () =>
+        user.click(screen.getByRole("button", { name: "Save answers" }));
+      await user.click(screen.getByLabelText(/Experience level/));
+      await user.click(screen.getByRole("option", { name: "First time" }));
+      await save();
+      expect(screen.getByText("Please answer “Household size”.")).toBeVisible();
+      expect(saveFollowUpMock).not.toHaveBeenCalled();
+
+      saveFollowUpMock.mockImplementationOnce(async () => ({
+        error: "Not saved.",
+      }));
+      await user.type(screen.getByLabelText(/Household size/), "3");
+      await save();
+      expect(await screen.findByText("Not saved.")).toBeVisible();
+      expect(screen.getByLabelText(/Household size/)).toHaveValue(3);
+    });
+  });
+
+  test("a note is behind a button, and stays open once there is one", async () => {
+    const user = userEvent.setup();
+    render(<EventRegistrationForm eventId="event-1" />);
+    await fillAboutYou(user);
+    await toYourGroup(user);
+    expect(screen.queryByLabelText("Notes")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    expect(screen.getByLabelText("Notes")).toHaveFocus();
+    await user.type(screen.getByLabelText("Notes"), "Bringing skis");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByLabelText("Notes")).toHaveValue("Bringing skis");
   });
 });
 
@@ -1174,7 +1273,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     });
     show(OFFER);
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     await next();
     expect(screen.getByText("Step 3 of 4")).toBeVisible();
     // Nothing about the ride but its name and price until it is chosen.
@@ -1221,7 +1320,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     });
     show(OFFER);
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     await next();
     await userEvent.click(rideBox());
     await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
@@ -1236,7 +1335,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
   test("a full one says so and can't be chosen, without stopping anybody", async () => {
     show({ ...OFFER, seatsLeft: 0 });
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     await next();
     expect(screen.getByText(/This ride is full/)).toBeVisible();
     expect(rideBox()).toBeDisabled();
@@ -1248,7 +1347,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
   test("says nothing about a ride where there is none, in three steps", async () => {
     show(null);
     await fillAboutYou();
-    await toThisEvent();
+    await toYourGroup();
     expect(screen.getByText("Step 2 of 3")).toBeVisible();
     expect(screen.queryByText(/ride/i)).toBeNull();
     await submit();
@@ -1309,7 +1408,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
         />,
       );
       await fillAboutYou();
-      await toThisEvent();
+      await toYourGroup();
       expect(screen.getByLabelText(/Diet/)).toBeVisible();
       expect(screen.queryByText("Carpool to this event?")).toBeNull();
       await next();

@@ -123,3 +123,36 @@ export async function updateRequiresInstagramAction(
   revalidatePath("/portal/events");
   return { success: true };
 }
+
+/**
+ * Puts this organization's optional questions about a person on the
+ * registration form, or after it (#2017). Gated like the setting above, and for its reason.
+ */
+export async function updateProfileQuestionsOnFormAction(
+  enabled: boolean,
+): Promise<RegistrationSettingsResult> {
+  const supabase = await createSupabaseServerClient();
+  const userResult = await checkUser(
+    supabase,
+    "You must be signed in to change registration settings.",
+  );
+  if ("error" in userResult) return userResult;
+  const permissionError = await checkPermission(supabase, "events", "manage");
+  if (permissionError) return permissionError;
+
+  const { error } = await supabase.rpc(
+    "set_registration_profile_questions_on_form",
+    { p_enabled: enabled },
+  );
+  if (error) {
+    return {
+      error:
+        error.message === "PERMISSION_DENIED"
+          ? "You don't have permission to change registration settings."
+          : "Could not save the setting. Please try again.",
+    };
+  }
+
+  revalidatePath("/portal/events");
+  return { success: true };
+}

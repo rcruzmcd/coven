@@ -35,14 +35,14 @@ export type RegistrationSummaryRow = { label: string; value: ReactNode };
 
 const LEGENDS: Record<RegistrationStep, string> = {
   about: "About you",
-  event: "This event",
+  event: "Your group",
   travel: "Getting there",
   review: "Review and agree",
 };
 
 /**
  * The frame both registration forms share (#1403, #1413): "About you", then
- * "This event", then "Getting there" where the event offers a way of doing it
+ * "Your group", then "Getting there" where the event offers a way of doing it
  * (#2016), then "Review and agree" with the button in a bar pinned beneath them.
  *
  * **The same steps at every width** (#1413). #1403 stepped on a phone only and
@@ -90,7 +90,7 @@ export function RegistrationSteps({
   eventId: string;
   /** "About you": the questions about the registrant. */
   about: ReactNode;
-  /** "This event": the questions about this attendance and the party. */
+  /** "Your group": the questions about this attendance and the party. */
   event: ReactNode;
   /** "Getting there" (#2016), or null for a form without that step. */
   travel?: ReactNode;

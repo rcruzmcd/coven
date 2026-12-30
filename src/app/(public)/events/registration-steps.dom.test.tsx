@@ -19,13 +19,23 @@ mock.module("./event-registration-actions", () => ({
   registerForEventAction: registerForEventActionMock,
 }));
 
+const saveFollowUpMock = mock<
+  (
+    registrationId: string,
+    formData: FormData,
+  ) => Promise<{ error: string } | { success: true }>
+>(async () => ({ success: true }));
+mock.module("./registration-follow-up-actions", () => ({
+  saveRegistrationFollowUpAction: saveFollowUpMock,
+}));
+
 const { EventRegistrationForm } =
   await import("./event-registration-form-fields");
 
 type User = ReturnType<typeof userEvent.setup>;
 
 const aboutYou = () => screen.queryByRole("group", { name: /About you/ });
-const thisEvent = () => screen.queryByRole("group", { name: /This event/ });
+const yourGroup = () => screen.queryByRole("group", { name: /Your group/ });
 const review = () => screen.queryByRole("group", { name: /Review and agree/ });
 const next = () => screen.getByRole("button", { name: "Next" });
 
@@ -58,7 +68,7 @@ describe("RegistrationSteps (#1413)", () => {
 
     expect(aboutYou()).toBeVisible();
     expect(screen.getByText("Step 1 of 3")).toBeVisible();
-    expect(thisEvent()).toBeNull();
+    expect(yourGroup()).toBeNull();
     expect(review()).toBeNull();
     expect(next()).toBeVisible();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
@@ -106,11 +116,11 @@ describe("RegistrationSteps (#1413)", () => {
 
     await fillAboutYou(user);
     await user.click(next());
-    expect(thisEvent()).toBeVisible();
+    expect(yourGroup()).toBeVisible();
 
     // The under-18 question is required on this step.
     await user.click(next());
-    expect(thisEvent()).toBeVisible();
+    expect(yourGroup()).toBeVisible();
     expect(review()).toBeNull();
   });
 
@@ -120,7 +130,7 @@ describe("RegistrationSteps (#1413)", () => {
     await fillAboutYou(user);
 
     await user.click(next());
-    expect(thisEvent()).toHaveFocus();
+    expect(yourGroup()).toHaveFocus();
     expect(screen.getByText("Step 2 of 3")).toBeVisible();
     await fillThisEvent(user);
 
@@ -149,8 +159,8 @@ describe("RegistrationSteps (#1413)", () => {
     expect(summary).toHaveTextContent("Number attending");
     expect(summary).toHaveTextContent("everyone is 18 or over");
 
-    await user.click(screen.getByRole("button", { name: "Edit this event" }));
-    expect(thisEvent()).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Edit your group" }));
+    expect(yourGroup()).toHaveFocus();
 
     await user.click(next());
     await user.click(screen.getByRole("button", { name: "Edit about you" }));
@@ -165,7 +175,7 @@ describe("RegistrationSteps (#1413)", () => {
     await user.type(screen.getByLabelText(/^Name/), "{Enter}");
 
     expect(registerForEventActionMock).not.toHaveBeenCalled();
-    expect(thisEvent()).toBeVisible();
+    expect(yourGroup()).toBeVisible();
   });
 
   test("submits from the review step", async () => {
@@ -184,7 +194,7 @@ describe("RegistrationSteps (#1413)", () => {
 
   test.each([
     ["about", "This email is already registered for this event.", aboutYou],
-    ["event", "Party size must be at least 1.", thisEvent],
+    ["event", "Party size must be at least 1.", yourGroup],
     ["review", "This event has reached capacity.", review],
   ] as const)(
     "a server error about the %s step comes back to it",

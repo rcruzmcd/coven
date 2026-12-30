@@ -8,11 +8,11 @@ import { RegistrationSteps } from "./registration-steps";
 import { GettingThereFields } from "./getting-there-fields";
 import { useGettingThere } from "./use-getting-there";
 import { trackForm } from "@/lib/analytics/form-events";
-import {
-  attendedBeforeRows,
-  contactSummaryRows,
-  eventSummaryRows,
-} from "./registration-summary";
+import { contactSummaryRows, eventSummaryRows } from "./registration-summary";
+import { AboutYouQuestions } from "./about-you-questions";
+import { useAboutYouAnswers } from "./use-about-you-answers";
+import { RegistrationFollowUp } from "./registration-follow-up";
+import { RegistrationNoteField } from "./registration-note-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -20,8 +20,6 @@ import { CHANGE_ANSWERS_LINK_LABEL } from "@/lib/registration-answer-requests";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { AttendedBeforeField } from "@/components/attended-before-field";
 import {
   EMPTY_MINOR_CONTACTS,
   MinorAccompanimentFields,
@@ -47,11 +45,6 @@ import {
 import { waiverAcceptanceLabel } from "@/lib/photo-consent";
 import { RegistrationOptionCountsField } from "@/components/registration-option-counts-field";
 import { RegistrationQuestionsFields } from "@/components/registration-questions-fields";
-import { ProfileQuestionsFieldset } from "@/components/profile-questions-fieldset";
-import {
-  PROFILE_ANSWERS_FIELD,
-  profileAnswersError,
-} from "@/lib/person-questions";
 import {
   answerSummaryRows,
   answersError,
@@ -120,6 +113,7 @@ export function EventRegistrationForm({
   registrationOptions = null,
   registrationQuestions = [],
   profileQuestions = [],
+  questionsOnForm = false,
   preview = false,
 }: {
   eventId: string;
@@ -229,6 +223,11 @@ export function EventRegistrationForm({
    */
   profileQuestions?: RegistrationQuestion[];
   /**
+   * Whether this organization keeps the optional questions about the person on
+   * the form (#2017). Off, the default, they are asked on the success screen.
+   */
+  questionsOnForm?: boolean;
+  /**
    * A staff preview (#1764): the registration is a test one. The RPC is what
    * decides whether the reader may make one; this only asks.
    */
@@ -238,9 +237,9 @@ export function EventRegistrationForm({
   const [email, setEmail] = useState(account?.email ?? "");
   const [contact, setContact] = useState<ContactValues>(EMPTY_CONTACT_VALUES);
   const [pronouns, setPronouns] = useState("");
-  // #1259. Starts empty and stays empty unless the registrant picks something:
-  // the unanswered state is a real third value and must not default to "no".
-  const [attendedBefore, setAttendedBefore] = useState("");
+  // Used only where they are on the form; the success screen's prompt holds its
+  // own. Never prefilled here: see `profileQuestions`.
+  const aboutYou = useAboutYouAnswers(profileQuestions);
   const [partySize, setPartySize] = useState("1");
   // #685. No default, for the reason `attendedBefore` has none and a stronger
   // one: a preselected "no" is how a party with a child arrives unflagged, and
@@ -269,11 +268,6 @@ export function EventRegistrationForm({
   });
   const { ride } = travel;
   const answers = draftToAnswers(registrationQuestions, travel.answerDraft);
-  // #1744. Empty, always: see `profileQuestions`.
-  const [profileDraft, setProfileDraft] = useState<AnswerDraft>(() =>
-    emptyAnswerDraft(profileQuestions),
-  );
-  const profileAnswers = draftToAnswers(profileQuestions, profileDraft);
   const [profileAnswersNotSaved, setProfileAnswersNotSaved] = useState<
     string | null
   >(null);
@@ -303,6 +297,12 @@ export function EventRegistrationForm({
       return;
     }
 
+    const aboutProblem = questionsOnForm ? aboutYou.problem() : null;
+    if (aboutProblem) {
+      setError({ message: aboutProblem, step: "about" });
+      return;
+    }
+
     if (registrationOptions) {
       const message = optionCountsError(optionCounts, Number(partySize));
       if (message) {
@@ -319,15 +319,6 @@ export function EventRegistrationForm({
           ? "travel"
           : "event",
       });
-      return;
-    }
-
-    const profileProblem = profileAnswersError(
-      profileQuestions,
-      profileAnswers,
-    );
-    if (profileProblem) {
-      setError({ message: profileProblem.message, step: "event" });
       return;
     }
 
@@ -349,7 +340,7 @@ export function EventRegistrationForm({
     formData.set("email", email);
     setContactFields(formData, contact, requiresInstagram);
     formData.set("pronouns", pronouns);
-    formData.set("attendedBefore", attendedBefore);
+    if (questionsOnForm) aboutYou.setFields(formData);
     formData.set("partySize", partySize);
     if (asksAboutMinors) {
       formData.set(MINORS_ASKED_FIELD, "on");
@@ -368,9 +359,6 @@ export function EventRegistrationForm({
     }
     if (registrationOptions) setOptionCounts(formData, optionCounts);
     if (registrationQuestions.length > 0) setAnswersField(formData, answers);
-    if (profileQuestions.length > 0) {
-      setAnswersField(formData, profileAnswers, PROFILE_ANSWERS_FIELD);
-    }
     if (rideRequest) setRideFields(formData, rideRequest);
     formData.set("notes", notes);
     formData.set("company", company);
@@ -441,6 +429,15 @@ export function EventRegistrationForm({
             <AlertDescription>{profileAnswersNotSaved}</AlertDescription>
           </Alert>
         )}
+        {/* Not after a filled honeypot, whose id has no row behind it. */}
+        {!questionsOnForm && !company && (
+          <RegistrationFollowUp
+            idPrefix="registration"
+            registrationId={registrationId}
+            profileQuestions={profileQuestions}
+            preview={preview}
+          />
+        )}
         {accountOffer && (
           <div className="mt-6">
             <RecordAccountOffer
@@ -483,7 +480,7 @@ export function EventRegistrationForm({
           </Field>
           {/* No phone number (#1413). The column stays, and staff can still
               fill it in from the portal; the numbers for a party with anyone
-              under 18 are asked on "This event", as before. */}
+              under 18 are asked on "Your group", as before. */}
           <Field>
             <FieldLabel htmlFor="registration-email" required>
               Email
@@ -519,18 +516,13 @@ export function EventRegistrationForm({
             value={pronouns}
             onChange={setPronouns}
           />
-          {/* Asked of everyone, unconditionally (#1259). It is not gated on
-              the email matching a directory record and it is not moved into
-              the post-registration step: a question only some people see
-              answers "do you have a record of me?", and a step after the
-              write is one that can be abandoned. Placed with the questions
-              about the person rather than with the ones about this
-              attendance. */}
-          <AttendedBeforeField
-            id="registration-attended-before"
-            value={attendedBefore}
-            onChange={setAttendedBefore}
-          />
+          {questionsOnForm && (
+            <AboutYouQuestions
+              idPrefix="registration"
+              about={aboutYou}
+              disabled={isPending}
+            />
+          )}
 
           {/* Honeypot: hidden from sighted/keyboard users, but bots that
               autofill every field will fill this and get silently rejected
@@ -617,25 +609,15 @@ export function EventRegistrationForm({
             include={({ id }) => !travel.questionIds.has(id)}
             disabled={isPending}
           />
-          <ProfileQuestionsFieldset
-            idPrefix="registration"
-            questions={profileQuestions}
-            draft={profileDraft}
-            onChange={setProfileDraft}
-            disabled={isPending}
-            skippable
-          />
           {!travel.carpool && (
             <CarpoolCostNotice paragraphs={travel.costNotice} />
           )}
-          <Field>
-            <FieldLabel htmlFor="registration-notes">Notes</FieldLabel>
-            <Textarea
-              id="registration-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </Field>
+          <RegistrationNoteField
+            id="registration-notes"
+            value={notes}
+            onChange={setNotes}
+            disabled={isPending}
+          />
         </>
       }
       travel={
@@ -662,7 +644,7 @@ export function EventRegistrationForm({
           ...(pronouns.trim()
             ? [{ label: "Pronouns", value: pronouns.trim() }]
             : []),
-          ...attendedBeforeRows(attendedBefore),
+          ...(questionsOnForm ? aboutYou.summaryRows() : []),
         ],
         event: eventSummaryRows({
           partySize,
@@ -671,14 +653,11 @@ export function EventRegistrationForm({
           confirmedMinimumAge: adultsOnlyConfirmed ? minimumAge : null,
           registrationOptions,
           optionCounts,
-          answers: [
-            ...answerSummaryRows(
-              registrationQuestions,
-              answers,
-              ({ id }) => !travel.questionIds.has(id),
-            ),
-            ...answerSummaryRows(profileQuestions, profileAnswers),
-          ],
+          answers: answerSummaryRows(
+            registrationQuestions,
+            answers,
+            ({ id }) => !travel.questionIds.has(id),
+          ),
           notes,
         }),
         travel: travel.summaryRows(answers),

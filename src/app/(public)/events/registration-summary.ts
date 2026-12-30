@@ -57,7 +57,7 @@ export function contactSummaryRows(
 
 /**
  * Party size, the under-18 answer and its contacts, options, the event's
- * questions (#1501) and profile questions (#1744), and notes -- the order
+ * questions (#1501), and notes -- the order
  * step 2 asks them in.
  */
 export function eventSummaryRows({

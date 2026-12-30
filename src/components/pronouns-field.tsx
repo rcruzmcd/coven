@@ -29,7 +29,7 @@ export function PronounsField({
   id,
   value,
   onChange,
-  description = "We'll use these when we talk about you and when we introduce you at events.",
+  description = "So we introduce you the right way.",
   disabled,
   error,
   errorId,

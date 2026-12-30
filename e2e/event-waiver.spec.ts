@@ -15,8 +15,7 @@ import {
   completeRegistration,
   continueToReview,
   sayNoMinors,
-  answerRiding,
-  continueToThisEvent,
+  continueToYourGroup,
   openAnonymousRegistration,
 } from "./helpers/registration";
 
@@ -122,9 +121,8 @@ test.describe("the participant agreement at registration", () => {
     await registration
       .getByLabel("Email")
       .fill(`waiver-${Date.now()}@example.test`);
-    await continueToThisEvent(registration);
+    await continueToYourGroup(registration);
     await sayNoMinors(registration);
-    await answerRiding(registration);
     // The agreement is on the review step (#1413).
     await continueToReview(registration);
 
@@ -177,9 +175,8 @@ test.describe("the participant agreement at registration", () => {
       .getByLabel("Email")
       .fill(`waiver-refused-${Date.now()}@example.test`);
     // Answered, so the box is unambiguously what stops this submission.
-    await continueToThisEvent(registration);
+    await continueToYourGroup(registration);
     await sayNoMinors(registration);
-    await answerRiding(registration);
     await completeRegistration(registration);
 
     // Still on the form. The browser's own `required` stops it here; the RPC

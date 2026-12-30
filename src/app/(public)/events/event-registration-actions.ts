@@ -118,7 +118,7 @@ export async function registerForEventAction(
     return { error: parsed.error, step: registrationFieldStep(parsed.field) };
   }
   const profile = parseProfileAnswers(formData);
-  if ("error" in profile) return { error: profile.error, step: "event" };
+  if ("error" in profile) return { error: profile.error, step: "about" };
 
   const honeypot = String(formData.get("company") ?? "");
   const ipAddress = await getClientIp();

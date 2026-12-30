@@ -5,7 +5,7 @@ import { modal } from "./helpers/dialog";
 import {
   completeRegistration,
   continueToReview,
-  continueToThisEvent,
+  continueToYourGroup,
   registrationForm,
   sayNoMinors,
   answerRiding,
@@ -53,9 +53,8 @@ async function registerFromListing(page: Page, name: string, email: string) {
   await form.getByLabel("Email").fill(email);
   // Required since #685, and answered "no" so this helper stays about
   // registering rather than about who is in the party.
-  await continueToThisEvent(form);
+  await continueToYourGroup(form);
   await sayNoMinors(form);
-  await answerRiding(form);
   await completeRegistration(form);
   return form;
 }
@@ -160,12 +159,16 @@ test.describe("public events", () => {
       form.getByText("You're registered! We look forward to seeing you there."),
     ).toBeVisible();
 
-    // The riding questions are step 2's profile questions (#1415, #1746), so
-    // nothing follows the confirmation but the account offer.
-    await expect(form.getByText(/Do you ski or ride/)).toHaveCount(0);
+    // The optional questions come after registering (#2017), and one answer
+    // holds the rest to required.
+    await expect(form.getByText("Tell us a little more")).toBeVisible();
+    await form.getByLabel("Have you been to one of our events before?").click();
+    await page.getByRole("option", { name: "No, this would be" }).click();
+    await answerRiding(form);
+    await form.getByRole("button", { name: "Save answers" }).click();
     await expect(
-      form.getByRole("button", { name: "Save details" }),
-    ).toHaveCount(0);
+      form.getByText("Thanks, your answers are saved."),
+    ).toBeVisible();
   });
 
   // #1413. Three steps at every width, with a summary that goes back to each,
@@ -184,22 +187,20 @@ test.describe("public events", () => {
     await expect(again.getByLabel(/Phone/)).toHaveCount(0);
     await again.getByLabel("Name").fill("E2E Steps Registrant");
     await again.getByLabel("Email").fill(email);
-    await continueToThisEvent(again);
+    await continueToYourGroup(again);
     await sayNoMinors(again);
-    await answerRiding(again);
+    await again.getByRole("button", { name: "Add a note" }).click();
     await again.getByLabel("Notes").fill("Bringing a friend's board");
     await continueToReview(again);
 
     const review = again.getByRole("group", { name: /Review and agree/ });
     await expect(review.getByText(email)).toBeVisible();
     await expect(review.getByText("Bringing a friend's board")).toBeVisible();
-    // The riding answers are summarised with the rest of step 2 (#1415).
-    await expect(review.getByText("Snowboard", { exact: true })).toBeVisible();
 
-    await review.getByRole("button", { name: "Edit this event" }).click();
-    const thisEvent = again.getByRole("group", { name: /This event/ });
-    await expect(thisEvent).toBeFocused();
-    await thisEvent.getByLabel("Notes").fill("Bringing my own board");
+    await review.getByRole("button", { name: "Edit your group" }).click();
+    const yourGroup = again.getByRole("group", { name: /Your group/ });
+    await expect(yourGroup).toBeFocused();
+    await yourGroup.getByLabel("Notes").fill("Bringing my own board");
     await continueToReview(again);
     await expect(review.getByText("Bringing my own board")).toBeVisible();
 

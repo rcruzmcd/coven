@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { runAction } from "@/components/portal/action-toast";
 import { PlaceCombobox } from "@/components/place-combobox";
 import type { PlaceOption } from "@/lib/places/search-places-action";
+import { ATTENDED_BEFORE_QUESTION } from "@/lib/attended-before";
 import { PARTY_INCLUDES_MINOR_QUESTION } from "@/lib/minors";
 import { NO_INSTAGRAM_LABEL } from "@/lib/registration-contact";
 import { PaymentMethodsEditor } from "@/components/portal/payment-methods-editor";
@@ -29,6 +30,7 @@ import {
 import { updateRidePaymentMethodsAction } from "./partner-ride-actions";
 import {
   updateAsksAboutMinorsAction,
+  updateProfileQuestionsOnFormAction,
   updateRequiresInstagramAction,
   updateServiceAreaAction,
   type RegistrationSettingsResult,
@@ -44,12 +46,15 @@ import {
 export function RegistrationSettingsSheet({
   asksAboutMinors,
   requiresInstagram,
+  questionsOnForm,
   serviceArea,
   ridePaymentMethods,
   defaultOpen = false,
 }: {
   asksAboutMinors: boolean;
   requiresInstagram: boolean;
+  /** #2017. */
+  questionsOnForm: boolean;
   serviceArea: PlaceOption[];
   /** Null when they could not be read: saving would replace them. */
   ridePaymentMethods: PaymentMethod[] | null;
@@ -106,6 +111,19 @@ export function RegistrationSettingsSheet({
             {NO_INSTAGRAM_LABEL}&rdquo; and say how they&apos;d like to be
             reached instead. They can change it from the link in their
             confirmation email. Staff adding a registrant are not held to it.
+          </SettingSwitch>
+          <SettingSwitch
+            id="registration-profile-questions-on-form"
+            label="Ask optional questions on the form"
+            initial={questionsOnForm}
+            save={updateProfileQuestionsOnFormAction}
+            successOn="Optional questions are now on the registration form."
+            successOff="Optional questions are now asked after registering."
+          >
+            &ldquo;{ATTENDED_BEFORE_QUESTION}&rdquo; and your profile questions
+            are normally asked once someone has registered, where they can skip
+            them. Turn this on if you need the answers for planning: more people
+            answer, but the form is longer. They stay optional either way.
           </SettingSwitch>
           <ServiceAreaSetting initial={serviceArea} />
           {ridePaymentMethods && (
