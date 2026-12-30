@@ -328,14 +328,6 @@ export function RideBookings({
         render: (booking) => booking.paymentMethod,
       },
       {
-        key: "reference",
-        label: "Reference",
-        sortValue: (booking) => booking.referenceCode,
-        hideBelow: "xl",
-        cellClassName: "font-mono text-xs whitespace-nowrap",
-        render: (booking) => booking.referenceCode,
-      },
-      {
         key: "status",
         label: "Status",
         sortValue: (booking) => rideStatus(booking).label,
@@ -518,7 +510,7 @@ export function RideBookings({
                 <Input
                   type="search"
                   aria-label="Search bookings"
-                  placeholder="Search name, rider, or reference"
+                  placeholder="Search name or rider"
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
@@ -966,7 +958,7 @@ function changeCopy(
     case "confirm":
       return {
         title: `Confirm ${formatCurrency(booking.amount)} from ${booking.name}?`,
-        description: `Check that it arrived by ${booking.paymentMethod} with the reference ${booking.referenceCode}. ${confirmEmailNote(
+        description: `Check that it arrived by ${booking.paymentMethod}. ${confirmEmailNote(
           booking,
           emailEnabled,
           waiverSource,

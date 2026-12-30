@@ -331,7 +331,7 @@ test("staff add seats after the deadline, and can email how to pay", async () =>
   ).toEqual({ success: true, email: "sent" });
   const row = await only(eventId);
   expect(row.pastDeadline).toBe(true);
-  expect(sentTo(email)[0].text).toContain(row.referenceCode);
+  expect(sentTo(email)[0].text).toContain("Put the name you registered with");
   expect(sentTo(email)[0].text).not.toContain(WAIVER_URL);
 
   const trial = await registration(eventId, { is_test: true });

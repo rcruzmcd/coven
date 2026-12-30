@@ -179,7 +179,7 @@ export function SendRideRemindersDialog({
           </p>
           <p className="app-muted text-xs">
             {group === "payment"
-              ? "Then their ride, amount due, how to pay, reference code and deadline, and their registration link."
+              ? "Then their ride, amount due, how to pay and deadline, and their registration link."
               : ride.waiverSource === "organization"
                 ? "Then which riders still need to accept, their ride, and their registration link. Each of those riders is emailed a new waiver link of their own."
                 : "Then which riders still need a waiver, the company's link and instructions, their ride, and their registration link."}

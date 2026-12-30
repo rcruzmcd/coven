@@ -267,7 +267,7 @@ export const eventRegistrationSchema = z
       .optional()
       .meta({
         description:
-          "Seats on the event's partner ride. Omit it for none; send it only when GET /events/{event} reports a partner_ride. The seats are held, not confirmed, until the organization receives the payment. How much, how to pay and the reference code are in the confirmation email.",
+          "Seats on the event's partner ride. Omit it for none; send it only when GET /events/{event} reports a partner_ride. The seats are held, not confirmed, until the organization receives the payment. How much and how to pay are in the confirmation email.",
       }),
   })
   .meta({ id: "EventRegistration" });

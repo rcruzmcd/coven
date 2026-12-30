@@ -522,7 +522,6 @@ describe("the tenant's shell (#1238)", () => {
         seats: 2,
         amount: 90,
         paymentDeadline: "2027-01-10T17:00:00Z",
-        referenceCode: "RIDE-ABC234",
         paymentMethod: {
           key: "venmo",
           label: "Venmo",
@@ -561,7 +560,7 @@ describe("the tenant's shell (#1238)", () => {
     for (const part of [
       "$90.00",
       "Venmo: @org-pays",
-      "RIDE-ABC234",
+      "Put the name you registered with",
       "Friends and family, please.",
       "Not confirmed until paid.",
       RIDE_SEPARATE_FROM_CARPOOL,

@@ -38,6 +38,7 @@ import {
   RIDE_CARD_HEADING,
   rideBookingLines,
   rideClosedReason,
+  RIDE_PAYMENT_NOTE,
   ridePaymentLines,
   rideRequestError,
   rideRequestFrom,
@@ -141,7 +142,6 @@ function Booking({
             lines={ridePaymentLines({
               amount: booking.amount,
               method: booking.paymentMethod,
-              referenceCode: booking.referenceCode,
               deadline: booking.paymentDeadline,
               timeZone,
             })}
@@ -151,10 +151,7 @@ function Booking({
               {booking.paymentMethod.instructions}
             </p>
           )}
-          <p className="text-sm">
-            Put the reference code in your payment&apos;s note so we can match
-            it to you.
-          </p>
+          <p className="text-sm">{RIDE_PAYMENT_NOTE}</p>
         </section>
       )}
       {error && (

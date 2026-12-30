@@ -74,7 +74,6 @@ export type RideBooking = {
   seats: number;
   amount: number;
   paymentDeadline: string;
-  referenceCode: string;
   paymentMethod: PaymentMethod;
   riders: {
     name: string | null;
@@ -157,7 +156,6 @@ export function toRideBooking(raw: unknown): RideBooking | null {
     seats: Number(row.seats),
     amount: Number(row.amount),
     paymentDeadline: String(row.payment_deadline),
-    referenceCode: String(row.reference_code),
     paymentMethod: {
       key: text(method?.key) ?? "",
       label: text(method?.label) ?? "",
@@ -359,25 +357,24 @@ export function rideRpcParams(formData: FormData): {
 
 export type RideLine = { label: string; value: string };
 
+/** How a payment is matched to its booking, wherever paying is explained. */
+export const RIDE_PAYMENT_NOTE =
+  "Put the name you registered with in your payment's note so we can match it to you.";
+
 /** What a payer needs, in the order every surface shows it. */
 export function ridePaymentLines(payment: {
   amount: number;
   method: Pick<PaymentMethod, "label" | "handle">;
-  /** Null before the booking exists, when there is none to give. */
-  referenceCode: string | null;
   deadline: string;
   timeZone: string;
 }): RideLine[] {
-  const { method, referenceCode } = payment;
+  const { method } = payment;
   return [
     { label: "Amount due", value: formatCurrency(payment.amount) },
     {
       label: "Pay with",
       value: method.handle ? `${method.label}: ${method.handle}` : method.label,
     },
-    ...(referenceCode
-      ? [{ label: "Reference code", value: referenceCode }]
-      : []),
     {
       label: "Pay by",
       value: formatRideDeadline(payment.deadline, payment.timeZone),
