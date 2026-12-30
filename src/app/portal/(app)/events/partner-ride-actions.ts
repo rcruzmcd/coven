@@ -21,6 +21,7 @@ import {
   type RideRefund,
 } from "@/lib/partner-ride-bookings";
 import type { RideRequest } from "@/lib/partner-ride-request";
+import { rideStopsToJson, type RiderDetails } from "@/lib/ride-riders";
 import {
   sendRideConfirmedEmail,
   sendRideReminders,
@@ -85,6 +86,7 @@ export async function updateEventPartnerRideAction(
     p_payment_methods: ride.paymentMethods,
     p_waiver_url: ride.waiverUrl,
     p_waiver_instructions: ride.waiverInstructions,
+    p_stops: rideStopsToJson(ride.stops),
   });
   if (error) {
     return {
@@ -296,6 +298,26 @@ export async function setRiderWaiverAction(input: {
   return { success: true };
 }
 
+/** #2015. The riders' names, contact details and stops, in seat order. */
+export async function updateBookingRidersAction(input: {
+  eventId: string;
+  bookingId: string;
+  riders: RiderDetails[];
+}): Promise<BookingResult> {
+  const result = await callRide(
+    input.eventId,
+    (supabase) =>
+      supabase.rpc("update_ride_booking_riders", {
+        p_booking_id: input.bookingId,
+        p_riders: input.riders,
+      }),
+    "Could not save the riders. Please try again.",
+  );
+  if ("error" in result) return result;
+  revalidatePath(partnerRideHref(input.eventId));
+  return { success: true };
+}
+
 /**
  * The waiver email again. On `events: manage` itself, like every other email
  * staff choose to send a registrant: a per-event guest's confirmation sends
@@ -367,7 +389,9 @@ export async function addRideBookingAction(input: {
         p_event_id: input.eventId,
         p_registration_id: input.registrationId,
         p_seats: input.request.seats,
-        p_rider_names: input.request.riderNames,
+        // Superseded by p_riders (#2015), and still a required argument.
+        p_rider_names: input.request.riders.map((rider) => rider.name),
+        p_riders: input.request.riders,
         p_payment_method: input.request.paymentMethod,
       }),
     "Could not add the booking. Please try again.",

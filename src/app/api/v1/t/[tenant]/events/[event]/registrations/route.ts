@@ -65,7 +65,10 @@ const route = publicWrite<
         p_adults_only_confirmed: body.adults_only_confirmed ?? undefined,
         // #2004. `undefined` for no ride; a ride that cannot be had refuses
         // the registration.
-        p_ride_seats: body.partner_ride?.rider_names.length,
+        p_ride_seats: (
+          body.partner_ride?.riders ?? body.partner_ride?.rider_names
+        )?.length,
+        p_ride_riders: body.partner_ride?.riders,
         p_ride_rider_names: body.partner_ride?.rider_names,
         p_ride_payment_method: body.partner_ride?.payment_method,
         p_ip_address: clientIp,

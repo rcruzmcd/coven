@@ -9,10 +9,19 @@
  */
 import { formatCurrency } from "@/lib/format";
 import { parsePaymentMethods, type PaymentMethod } from "@/lib/payment-methods";
+import {
+  EMPTY_RIDER,
+  parseRideStops,
+  RIDER_ERROR_MESSAGES,
+  ridersError,
+  ridersFrom,
+  rideStopText,
+  type RiderDetails,
+  type RideStop,
+} from "@/lib/ride-riders";
 import { DATE_TIME_WITH_ZONE, formatDateTimeInZone } from "@/lib/time";
 
 export const RIDE_CARD_HEADING = "Your ride";
-export const RIDER_NAME_MAX_LENGTH = 120;
 
 /** The Site Content slot shown wherever the ride is offered or booked. */
 export const PARTNER_RIDE_NOTICE_KEY = "events.partner_ride_notice";
@@ -26,6 +35,8 @@ export type RideOffer = {
   companyName: string;
   pickupDetails: string | null;
   returnDetails: string | null;
+  /** #2015. Empty where riders aren't asked for one. */
+  stops: RideStop[];
   pricePerSeat: number;
   seatsLeft: number;
   /** ISO. The event's start where staff set none. */
@@ -45,12 +56,25 @@ export type RideBooking = {
   companyName: string;
   pickupDetails: string | null;
   returnDetails: string | null;
+  stops: RideStop[];
+  /** Past it, a stop already chosen is staff's to change (#2015). */
+  deadlinePassed: boolean;
+  /** The event has begun: riders can't be changed any more. */
+  started: boolean;
   seats: number;
   amount: number;
   paymentDeadline: string;
   referenceCode: string;
   paymentMethod: PaymentMethod;
-  riders: { name: string | null; waiverCompleted: boolean }[];
+  riders: {
+    name: string | null;
+    /** Null on a booking made before these were asked (#2015). */
+    email: string | null;
+    phone: string | null;
+    /** A stop's key. */
+    stop: string | null;
+    waiverCompleted: boolean;
+  }[];
   waiverUrl: string | null;
   waiverInstructions: string | null;
 };
@@ -90,6 +114,7 @@ export function toRideOffer(raw: unknown): RideOffer | null {
     companyName,
     pickupDetails: text(row.pickup_details),
     returnDetails: text(row.return_details),
+    stops: parseRideStops(row.stops),
     pricePerSeat: Number(row.price_per_seat),
     seatsLeft: Number(row.seats_left) || 0,
     paymentDeadline,
@@ -112,6 +137,9 @@ export function toRideBooking(raw: unknown): RideBooking | null {
     companyName,
     pickupDetails: text(row.pickup_details),
     returnDetails: text(row.return_details),
+    stops: parseRideStops(row.stops),
+    deadlinePassed: row.deadline_passed === true,
+    started: row.started === true,
     seats: Number(row.seats),
     amount: Number(row.amount),
     paymentDeadline: String(row.payment_deadline),
@@ -124,6 +152,9 @@ export function toRideBooking(raw: unknown): RideBooking | null {
     },
     riders: (Array.isArray(row.riders) ? row.riders : []).map((rider) => ({
       name: text(record(rider)?.name),
+      email: text(record(rider)?.email),
+      phone: text(record(rider)?.phone),
+      stop: text(record(rider)?.stop),
       waiverCompleted: record(rider)?.waiver_completed === true,
     })),
     waiverUrl: text(row.waiver_url),
@@ -175,13 +206,13 @@ export type RideDraft = {
   /** As typed, so an emptied field stays empty. */
   seats: string;
   /** One per seat; longer while seats go down and up again. */
-  riders: string[];
+  riders: RiderDetails[];
   paymentMethod: string;
 };
 
 export type RideRequest = {
   seats: number;
-  riderNames: string[];
+  riders: RiderDetails[];
   paymentMethod: string;
 };
 
@@ -192,16 +223,25 @@ export function maxRideSeats(offer: RideOffer, partySize: number): number {
 }
 
 /** One seat, for whoever is registering, and the only method if there is one. */
-export function newRideDraft(offer: RideOffer, riderName = ""): RideDraft {
+export function newRideDraft(
+  offer: RideOffer,
+  rider: Partial<RiderDetails> = {},
+): RideDraft {
   return {
     seats: "1",
-    riders: [riderName.trim()],
+    riders: [
+      {
+        ...EMPTY_RIDER,
+        ...rider,
+        stop: offer.stops.length === 1 ? offer.stops[0].key : "",
+      },
+    ],
     paymentMethod:
       offer.paymentMethods.length === 1 ? offer.paymentMethods[0].key : "",
   };
 }
 
-/** How many names to ask for; none while the number is not one. */
+/** How many riders to ask about; none while the number is not one. */
 export function rideDraftSeats(draft: RideDraft, max: number): number {
   const seats = Number(draft.seats);
   return Number.isInteger(seats) && seats > 0 ? Math.min(seats, max) : 0;
@@ -212,9 +252,7 @@ export function rideRequestFrom(draft: RideDraft): RideRequest {
   const count = Number.isInteger(seats) && seats > 0 ? seats : 0;
   return {
     seats: count,
-    riderNames: Array.from({ length: count }, (_, index) =>
-      (draft.riders[index] ?? "").trim(),
-    ),
+    riders: ridersFrom(draft.riders, count),
     paymentMethod: draft.paymentMethod,
   };
 }
@@ -227,7 +265,7 @@ export const PARTNER_RIDE_REQUEST_ERROR_MESSAGES: Record<string, string> = {
     "There aren't enough seats left on the ride for that many people. Ask for fewer, or register without it.",
   RIDE_SEATS_INVALID:
     "Choose at least one ride seat, and no more than the number attending.",
-  RIDE_RIDERS_INVALID: "Enter a name for each person taking the ride.",
+  ...RIDER_ERROR_MESSAGES,
   RIDE_PAYMENT_METHOD_INVALID: "Choose how you'll pay for the ride.",
 };
 
@@ -247,13 +285,8 @@ export function rideRequestError(
     return messages.RIDE_SEATS_INVALID;
   }
   if (request.seats > offer.seatsLeft) return messages.RIDE_FULL;
-  if (
-    request.riderNames.some(
-      (name) => !name || name.length > RIDER_NAME_MAX_LENGTH,
-    )
-  ) {
-    return messages.RIDE_RIDERS_INVALID;
-  }
+  const riderProblem = ridersError(request.riders, offer.stops);
+  if (riderProblem) return riderProblem;
   if (
     !offer.paymentMethods.some((method) => method.key === request.paymentMethod)
   ) {
@@ -264,16 +297,24 @@ export function rideRequestError(
 
 const RIDE_FIELDS = {
   seats: "rideSeats",
-  rider: "rideRider",
+  riders: "rideRiders",
   paymentMethod: "ridePaymentMethod",
 } as const;
 
 export function setRideFields(formData: FormData, request: RideRequest) {
   formData.set(RIDE_FIELDS.seats, String(request.seats));
-  for (const name of request.riderNames) {
-    formData.append(RIDE_FIELDS.rider, name);
-  }
+  formData.set(RIDE_FIELDS.riders, JSON.stringify(request.riders));
   formData.set(RIDE_FIELDS.paymentMethod, request.paymentMethod);
+}
+
+/** Never undefined: no riders is for the RPC to refuse, not to read as names only. */
+function parseRiders(raw: unknown): RiderDetails[] {
+  try {
+    const riders: unknown = JSON.parse(String(raw ?? "[]"));
+    return Array.isArray(riders) ? riders : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -283,7 +324,7 @@ export function setRideFields(formData: FormData, request: RideRequest) {
  */
 export function rideRpcParams(formData: FormData): {
   p_ride_seats?: number;
-  p_ride_rider_names?: string[];
+  p_ride_riders?: RiderDetails[];
   p_ride_payment_method?: string;
 } {
   const raw = formData.get(RIDE_FIELDS.seats);
@@ -291,7 +332,7 @@ export function rideRpcParams(formData: FormData): {
   const seats = Number(raw);
   return {
     p_ride_seats: Number.isInteger(seats) ? seats : 0,
-    p_ride_rider_names: formData.getAll(RIDE_FIELDS.rider).map(String),
+    p_ride_riders: parseRiders(formData.get(RIDE_FIELDS.riders)),
     p_ride_payment_method: String(
       formData.get(RIDE_FIELDS.paymentMethod) ?? "",
     ),
@@ -331,7 +372,10 @@ export function ridePaymentLines(payment: {
 }
 
 /** The ride itself: company, where it leaves from, who is on it. */
-export function rideBookingLines(booking: RideBooking): RideLine[] {
+export function rideBookingLines(
+  booking: RideBooking,
+  timeZone: string,
+): RideLine[] {
   const names = booking.riders.flatMap((rider) =>
     rider.name ? [rider.name] : [],
   );
@@ -348,6 +392,34 @@ export function rideBookingLines(booking: RideBooking): RideLine[] {
       value: [String(booking.seats), names.join(", ")]
         .filter(Boolean)
         .join(" — "),
+    },
+    ...rideStopLines(booking, timeZone),
+  ];
+}
+
+/** #2015. One line where everybody shares a stop, or else one per rider. */
+function rideStopLines(booking: RideBooking, timeZone: string): RideLine[] {
+  const chosen = booking.riders.flatMap((rider, index) => {
+    const stop = booking.stops.find(({ key }) => key === rider.stop);
+    return stop
+      ? [{ who: rider.name ?? `Rider ${index + 1}`, key: stop.key, stop }]
+      : [];
+  });
+  if (chosen.length === 0) return [];
+  const shared =
+    chosen.length === booking.riders.length &&
+    chosen.every(({ key }) => key === chosen[0].key);
+  return [
+    {
+      label: "Stop, both ways",
+      value: shared
+        ? rideStopText(chosen[0].stop, timeZone)
+        : chosen
+            .map(
+              ({ who, stop }) =>
+                `${who}: ${rideStopText(stop, timeZone).replace("\n", ", ")}`,
+            )
+            .join("\n"),
     },
   ];
 }

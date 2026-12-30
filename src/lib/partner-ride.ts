@@ -4,6 +4,11 @@
  * complete once the payment is confirmed. Separate from Carpools (#1649).
  */
 import type { PaymentMethod } from "@/lib/payment-methods";
+import {
+  RIDE_STOPS_INVALID_MESSAGE,
+  validateRideStops,
+  type RideStop,
+} from "@/lib/ride-riders";
 
 /** `event_partner_rides`' checks, mirrored for the form. */
 export const RIDE_COMPANY_MAX_LENGTH = 120;
@@ -24,10 +29,12 @@ export type PartnerRide = {
   payment_methods: string[];
   waiver_url: string | null;
   waiver_instructions: string | null;
+  /** #2015. Read through parseRideStops(). */
+  stops: unknown;
 };
 
 export const PARTNER_RIDE_COLUMNS =
-  "company_name, pickup_details, return_details, price_per_seat, seats, payment_deadline, payment_methods, waiver_url, waiver_instructions";
+  "company_name, pickup_details, return_details, price_per_seat, seats, payment_deadline, payment_methods, waiver_url, waiver_instructions, stops";
 
 /** The tenant's methods this ride takes; one removed from the list is dropped. */
 export function offeredRideMethods(
@@ -78,6 +85,7 @@ export type PartnerRideForm = {
   paymentMethods: string[];
   waiverUrl: string;
   waiverInstructions: string;
+  stops: RideStop[];
 };
 
 /** save_event_partner_ride()'s refusals, also said by the parser below. */
@@ -96,6 +104,9 @@ export const PARTNER_RIDE_ERRORS = {
     "The waiver link must be a web address starting with https://.",
   RIDE_PAYMENT_METHOD_INVALID:
     "One of those payment methods is no longer offered. Reload the page and choose again.",
+  RIDE_STOPS_INVALID: RIDE_STOPS_INVALID_MESSAGE,
+  RIDE_STOP_IN_USE:
+    "Riders are booked at a stop you removed. Move them to another stop first.",
 } as const;
 
 export function parsePartnerRideForm(
@@ -133,6 +144,9 @@ export function parsePartnerRideForm(
     return { error: "Enter a valid payment deadline." };
   }
 
+  const stops = validateRideStops(text("stops"));
+  if ("error" in stops) return stops;
+
   return {
     data: {
       companyName,
@@ -145,6 +159,7 @@ export function parsePartnerRideForm(
       paymentMethods: formData.getAll("paymentMethods").map(String),
       waiverUrl: text("waiverUrl"),
       waiverInstructions,
+      stops: stops.data,
     },
   };
 }

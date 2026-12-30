@@ -141,10 +141,10 @@ export function eventSummaryRows({
   rows.push(...answers);
 
   if (ride) {
-    const { seats, riderNames } = rideRequestFrom(ride);
+    const { seats, riders } = rideRequestFrom(ride);
     rows.push({
       label: "Ride",
-      value: `${seatsText(seats)}: ${riderNames.join(", ")}`,
+      value: `${seatsText(seats)}: ${riders.map((rider) => rider.name).join(", ")}`,
     });
   }
 

@@ -33,6 +33,7 @@ import {
   type RideDraft,
   type RideOffer,
 } from "@/lib/partner-ride-request";
+import { ridersError } from "@/lib/ride-riders";
 import { addRideBookingAction } from "../../partner-ride-actions";
 
 /** An active registrant with no seats on the ride. */
@@ -41,6 +42,9 @@ export type RideCandidate = {
   name: string;
   partySize: number;
   hasEmail: boolean;
+  /** For the first rider, who is usually the registrant. */
+  email: string;
+  phone: string;
 };
 
 /**
@@ -69,6 +73,7 @@ export function AddRideBookingDialog({
     companyName: ride.companyName,
     pickupDetails: null,
     returnDetails: null,
+    stops: ride.stops,
     pricePerSeat: ride.pricePerSeat,
     seatsLeft: rideFigures(ride).left,
     paymentDeadline: ride.paymentDeadline,
@@ -85,7 +90,14 @@ export function AddRideBookingDialog({
 
   function choose(next: RideCandidate | null) {
     setRegistrant(next);
-    setDraft(next && newRideDraft(offer, next.name));
+    setDraft(
+      next &&
+        newRideDraft(offer, {
+          name: next.name,
+          email: next.email,
+          phone: next.phone,
+        }),
+    );
   }
 
   function submit(event: React.FormEvent) {
@@ -94,14 +106,17 @@ export function AddRideBookingDialog({
       setError("Choose who the seats are for.");
       return;
     }
-    setError(null);
+    const request = rideRequestFrom(draft);
+    const problem = ridersError(request.riders, ride.stops);
+    setError(problem);
+    if (problem) return;
     startTransition(async () => {
       await runAction(
         () =>
           addRideBookingAction({
             eventId,
             registrationId: registrant.registrationId,
-            request: rideRequestFrom(draft),
+            request,
             email: offersEmail && email,
           }),
         {

@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Search,
   Undo2,
+  UserPen,
 } from "lucide-react";
 import { runAction } from "@/components/portal/action-toast";
 import {
@@ -49,6 +50,7 @@ import {
   rideFigures,
   rideRefund,
   rideStatus,
+  rideStopCounts,
   riderName,
   waiversDone,
   type EventRide,
@@ -66,15 +68,17 @@ import {
   setRiderWaiverAction,
   undoRideConfirmationAction,
 } from "../../partner-ride-actions";
-import { RideFigures } from "../../partner-ride-tab";
+import { RideFigures, RideStopCounts } from "../../partner-ride-tab";
 import { REGISTRANT_PARAM } from "../../registrant-detail-sheet";
 import {
   AddRideBookingDialog,
   type RideCandidate,
 } from "./add-ride-booking-dialog";
+import { EditRideRidersDialog } from "./edit-ride-riders-dialog";
 import { SendRideRemindersDialog } from "./send-ride-reminders-dialog";
 
 const FILTER_PARAM = "show";
+const STOP_PARAM = "stop";
 const QUERY_PARAM = "q";
 
 type Confirming = {
@@ -151,6 +155,11 @@ export function RideBookings({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const filter = parseRideFilter(searchParams.get(FILTER_PARAM));
+  const stopCounts = rideStopCounts(ride);
+  const stopParam = searchParams.get(STOP_PARAM);
+  const stop = stopCounts.some(({ key }) => key === stopParam)
+    ? stopParam
+    : null;
   const urlQuery = searchParams.get(QUERY_PARAM) ?? "";
 
   // The box answers each keystroke; the URL follows, and re-seeds it on Back.
@@ -172,16 +181,17 @@ export function RideBookings({
     );
   };
 
-  const { bookings } = ride;
+  const { bookings, stops } = ride;
   const rows = useMemo(
-    () => filterRideBookings(bookings, filter, query),
-    [bookings, filter, query],
+    () => filterRideBookings(bookings, filter, query, stop),
+    [bookings, filter, query, stop],
   );
 
   const refresh = useCallback(() => router.refresh(), [router]);
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<StaffRideBooking | null>(null);
   const [reminding, setReminding] = useState(false);
   const addBlocked = addBlockedReason(ride, candidates);
   const remindBlocked = eventOver
@@ -285,7 +295,10 @@ export function RideBookings({
           <span className="break-words">
             {booking.seats}:{" "}
             {booking.riders
-              .map((rider, index) => riderName(rider, index))
+              .map((rider, index) => {
+                const at = stops.find(({ key }) => key === rider.stop);
+                return `${riderName(rider, index)}${at ? ` (${at.label})` : ""}`;
+              })
               .join(", ")}
           </span>
         ),
@@ -376,13 +389,25 @@ export function RideBookings({
                   canEmail={canEmail && emailEnabled}
                   onChoose={(kind) => setConfirming({ kind, booking })}
                   onResend={() => resend(booking)}
+                  onEditRiders={() => setEditing(booking)}
                 />
               ),
             } satisfies PortalDataTableColumn<StaffRideBooking>,
           ]
         : []),
     ],
-    [eventId, canManage, canEmail, emailEnabled, pending, resend, setWaiver],
+    [
+      eventId,
+      stops,
+      canManage,
+      canEmail,
+      emailEnabled,
+      pending,
+      resend,
+      setWaiver,
+      setConfirming,
+      setEditing,
+    ],
   );
 
   return (
@@ -455,6 +480,7 @@ export function RideBookings({
       </div>
 
       <RideFigures ride={ride} />
+      <RideStopCounts ride={ride} />
 
       <section aria-labelledby="ride-bookings-heading" className="space-y-3">
         <h2 id="ride-bookings-heading" className="text-lg font-semibold">
@@ -500,11 +526,33 @@ export function RideBookings({
                   />
                 ))}
               </div>
+              {stopCounts.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Filter by stop"
+                  className="flex flex-wrap gap-2"
+                >
+                  {stopCounts.map(({ key, label }) => (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant={stop === key ? "secondary" : "outline"}
+                      aria-pressed={stop === key}
+                      onClick={() =>
+                        setParam(STOP_PARAM, stop === key ? null : key)
+                      }
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <p
                 role="status"
                 className="app-muted ml-auto text-xs whitespace-nowrap"
               >
-                {filter || query.trim()
+                {filter || stop || query.trim()
                   ? `Showing ${rows.length} of ${bookings.length}`
                   : `${bookings.length} ${bookings.length === 1 ? "booking" : "bookings"}`}
               </p>
@@ -533,6 +581,18 @@ export function RideBookings({
           candidates={candidates}
           canEmail={canEmail && emailEnabled}
           onOpenChange={setAdding}
+          onSaved={refresh}
+        />
+      )}
+      {editing && (
+        <EditRideRidersDialog
+          eventId={eventId}
+          booking={editing}
+          ride={ride}
+          timezone={timezone}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
           onSaved={refresh}
         />
       )}
@@ -605,6 +665,11 @@ function BookingStatus({ booking }: { booking: StaffRideBooking }) {
           Past deadline
         </StatusBadge>
       )}
+      {booking.detailsMissing && (
+        <StatusBadge tone="warning" className="font-normal">
+          Details missing
+        </StatusBadge>
+      )}
       {rideRefund(booking) && (
         <span className="app-muted text-xs">Cancelled</span>
       )}
@@ -630,12 +695,14 @@ function RowActions({
   canEmail,
   onChoose,
   onResend,
+  onEditRiders,
 }: {
   booking: StaffRideBooking;
   pending: boolean;
   canEmail: boolean;
   onChoose: (kind: Confirming["kind"]) => void;
   onResend: () => void;
+  onEditRiders: () => void;
 }) {
   if (booking.status === "cancelled") {
     return (
@@ -690,6 +757,9 @@ function RowActions({
           <MoreHorizontal />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem disabled={pending} onClick={onEditRiders}>
+            <UserPen /> Edit riders
+          </DropdownMenuItem>
           {awaiting ? (
             <DropdownMenuItem
               variant="destructive"

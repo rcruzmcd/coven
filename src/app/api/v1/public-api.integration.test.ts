@@ -531,7 +531,10 @@ describe("writes", () => {
         accepting_requests: true,
         payment_methods: [{ key: "venmo", label: "Venmo" }],
       });
-      const book = (riders: string[], partySize = 2) =>
+      const book = (
+        riders: { rider_names: string[] } | { riders: unknown[] },
+        partySize = 2,
+      ) =>
         postRegistration(
           apiRequest(`/api/v1/t/${SLUG}/events/${eventId}/registrations`, {
             method: "POST",
@@ -539,18 +542,28 @@ describe("writes", () => {
               name: "API Rider",
               email: uniqueEmail("api-ride"),
               party_size: partySize,
-              partner_ride: { rider_names: riders, payment_method: "venmo" },
+              partner_ride: { ...riders, payment_method: "venmo" },
             }),
           }),
           params({ tenant: SLUG, event: eventId }),
         );
-      expect((await book(["Ana", "Ben"], 1)).status).toBe(422);
-      expect((await book(["Ana", "Ben"])).status).toBe(201);
+      expect((await book({ rider_names: ["Ana", "Ben"] }, 1)).status).toBe(422);
+      // #2015. Each rider's details, or a name alone from an older client.
+      const ana = {
+        name: "Ana",
+        email: "ana@example.test",
+        phone: "212 555 0100",
+      };
+      expect((await book({ riders: [{ ...ana, email: "ana" }] })).status).toBe(
+        422,
+      );
+      expect((await book({ riders: [ana] })).status).toBe(201);
+      expect((await book({ rider_names: ["Ben"] })).status).toBe(201);
       expect(await read()).toMatchObject({
         seats_left: 0,
         accepting_requests: false,
       });
-      expect((await book(["Cy"])).status).toBe(409);
+      expect((await book({ rider_names: ["Cy"] })).status).toBe(409);
     } finally {
       await service
         .from("events")

@@ -2,11 +2,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { offeredRideMethods } from "@/lib/partner-ride";
 import {
+  hasIncompleteRiders,
   isAwaitingPayment,
   type EventRide,
   type StaffRideBooking,
 } from "@/lib/partner-ride-bookings";
 import type { RideBookingStatus } from "@/lib/partner-ride-request";
+import { parseRideStops } from "@/lib/ride-riders";
 import { getRidePaymentMethods } from "@/lib/registration-settings";
 
 type BookingRow = {
@@ -36,6 +38,9 @@ type BookingRow = {
     id: string;
     position: number;
     name: string | null;
+    email: string | null;
+    phone: string | null;
+    stop_key: string | null;
     waiver_completed_at: string | null;
     waiver_marked_by: string | null;
   }[];
@@ -55,7 +60,7 @@ export async function loadEventRide(
   const { data: event } = await supabase
     .from("events")
     .select(
-      "starts_at, partner_ride_enabled, ride:event_partner_rides(company_name, seats, price_per_seat, payment_deadline, payment_methods, waiver_url, waiver_instructions)",
+      "starts_at, partner_ride_enabled, ride:event_partner_rides(company_name, seats, price_per_seat, payment_deadline, payment_methods, waiver_url, waiver_instructions, stops)",
     )
     .eq("id", eventId)
     .maybeSingle<{
@@ -69,6 +74,7 @@ export async function loadEventRide(
         payment_methods: string[];
         waiver_url: string | null;
         waiver_instructions: string | null;
+        stops: unknown;
       } | null;
     }>();
   if (!event?.partner_ride_enabled || !event.ride) return null;
@@ -78,7 +84,7 @@ export async function loadEventRide(
     supabase
       .from("event_ride_bookings")
       .select(
-        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, last_reminded_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, waiver_completed_at, waiver_marked_by)",
+        "id, registration_id, seats, unit_price, payment_method, reference_code, status, created_at, payment_reported_at, confirmed_at, confirmed_by, instructions_sent_at, last_reminded_at, refunded_at, refunded_by, refund_kept_at, refund_kept_by, registration:event_registrations(name, email, is_test), riders:event_ride_booking_riders(id, position, name, email, phone, stop_key, waiver_completed_at, waiver_marked_by)",
       )
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
@@ -99,6 +105,8 @@ export async function loadEventRide(
   const paymentDeadline = ride.payment_deadline ?? event.starts_at;
   const deadlinePassed = Date.parse(paymentDeadline) < Date.now();
 
+  const stops = parseRideStops(ride.stops);
+
   return {
     companyName: ride.company_name,
     seats: ride.seats,
@@ -108,38 +116,49 @@ export async function loadEventRide(
     hasWaiver: Boolean(
       ride.waiver_url?.trim() || ride.waiver_instructions?.trim(),
     ),
+    stops,
     bookings: (bookings.data ?? [])
       .filter((row) => !row.registration?.is_test)
-      .map((row): StaffRideBooking => ({
-        id: row.id,
-        registrationId: row.registration_id,
-        name: row.registration?.name?.trim() || "Registrant",
-        hasEmail: Boolean(row.registration?.email?.trim()),
-        seats: row.seats,
-        amount: row.seats * Number(row.unit_price),
-        paymentMethod:
-          methods.find((method) => method.key === row.payment_method)?.label ??
-          row.payment_method,
-        referenceCode: row.reference_code,
-        status: row.status,
-        requestedAt: row.created_at,
-        paymentReportedAt: row.payment_reported_at,
-        confirmedAt: row.confirmed_at,
-        confirmedByName: nameOf(row.confirmed_by),
-        instructionsSentAt: row.instructions_sent_at,
-        lastRemindedAt: row.last_reminded_at,
-        refundedAt: row.refunded_at,
-        refundKeptAt: row.refund_kept_at,
-        refundSettledByName: nameOf(row.refunded_by ?? row.refund_kept_by),
-        pastDeadline: deadlinePassed && isAwaitingPayment(row),
-        riders: [...row.riders]
+      .map((row): StaffRideBooking => {
+        const riders = [...row.riders]
           .sort((a, b) => a.position - b.position)
           .map((rider) => ({
             id: rider.id,
             name: rider.name,
+            email: rider.email,
+            phone: rider.phone,
+            stop: rider.stop_key,
             waiverCompletedAt: rider.waiver_completed_at,
             waiverMarkedByName: nameOf(rider.waiver_marked_by),
-          })),
-      })),
+          }));
+        return {
+          id: row.id,
+          registrationId: row.registration_id,
+          name: row.registration?.name?.trim() || "Registrant",
+          hasEmail: Boolean(row.registration?.email?.trim()),
+          seats: row.seats,
+          amount: row.seats * Number(row.unit_price),
+          paymentMethod:
+            methods.find((method) => method.key === row.payment_method)
+              ?.label ?? row.payment_method,
+          referenceCode: row.reference_code,
+          status: row.status,
+          requestedAt: row.created_at,
+          paymentReportedAt: row.payment_reported_at,
+          confirmedAt: row.confirmed_at,
+          confirmedByName: nameOf(row.confirmed_by),
+          instructionsSentAt: row.instructions_sent_at,
+          lastRemindedAt: row.last_reminded_at,
+          refundedAt: row.refunded_at,
+          refundKeptAt: row.refund_kept_at,
+          refundSettledByName: nameOf(row.refunded_by ?? row.refund_kept_by),
+          pastDeadline: deadlinePassed && isAwaitingPayment(row),
+          detailsMissing: hasIncompleteRiders(
+            { status: row.status, riders },
+            stops,
+          ),
+          riders,
+        };
+      }),
   };
 }

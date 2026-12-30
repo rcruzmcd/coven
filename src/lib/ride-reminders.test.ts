@@ -36,10 +36,14 @@ function booking(
     refundKeptAt: null,
     refundSettledByName: null,
     pastDeadline: false,
+    detailsMissing: false,
     riders: [
       {
         id: `rider-${id}`,
         name: "Ana",
+        email: "r@example.test",
+        phone: "212 555 0100",
+        stop: null,
         waiverCompletedAt: null,
         waiverMarkedByName: null,
       },
@@ -51,6 +55,9 @@ function booking(
 const done = {
   id: "done",
   name: "Ben",
+  email: "r@example.test",
+  phone: "212 555 0100",
+  stop: null,
   waiverCompletedAt: hoursAgo(1),
   waiverMarkedByName: null,
 };

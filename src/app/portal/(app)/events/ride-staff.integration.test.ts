@@ -43,6 +43,7 @@ const {
   resendRideInstructionsAction,
   setRiderWaiverAction,
   undoRideConfirmationAction,
+  updateBookingRidersAction,
   updateEventPartnerRideAction,
   updateRidePaymentMethodsAction,
 } = await import("./partner-ride-actions");
@@ -112,6 +113,13 @@ async function book(eventId: string, registrationId: string) {
   if (error) throw error;
   return data as string;
 }
+
+const person = (name: string, stop = "") => ({
+  name,
+  email: `${name.toLowerCase()}@example.test`,
+  phone: "212 555 0100",
+  stop,
+});
 
 async function only(eventId: string) {
   const ride = await loadEventRide(adminClient, eventId);
@@ -265,7 +273,7 @@ test("releasing seats makes them available at once, but never paid ones", async 
       registrationId: second.id,
       request: {
         seats: 2,
-        riderNames: ["Cy", "Di"],
+        riders: [person("Cy"), person("Di")],
         paymentMethod: "venmo",
       },
       email: false,
@@ -294,7 +302,7 @@ test("staff add seats after the deadline, and can email how to pay", async () =>
     await addRideBookingAction({
       eventId,
       registrationId: id,
-      request: { seats: 1, riderNames: ["Ana"], paymentMethod: "venmo" },
+      request: { seats: 1, riders: [person("Ana")], paymentMethod: "venmo" },
       email: true,
     }),
   ).toEqual({ success: true, email: "sent" });
@@ -308,10 +316,84 @@ test("staff add seats after the deadline, and can email how to pay", async () =>
     await addRideBookingAction({
       eventId,
       registrationId: trial.id,
-      request: { seats: 1, riderNames: ["Tess"], paymentMethod: "venmo" },
+      request: { seats: 1, riders: [person("Tess")], paymentMethod: "venmo" },
       email: false,
     }),
   ).toHaveProperty("error.code", "conflict");
+});
+
+test("staff fill in a booking made by name alone, but can't rename a done waiver (#2015)", async () => {
+  const eventId = await rideEvent();
+  const { id } = await registration(eventId);
+  const bookingId = await book(eventId, id);
+  expect((await only(eventId)).detailsMissing).toBe(true);
+
+  const save = (first: string) =>
+    updateBookingRidersAction({
+      eventId,
+      bookingId,
+      riders: [person(first), person("Ben")],
+    });
+  expect(await save("Ana")).toEqual({ success: true });
+  const saved = await only(eventId);
+  expect(saved.detailsMissing).toBe(false);
+  expect(saved.riders.map((rider) => rider.email)).toEqual([
+    "ana@example.test",
+    "ben@example.test",
+  ]);
+
+  await confirmRidePaymentAction({ eventId, bookingId });
+  await setRiderWaiverAction({
+    eventId,
+    riderId: saved.riders[0].id,
+    done: true,
+  });
+  expect(await save("Zed")).toHaveProperty("error.code", "conflict");
+  expect(await save("Ana")).toEqual({ success: true });
+});
+
+test("a stop is kept through a rename, and can't be removed from under a rider (#2015)", async () => {
+  const eventId = await rideEvent();
+  const settings = (stops?: unknown) => {
+    const form = new FormData();
+    form.set("companyName", "Snow Bus Co");
+    form.set("pricePerSeat", "45");
+    form.set("seats", "20");
+    form.set("paymentMethods", "venmo");
+    if (stops) form.set("stops", JSON.stringify(stops));
+    return updateEventPartnerRideAction(eventId, form);
+  };
+  expect(
+    await settings([{ label: "Union Square" }, { label: "Brooklyn" }]),
+  ).toEqual({ success: true });
+  const stops = (await loadEventRide(adminClient, eventId))!.stops;
+  expect(stops.map(({ key }) => key)).toEqual(["union-square", "brooklyn"]);
+
+  const { id } = await registration(eventId);
+  const add = (stop: string) =>
+    addRideBookingAction({
+      eventId,
+      registrationId: id,
+      request: {
+        seats: 1,
+        riders: [person("Ana", stop)],
+        paymentMethod: "venmo",
+      },
+      email: false,
+    });
+  expect(await add("nowhere")).toHaveProperty("error.code", "conflict");
+  expect(await add("union-square")).toMatchObject({ success: true });
+
+  expect(await settings([stops[1]])).toHaveProperty("error");
+  expect(await settings([{ ...stops[0], label: "17th St" }, stops[1]])).toEqual(
+    { success: true },
+  );
+  const ride = await loadEventRide(adminClient, eventId);
+  expect(ride!.stops[0]).toMatchObject({
+    key: "union-square",
+    label: "17th St",
+  });
+  expect(ride!.bookings[0].riders[0].stop).toBe("union-square");
 });
 
 test("view-only staff read the list and change nothing; anon reads nothing", async () => {
@@ -327,6 +409,10 @@ test("view-only staff read the list and change nothing; anon reads nothing", asy
       ["confirm_ride_booking", { p_booking_id: bookingId }],
       ["undo_ride_confirmation", { p_booking_id: bookingId }],
       ["release_ride_booking", { p_booking_id: bookingId }],
+      [
+        "update_ride_booking_riders",
+        { p_booking_id: bookingId, p_riders: [person("X"), person("Y")] },
+      ],
       ["set_ride_rider_waiver", { p_rider_id: riderId, p_done: true }],
       [
         "add_ride_booking",

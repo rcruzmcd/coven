@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/errors";
 import { publicRead, unwrap } from "@/lib/api/handler";
 import { rideClosedReason, toRideOffer } from "@/lib/partner-ride-request";
+import { rideStopsToJson } from "@/lib/ride-riders";
 import { toRegistrationQuestion } from "@/lib/registration-questions";
 
 /** One published event. A draft, a private one, or another tenant's is a 404. */
@@ -76,6 +77,7 @@ const route = publicRead<{ tenant: string; event: string }>(
           company_name: offer.companyName,
           pickup_details: offer.pickupDetails,
           return_details: offer.returnDetails,
+          stops: rideStopsToJson(offer.stops),
           price_per_seat: offer.pricePerSeat,
           seats_left: offer.seatsLeft,
           payment_deadline: offer.paymentDeadline,

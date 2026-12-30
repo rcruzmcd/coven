@@ -1126,6 +1126,7 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     companyName: "Snow Bus Co",
     pickupDetails: "Union Square, 6 AM",
     returnDetails: null,
+    stops: [],
     pricePerSeat: 45,
     seatsLeft: 5,
     paymentDeadline: "2027-01-10T17:00:00Z",
@@ -1171,7 +1172,8 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     expect(screen.getByText("$45.00 per seat")).toBeVisible();
     await userEvent.click(rideBox());
     // Whoever is registering, until they say otherwise.
-    expect(screen.getByLabelText(/Rider's name/)).toHaveValue("Jane");
+    expect(screen.getByLabelText(/Full name/)).toHaveValue("Jane");
+    await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(screen.getByText("1 seat: Jane")).toBeVisible();
@@ -1185,9 +1187,11 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     await submit();
     expect(lastSubmission()).toMatchObject({
       rideSeats: "1",
-      rideRider: "Jane",
       ridePaymentMethod: "venmo",
     });
+    expect(JSON.parse(String(lastSubmission().rideRiders))).toMatchObject([
+      { name: "Jane", phone: "212 555 0100", stop: "" },
+    ]);
     expect(
       await screen.findByRole("link", { name: "Pay for your ride" }),
     ).toHaveAttribute("href", "/events/e/event-1/answers?t=x");
@@ -1202,12 +1206,13 @@ describe("EventRegistrationForm on an event with a partner ride (#2004)", () => 
     await fillAboutYou();
     await toThisEvent();
     await userEvent.click(rideBox());
+    await userEvent.type(screen.getByLabelText(/Phone/), "212 555 0100");
     await submit();
     expect(
       await screen.findByText("There aren't enough seats left."),
     ).toBeVisible();
     expect(rideBox()).toBeChecked();
-    expect(screen.getByLabelText(/Rider's name/)).toHaveValue("Jane");
+    expect(screen.getByLabelText(/Full name/)).toHaveValue("Jane");
   });
 
   test("is optional, and a full one says so without stopping anybody", async () => {

@@ -89,6 +89,17 @@ const REQUEST = {
   p_payment_method: "venmo",
 };
 
+const riderOf = (name: string, stop?: string) => ({
+  name,
+  email: `${name.toLowerCase()}@example.test`,
+  phone: "212 555 0100",
+  stop,
+});
+const STOPS = [
+  { key: "bk", label: "Brooklyn", address: null, departs_at: null },
+  { key: "usq", label: "Union Square", address: null, departs_at: null },
+];
+
 async function link(registrationId: string) {
   const { hash } = mintConfirmationToken();
   const { data } = await must(
@@ -316,12 +327,59 @@ describe("from the answers link", () => {
     });
   });
 
+  test("riders need every detail and a stop, and can be changed until the deadline (#2015)", async () => {
+    const eventId = await rideEvent({ stops: STOPS });
+    expect((await offer(eventId))?.stops).toEqual(STOPS);
+    // By name alone, there is no knowing who boards where.
+    expect((await register(eventId, RIDE)).error?.message).toBe(
+      "RIDE_STOP_INVALID",
+    );
+    const attempt = (riders: unknown[]) =>
+      register(eventId, { ...RIDE, p_ride_riders: riders });
+    const ana = riderOf("Ana", "bk");
+    for (const [ben, refusal] of [
+      [{ ...riderOf("Ben", "bk"), name: " " }, "RIDE_RIDERS_INVALID"],
+      [{ ...riderOf("Ben", "bk"), email: "ben" }, "RIDE_RIDER_EMAIL_INVALID"],
+      [{ ...riderOf("Ben", "bk"), phone: "12" }, "RIDE_RIDER_PHONE_INVALID"],
+      [riderOf("Ben"), "RIDE_STOP_INVALID"],
+      [riderOf("Ben", "elsewhere"), "RIDE_STOP_INVALID"],
+    ] as const) {
+      expect((await attempt([ana, ben])).error?.message).toBe(refusal);
+    }
+    expect((await attempt([ana])).error?.message).toBe("RIDE_RIDERS_INVALID");
+
+    const { data: id } = await must(attempt([ana, riderOf("Ben", "usq")]));
+    const { hash } = await link(id as string);
+    const update = (riders: unknown[]) =>
+      write("update_ride_riders_by_token", hash, { p_riders: riders });
+    await must(update([ana, riderOf("Bea", "bk")]));
+    expect((await view(hash))?.booking?.riders).toMatchObject([
+      { name: "Ana", stop: "bk", email: "ana@example.test" },
+      { name: "Bea", stop: "bk", email: "bea@example.test" },
+    ]);
+
+    await must(
+      service
+        .from("event_partner_rides")
+        .update({ payment_deadline: new Date(Date.now() - 1000).toISOString() })
+        .eq("event_id", eventId),
+    );
+    expect((await update([ana, riderOf("Bea", "usq")])).error?.message).toBe(
+      "RIDE_STOP_LOCKED",
+    );
+    // A late change of phone number is still worth having.
+    await must(
+      update([{ ...ana, phone: "646 555 0199" }, riderOf("Bea", "bk")]),
+    );
+  });
+
   test("a dead link does nothing", async () => {
     const { hash } = mintConfirmationToken();
     for (const [fn, extra] of [
       ["request_ride_by_token", REQUEST],
       ["report_ride_payment_by_token", {}],
       ["cancel_ride_by_token", {}],
+      ["update_ride_riders_by_token", { p_riders: [riderOf("Ana")] }],
     ] as const) {
       expect((await write(fn, hash, extra)).error?.message).toBe(
         "LINK_INVALID",
@@ -376,6 +434,9 @@ describe("signed in", () => {
     await must(me.rpc("report_my_ride_payment", own));
     await must(me.rpc("cancel_my_ride", own));
     await must(me.rpc("request_my_ride", { ...own, ...REQUEST }));
+    await must(
+      me.rpc("update_my_ride_riders", { ...own, p_riders: [riderOf("Ana")] }),
+    );
     const { data } = await must(me.rpc("my_ride_booking", own));
     expect((data as View)?.booking).toMatchObject({
       status: "requested",
@@ -388,6 +449,10 @@ describe("signed in", () => {
       await me.rpc("report_my_ride_payment", theirs),
       await me.rpc("cancel_my_ride", theirs),
       await me.rpc("request_my_ride", { ...theirs, ...REQUEST }),
+      await me.rpc("update_my_ride_riders", {
+        ...theirs,
+        p_riders: [riderOf("Ana"), riderOf("Ben")],
+      }),
     ]) {
       expect(error?.message).toBe("REGISTRATION_NOT_FOUND");
     }

@@ -544,7 +544,11 @@ export function MyEventRegistrationForm({
               draft={ride}
               onChange={setRide}
               partySize={Number(partySize)}
-              riderName={displayName}
+              rider={{
+                name: displayName ?? "",
+                email: person.email ?? "",
+                phone,
+              }}
               disabled={isPending}
             />
           )}

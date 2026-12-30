@@ -53,6 +53,7 @@ describe("parsePartnerRideForm", () => {
       { seats: "1001" },
       { paymentDeadline: "soon" },
       { pickupDetails: "x".repeat(1001) },
+      { stops: "not json" },
     ]) {
       expect(parsePartnerRideForm(form(fields))).toHaveProperty("error");
     }
@@ -70,6 +71,7 @@ describe("partnerRideGaps", () => {
     payment_methods: ["venmo"],
     waiver_url: "https://bus.example/waiver",
     waiver_instructions: null,
+    stops: [],
   };
   const venmo = { key: "venmo", label: "Venmo", handle: "", instructions: "" };
 
