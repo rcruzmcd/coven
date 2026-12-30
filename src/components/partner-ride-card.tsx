@@ -5,6 +5,7 @@ import {
   cancelRideAction,
   reportRidePaymentAction,
   requestRideAction,
+  updateRideRidersAction,
   type RideTarget,
 } from "@/app/(public)/events/ride-request-actions";
 import {
@@ -15,6 +16,7 @@ import {
   RideOfferDetails,
   RideRequestFields,
 } from "@/components/partner-ride-fields";
+import { RideRiderFields } from "@/components/ride-rider-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -44,6 +46,12 @@ import {
   type RideBooking,
   type RideOffer,
 } from "@/lib/partner-ride-request";
+import {
+  riderDraft,
+  riderIsIncomplete,
+  ridersError,
+  ridersFrom,
+} from "@/lib/ride-riders";
 
 /**
  * "Your ride" (#2004), on the answers link and `/my/registration/[id]`: how to
@@ -119,7 +127,10 @@ function Booking({
 
   return (
     <>
-      <RideLines lines={rideBookingLines(booking)} />
+      <RideLines lines={rideBookingLines(booking, timeZone)} />
+      {!booking.started && (
+        <Riders target={target} booking={booking} timeZone={timeZone} />
+      )}
       {confirmed ? (
         <Waiver booking={booking} orgName={orgName} />
       ) : (
@@ -178,6 +189,99 @@ function Booking({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Each rider's details and stop (#2015): open when something is missing, since
+ * the company can't seat somebody it has no details for, and behind a button
+ * otherwise.
+ */
+function Riders({
+  target,
+  booking,
+  timeZone,
+}: {
+  target: RideTarget;
+  booking: RideBooking;
+  timeZone: string;
+}) {
+  const incomplete = booking.riders.some((rider) =>
+    riderIsIncomplete(rider, booking.stops),
+  );
+  const [editing, setEditing] = useState(false);
+  const [riders, setRiders] = useState(() => booking.riders.map(riderDraft));
+  const [error, setError] = useState<string | null>(null);
+  const { isPending, run } = useActionWithRefresh();
+
+  if (!editing && !incomplete) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="w-fit"
+        onClick={() => {
+          setRiders(booking.riders.map(riderDraft));
+          setError(null);
+          setEditing(true);
+        }}
+      >
+        Change riders or stops
+      </Button>
+    );
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const sent = ridersFrom(riders, booking.riders.length);
+    const problem = ridersError(sent, booking.stops);
+    setError(problem);
+    if (problem) return;
+    run(() => updateRideRidersAction(target, sent), {
+      onError: setError,
+      onSuccess: () => setEditing(false),
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <h3 className="text-sm font-medium">
+        {incomplete ? "We still need your riders' details" : "Riders"}
+      </h3>
+      <FieldGroup>
+        <RideRiderFields
+          idPrefix="your-ride-edit"
+          riders={riders}
+          seats={booking.riders.length}
+          onChange={setRiders}
+          stops={booking.stops}
+          timeZone={timeZone}
+          companyName={booking.companyName}
+          lockStops={booking.deadlinePassed}
+          disabled={isPending}
+        />
+      </FieldGroup>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={isPending}>
+          {isPending ? "Saving…" : "Save riders"}
+        </Button>
+        {!incomplete && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isPending}
+            onClick={() => setEditing(false)}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }
 

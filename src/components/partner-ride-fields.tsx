@@ -4,6 +4,7 @@ import {
   PartnerRideNotice,
   RideLines,
 } from "@/components/partner-ride-details";
+import { RideRiderFields } from "@/components/ride-rider-fields";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -21,13 +22,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatCurrency } from "@/lib/format";
+import { rideStopLabel, type RiderDetails } from "@/lib/ride-riders";
 import {
   formatRideDeadline,
   maxRideSeats,
   newRideDraft,
   rideClosedReason,
   rideDraftSeats,
-  RIDER_NAME_MAX_LENGTH,
   type RideDraft,
   type RideOffer,
 } from "@/lib/partner-ride-request";
@@ -43,6 +44,16 @@ export function RideOfferDetails({ offer }: { offer: RideOffer }) {
           : []),
         ...(offer.returnDetails
           ? [{ label: "Return", value: offer.returnDetails }]
+          : []),
+        ...(offer.stops.length > 0
+          ? [
+              {
+                label: "Stops",
+                value: offer.stops
+                  .map((stop) => rideStopLabel(stop, offer.timeZone))
+                  .join("\n"),
+              },
+            ]
           : []),
         {
           label: "Price",
@@ -107,29 +118,16 @@ export function RideRequestFields({
             : "."}
         </FieldDescription>
       </Field>
-      {Array.from({ length: seats }, (_, index) => (
-        <Field key={index}>
-          <FieldLabel htmlFor={`${idPrefix}-ride-rider-${index}`} required>
-            {seats === 1 ? "Rider's name" : `Rider ${index + 1}'s name`}
-          </FieldLabel>
-          <Input
-            id={`${idPrefix}-ride-rider-${index}`}
-            required
-            maxLength={RIDER_NAME_MAX_LENGTH}
-            autoComplete="off"
-            disabled={disabled}
-            value={draft.riders[index] ?? ""}
-            onChange={(event) => {
-              const riders = Array.from(
-                { length: Math.max(seats, draft.riders.length) },
-                (_, at) => draft.riders[at] ?? "",
-              );
-              riders[index] = event.target.value;
-              onChange({ ...draft, riders });
-            }}
-          />
-        </Field>
-      ))}
+      <RideRiderFields
+        idPrefix={`${idPrefix}-ride`}
+        riders={draft.riders}
+        seats={seats}
+        onChange={(riders) => onChange({ ...draft, riders })}
+        stops={offer.stops}
+        timeZone={offer.timeZone}
+        companyName={offer.companyName}
+        disabled={disabled}
+      />
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-ride-payment`} required>
           {paymentLabel}
@@ -171,7 +169,7 @@ export function PartnerRideFieldset({
   draft,
   onChange,
   partySize,
-  riderName,
+  rider,
   disabled,
 }: {
   idPrefix: string;
@@ -186,7 +184,7 @@ export function PartnerRideFieldset({
   /** As typed; not a number yet while somebody is typing. */
   partySize: number;
   /** Who is registering: the first rider, until they say otherwise. */
-  riderName: string;
+  rider: Partial<RiderDetails>;
   disabled?: boolean;
 }) {
   const closed = rideClosedReason(offer);
@@ -208,7 +206,7 @@ export function PartnerRideFieldset({
               checked={draft !== null}
               disabled={disabled}
               onCheckedChange={(next) =>
-                onChange(next === true ? newRideDraft(offer, riderName) : null)
+                onChange(next === true ? newRideDraft(offer, rider) : null)
               }
             />
             <FieldLabel htmlFor={`${idPrefix}-ride`}>

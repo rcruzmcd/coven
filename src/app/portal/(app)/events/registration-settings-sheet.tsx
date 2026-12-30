@@ -46,18 +46,22 @@ export function RegistrationSettingsSheet({
   requiresInstagram,
   serviceArea,
   ridePaymentMethods,
+  defaultOpen = false,
 }: {
   asksAboutMinors: boolean;
   requiresInstagram: boolean;
   serviceArea: PlaceOption[];
   /** Null when they could not be read: saving would replace them. */
   ridePaymentMethods: PaymentMethod[] | null;
+  /** Linked to from an event's ride settings (#2015). */
+  defaultOpen?: boolean;
 }) {
   // Remounted on open, so each switch starts from the server's value.
   const [openKey, setOpenKey] = useState(0);
 
   return (
     <Sheet
+      defaultOpen={defaultOpen}
       onOpenChange={(nextOpen) => {
         if (nextOpen) setOpenKey((key) => key + 1);
       }}

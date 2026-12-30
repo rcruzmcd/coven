@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { StaffRideBooking } from "@/lib/partner-ride-bookings";
-import {
-  rideRidersCsv,
-  rideRidersCsvFilename,
-  type RideCsvRegistration,
-} from "./ride-riders-csv";
+import { rideRidersCsv, rideRidersCsvFilename } from "./ride-riders-csv";
 
 function booking(
   registrationId: string,
@@ -31,27 +27,16 @@ function booking(
     refundKeptAt: null,
     refundSettledByName: null,
     pastDeadline: false,
+    detailsMissing: false,
     riders: riders.map(([name, waiver], index) => ({
       id: `${registrationId}-${index}`,
       name,
+      email: name && `${name}@example.test`,
+      phone: name && "212-555-0100",
+      stop: index === 0 ? "bk" : null,
       waiverCompletedAt: waiver ? "2026-12-03T00:00:00Z" : null,
       waiverMarkedByName: null,
     })),
-  };
-}
-
-function registration(id: string, shares: boolean | null): RideCsvRegistration {
-  return {
-    id,
-    name: "Booker",
-    party_size: 2,
-    email: `${id}@example.test`,
-    phone: "555-0100",
-    instagram_handle: null,
-    answers:
-      shares === null
-        ? []
-        : [{ question_id: "consent", answer_text: "", value: shares }],
   };
 }
 
@@ -64,41 +49,28 @@ const bookings = [
   booking("unasked", "payment_reported", [["Di", false]]),
   booking("left", "cancelled", [["Eve", false]]),
 ];
-const registrations = [
-  registration("yes", true),
-  registration("no", false),
-  registration("unasked", null),
-  registration("left", true),
-];
-
 describe("rideRidersCsv", () => {
-  test("a row per rider with a seat, and no contact details without a consent question", () => {
-    const csv = rideRidersCsv(bookings, [], registrations);
+  test("a row per rider with a seat, with their own details", () => {
+    const csv = rideRidersCsv({ bookings, stops: [] });
     expect(csv.split("\r\n")).toEqual([
-      "Rider,Booking status,Waiver done",
-      "Ana,Confirmed,Yes",
-      "'=Ben,Confirmed,No",
-      "Cy,Unpaid,No",
-      "Di,To check,No",
+      "Rider,Email,Phone,Booking status,Waiver done",
+      "Ana,Ana@example.test,212-555-0100,Confirmed,Yes",
+      "'=Ben,'=Ben@example.test,212-555-0100,Confirmed,No",
+      "Cy,Cy@example.test,212-555-0100,Unpaid,No",
+      "Di,Di@example.test,212-555-0100,To check,No",
       "",
     ]);
-    expect(csv).not.toContain("example.test");
     expect(csv).not.toContain("RIDE-SECRET");
   });
 
-  test("email and phone only on the rows that ticked it", () => {
-    const lines = rideRidersCsv(
-      bookings,
-      [{ id: "consent", prompt: "Share my contact", shares_contact: true }],
-      registrations,
-    ).split("\r\n");
-    expect(lines.slice(0, 5)).toEqual([
-      "Rider,Booking status,Waiver done,Contact email,Contact phone",
-      "Ana,Confirmed,Yes,yes@example.test,555-0100",
-      "'=Ben,Confirmed,No,yes@example.test,555-0100",
-      "Cy,Unpaid,No,,",
-      "Di,To check,No,,",
-    ]);
+  test("names each rider's stop where the ride has any", () => {
+    const stops = [
+      { key: "bk", label: "Brooklyn", address: null, departsAt: null },
+    ];
+    const lines = rideRidersCsv({ bookings, stops }).split("\r\n");
+    expect(lines[0]).toBe("Rider,Email,Phone,Stop,Booking status,Waiver done");
+    expect(lines[1]).toContain(",Brooklyn,Confirmed");
+    expect(lines[2]).toContain(",,Confirmed");
   });
 });
 

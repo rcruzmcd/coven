@@ -124,9 +124,13 @@ and nothing changes.
 ## Partner rides
 
 Where `GET /events/{event}` returns a `partner_ride` (#2004), a registration may
-ask for seats on it with `partner_ride: { rider_names, payment_method }`: one
-name per seat, no more than `party_size`, and one of the ride's
-`payment_methods` keys. It is optional. The seats are booked with the
+ask for seats on it with `partner_ride: { riders, payment_method }`: one rider
+per seat, no more than `party_size`, and one of the ride's `payment_methods`
+keys. Each rider is `{ name, email, phone, stop }` (#2015); `stop` is the key of
+one of the ride's `stops`, required where it lists any. The organization passes
+these details to the ride company, so **say that where you ask for them**.
+`rider_names`, a list of names alone, still works on a ride without stops, but
+is deprecated: the organization then has to ask each rider for the rest. It is optional. The seats are booked with the
 registration or not at all: a ride that is full or past its deadline refuses the
 whole registration with `conflict`, so offer to register without it.
 

@@ -322,6 +322,23 @@ const RPC_ERRORS: Record<
       "partner_ride needs one name of up to 120 characters for each seat.",
     field: "partner_ride",
   },
+  // #2015
+  RIDE_RIDER_EMAIL_INVALID: {
+    code: "invalid_request",
+    message: "partner_ride.riders needs a valid email for each rider.",
+    field: "partner_ride",
+  },
+  RIDE_RIDER_PHONE_INVALID: {
+    code: "invalid_request",
+    message: "partner_ride.riders needs a phone number for each rider.",
+    field: "partner_ride",
+  },
+  RIDE_STOP_INVALID: {
+    code: "invalid_request",
+    message:
+      "partner_ride.riders needs a stop for each rider, the key of one of the ride's stops.",
+    field: "partner_ride",
+  },
   RIDE_PAYMENT_METHOD_INVALID: {
     code: "invalid_request",
     message:

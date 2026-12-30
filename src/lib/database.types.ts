@@ -3614,6 +3614,7 @@ export type Database = {
           price_per_seat: number;
           return_details: string | null;
           seats: number;
+          stops: Json;
           tenant_id: string;
           updated_at: string;
           updated_by: string | null;
@@ -3631,6 +3632,7 @@ export type Database = {
           price_per_seat: number;
           return_details?: string | null;
           seats: number;
+          stops?: Json;
           tenant_id?: string;
           updated_at?: string;
           updated_by?: string | null;
@@ -3648,6 +3650,7 @@ export type Database = {
           price_per_seat?: number;
           return_details?: string | null;
           seats?: number;
+          stops?: Json;
           tenant_id?: string;
           updated_at?: string;
           updated_by?: string | null;
@@ -4373,30 +4376,39 @@ export type Database = {
       event_ride_booking_riders: {
         Row: {
           booking_id: string;
+          email: string | null;
           event_id: string;
           id: string;
           name: string | null;
+          phone: string | null;
           position: number;
+          stop_key: string | null;
           tenant_id: string;
           waiver_completed_at: string | null;
           waiver_marked_by: string | null;
         };
         Insert: {
           booking_id: string;
+          email?: string | null;
           event_id: string;
           id?: string;
           name?: string | null;
+          phone?: string | null;
           position: number;
+          stop_key?: string | null;
           tenant_id?: string;
           waiver_completed_at?: string | null;
           waiver_marked_by?: string | null;
         };
         Update: {
           booking_id?: string;
+          email?: string | null;
           event_id?: string;
           id?: string;
           name?: string | null;
+          phone?: string | null;
           position?: number;
+          stop_key?: string | null;
           tenant_id?: string;
           waiver_completed_at?: string | null;
           waiver_marked_by?: string | null;
@@ -12296,6 +12308,7 @@ export type Database = {
           p_payment_method: string;
           p_registration_id: string;
           p_rider_names: string[];
+          p_riders?: Json;
           p_seats: number;
         };
         Returns: string;
@@ -12703,6 +12716,7 @@ export type Database = {
           p_payment_method: string;
           p_registration_id: string;
           p_rider_names: string[];
+          p_riders?: Json;
           p_seats: number;
           p_tenant_id: string;
         };
@@ -14357,6 +14371,7 @@ export type Database = {
           p_pronouns?: string;
           p_ride_payment_method?: string;
           p_ride_rider_names?: string[];
+          p_ride_riders?: Json;
           p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
@@ -14387,6 +14402,7 @@ export type Database = {
           p_pronouns?: string;
           p_ride_payment_method?: string;
           p_ride_rider_names?: string[];
+          p_ride_riders?: Json;
           p_ride_seats?: number;
           p_waiver_accepted?: boolean;
           p_waiver_version?: number;
@@ -14666,6 +14682,7 @@ export type Database = {
           p_payment_method: string;
           p_registration_id: string;
           p_rider_names: string[];
+          p_riders?: Json;
           p_seats: number;
         };
         Returns: string;
@@ -14676,6 +14693,7 @@ export type Database = {
           p_payment_method: string;
           p_registration_id: string;
           p_rider_names: string[];
+          p_riders?: Json;
           p_seats: number;
           p_tenant_id: string;
         };
@@ -14693,6 +14711,7 @@ export type Database = {
           p_ip_address: unknown;
           p_payment_method: string;
           p_rider_names: string[];
+          p_riders?: Json;
           p_seats: number;
           p_token_hash: string;
         };
@@ -14964,10 +14983,21 @@ export type Database = {
         Returns: Json;
       };
       ride_payment_methods: { Args: never; Returns: Json };
+      ride_riders_from: {
+        Args: { p_riders: Json; p_seats: number; p_stops: Json };
+        Returns: {
+          email: string;
+          name: string;
+          phone: string;
+          rider_position: number;
+          stop_key: string;
+        }[];
+      };
       ride_seats_held: {
         Args: { p_event_id: string; p_tenant_id: string };
         Returns: number;
       };
+      ride_stops_from: { Args: { p_stops: Json }; Returns: Json };
       run_retention_purge: {
         Args: {
           p_as_of?: string;
@@ -15013,6 +15043,7 @@ export type Database = {
           p_price_per_seat: number;
           p_return_details: string;
           p_seats: number;
+          p_stops?: Json;
           p_waiver_instructions: string;
           p_waiver_url: string;
         };
@@ -15685,6 +15716,26 @@ export type Database = {
         };
         Returns: undefined;
       };
+      update_my_ride_riders: {
+        Args: { p_registration_id: string; p_riders: Json };
+        Returns: undefined;
+      };
+      update_registrant_ride_riders: {
+        Args: {
+          p_registration_id: string;
+          p_riders: Json;
+          p_tenant_id: string;
+        };
+        Returns: undefined;
+      };
+      update_ride_booking_riders: {
+        Args: { p_booking_id: string; p_riders: Json };
+        Returns: undefined;
+      };
+      update_ride_riders_by_token: {
+        Args: { p_ip_address: unknown; p_riders: Json; p_token_hash: string };
+        Returns: undefined;
+      };
       update_social_post_series_template: {
         Args: { p_post_id: string };
         Returns: undefined;
@@ -15725,6 +15776,10 @@ export type Database = {
           accepted_at: string;
           version: number;
         }[];
+      };
+      write_ride_riders: {
+        Args: { p_booking_id: string; p_lock_stops: boolean; p_riders: Json };
+        Returns: undefined;
       };
     };
     Enums: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { EventRow } from "./event-badges";
 import { EventCardSettingsDialog } from "./event-card-settings-dialog";
 import { updateEventPartnerRideAction } from "./partner-ride-actions";
@@ -11,6 +12,8 @@ import {
   RIDE_WAIVER_INSTRUCTIONS_MAX_LENGTH,
   offeredRideMethods,
 } from "@/lib/partner-ride";
+import { parseRideStops } from "@/lib/ride-riders";
+import { RideStopsEditor, type RideStopDraft } from "./ride-stops-editor";
 import { MAX_GIVING_URL_LENGTH } from "@/lib/giving";
 import {
   datetimeLocalToUtcIsoInBrowser,
@@ -48,6 +51,12 @@ function formStateFor(event: EventRow) {
     ).map((method) => method.key),
     waiverUrl: ride?.waiver_url ?? "",
     waiverInstructions: ride?.waiver_instructions ?? "",
+    stops: parseRideStops(ride?.stops).map((stop): RideStopDraft => ({
+      key: stop.key,
+      label: stop.label,
+      address: stop.address ?? "",
+      departsAt: utcIsoToDatetimeLocalInBrowser(stop.departsAt),
+    })),
   };
 }
 
@@ -88,6 +97,18 @@ export function PartnerRideSettingsDialog({
         }
         formData.set("waiverUrl", form.waiverUrl);
         formData.set("waiverInstructions", form.waiverInstructions);
+        formData.set(
+          "stops",
+          JSON.stringify(
+            form.stops.map((stop) => ({
+              ...stop,
+              departsAt:
+                (stop.departsAt &&
+                  datetimeLocalToUtcIsoInBrowser(stop.departsAt)) ||
+                "",
+            })),
+          ),
+        );
         return formData;
       }}
       save={(formData) => updateEventPartnerRideAction(event.id, formData)}
@@ -128,6 +149,12 @@ export function PartnerRideSettingsDialog({
           onChange={(change) => set("returnDetails", change.target.value)}
         />
       </Field>
+
+      <RideStopsEditor
+        stops={form.stops}
+        onChange={(stops) => set("stops", stops)}
+        defaultDepartsAt={utcIsoToDatetimeLocalInBrowser(event.starts_at)}
+      />
 
       <Field orientation="responsive">
         <Field>
@@ -182,8 +209,15 @@ export function PartnerRideSettingsDialog({
         <FieldLegend variant="label">Payment methods</FieldLegend>
         {tenantMethods.length === 0 ? (
           <FieldDescription>
-            None set up yet. Add them under Registration on the Events page,
-            then choose them here.
+            None set up yet.{" "}
+            <Link
+              href="/portal/events?settings=registration"
+              target="_blank"
+              className="underline"
+            >
+              Add them in the organization&apos;s registration settings
+            </Link>
+            , then reload this page and choose them here.
           </FieldDescription>
         ) : (
           <FieldGroup className="gap-3">

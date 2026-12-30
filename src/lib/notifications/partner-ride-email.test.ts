@@ -11,6 +11,9 @@ const booking: RideBooking = {
   companyName: "Snow <Bus> Co",
   pickupDetails: "Union Square, 6 AM",
   returnDetails: null,
+  stops: [],
+  deadlinePassed: false,
+  started: false,
   seats: 1,
   amount: 45,
   paymentDeadline: "2026-12-20T17:00:00Z",
@@ -21,7 +24,15 @@ const booking: RideBooking = {
     handle: "@org",
     instructions: "",
   },
-  riders: [{ name: "Ana", waiverCompleted: false }],
+  riders: [
+    {
+      name: "Ana",
+      email: null,
+      phone: null,
+      stop: null,
+      waiverCompleted: false,
+    },
+  ],
   waiverUrl: "https://bus.example/waiver?a=1&b=2",
   waiverInstructions: "Bring ID.\nArrive early.",
 };
@@ -105,8 +116,20 @@ describe("renderRideReminderEmail (#2007)", () => {
     const { text, html } = renderRideReminderEmail({
       ...message({
         riders: [
-          { name: "Ana", waiverCompleted: true },
-          { name: "Ben", waiverCompleted: false },
+          {
+            name: "Ana",
+            email: null,
+            phone: null,
+            stop: null,
+            waiverCompleted: true,
+          },
+          {
+            name: "Ben",
+            email: null,
+            phone: null,
+            stop: null,
+            waiverCompleted: false,
+          },
         ],
       }),
       group: "waiver",

@@ -429,6 +429,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
             requiresInstagram={requiresInstagram ?? false}
             serviceArea={serviceArea ?? []}
             ridePaymentMethods={ridePaymentMethods}
+            defaultOpen={params.settings === "registration"}
           />
         )}
 

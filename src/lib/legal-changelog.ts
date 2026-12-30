@@ -40,6 +40,13 @@ export type PlatformLegalChangelogEntry = {
 export const PLATFORM_LEGAL_CHANGELOG: readonly PlatformLegalChangelogEntry[] =
   [
     {
+      version: "December 30, 2026",
+      changes: {
+        privacy:
+          "Where the site takes both event registrations and volunteer applications, the promise not to give contact details to a venue, partner or sponsor now has one more exception: when somebody asks for something that needs it, such as a seat on a ride another company runs, and was told so where they gave the details.",
+      },
+    },
+    {
       version: "November 2, 2026",
       changes: {
         privacy:

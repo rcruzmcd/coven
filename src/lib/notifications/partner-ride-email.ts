@@ -63,7 +63,7 @@ function sectionParts(section: RideEmailSection) {
   return {
     status: rideStatusText(booking.status, section.orgName),
     lines: [
-      ...rideBookingLines(booking),
+      ...rideBookingLines(booking, section.timeZone),
       ...(owed
         ? ridePaymentLines({
             amount: booking.amount,

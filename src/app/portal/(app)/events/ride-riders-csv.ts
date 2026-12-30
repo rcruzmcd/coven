@@ -1,65 +1,49 @@
 /**
- * "Download riders (CSV)" (#2005), for the ride company, as a pure function so
- * what lands in the file can be tested without a database.
+ * "Download riders (CSV)" (#2005), the ride company's guest list, as a pure
+ * function so what lands in the file can be tested without a database.
  *
- * One row per rider holding a seat: their name, where the booking stands and
- * whether staff have marked their waiver done. The file is made to be handed
- * to an outside company, so the registrant's email and phone follow Download
- * answers' consent rule (#1501): the columns exist only where the event has a
- * `shares_contact` question, and are filled only on the rows that ticked it.
- * Amounts, payment methods and reference codes are the organization's own and
- * are never in it.
+ * One row per rider holding a seat, with their own name, email, phone and stop
+ * (#2015). Riders are told the company gets these where they enter them, so no
+ * `shares_contact` question is needed. Amounts, payment methods and reference
+ * codes are the organization's own and are never in it.
  */
 import {
   rideStatus,
   riderName,
-  type StaffRideBooking,
+  type EventRide,
 } from "@/lib/partner-ride-bookings";
 import {
   csvField,
   registrantAnswersCsvFilename,
-  sharesContact,
-  type AnswersCsvQuestion,
-  type AnswersCsvRegistration,
 } from "./registrant-answers-csv";
 
-export type RideCsvRegistration = AnswersCsvRegistration & { id: string };
-
 export function rideRidersCsv(
-  bookings: readonly StaffRideBooking[],
-  questions: readonly AnswersCsvQuestion[],
-  registrations: readonly RideCsvRegistration[],
+  ride: Pick<NonNullable<EventRide>, "bookings" | "stops">,
 ): string {
-  const withContact = questions.some((question) => question.shares_contact);
-  const byId = new Map(registrations.map((row) => [row.id, row]));
+  const withStops = ride.stops.length > 0;
   const header = [
     "Rider",
+    "Email",
+    "Phone",
+    ...(withStops ? ["Stop"] : []),
     "Booking status",
     "Waiver done",
-    // The registrant's, not each rider's: a party gives one of each.
-    ...(withContact ? ["Contact email", "Contact phone"] : []),
   ];
 
-  const rows = bookings
+  const rows = ride.bookings
     .filter((booking) => booking.status !== "cancelled")
-    .flatMap((booking) => {
-      const registration = byId.get(booking.registrationId);
-      const shares =
-        withContact &&
-        registration !== undefined &&
-        sharesContact(questions, registration);
-      return booking.riders.map((rider, index) => [
+    .flatMap((booking) =>
+      booking.riders.map((rider, index) => [
         riderName(rider, index),
+        rider.email,
+        rider.phone,
+        ...(withStops
+          ? [ride.stops.find(({ key }) => key === rider.stop)?.label ?? null]
+          : []),
         rideStatus(booking).label,
         rider.waiverCompletedAt ? "Yes" : "No",
-        ...(withContact
-          ? [
-              shares ? registration?.email || null : null,
-              shares ? registration?.phone || null : null,
-            ]
-          : []),
-      ]);
-    });
+      ]),
+    );
 
   return [header, ...rows]
     .map((row) => row.map(csvField).join(","))
