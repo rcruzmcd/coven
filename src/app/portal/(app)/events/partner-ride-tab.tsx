@@ -200,7 +200,7 @@ export function PartnerRideTab({
           <span className="whitespace-pre-line">
             {stops
               .map((stop) =>
-                rideStopText(stop, event.timezone).replace("\n", " · "),
+                rideStopText(stop, event.timezone).replaceAll("\n", " · "),
               )
               .join("\n")}
           </span>
