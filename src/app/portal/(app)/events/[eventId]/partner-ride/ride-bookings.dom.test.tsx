@@ -19,6 +19,7 @@ mock.module("next/navigation", () => ({
 }));
 
 const confirm = mock(async () => ({ success: true, email: "sent" }));
+const add = mock(async () => ({ success: true, email: "sent" }));
 const release = mock(async () => ({ success: true }));
 const cancelPaid = mock(async () => ({ success: true }));
 const refund = mock(async () => ({ success: true }));
@@ -26,7 +27,7 @@ const remind = mock(async () => ({ success: true, recipients: 1 }));
 const waiver = mock(async () => ({ success: true }));
 const updateRiders = mock(async () => ({ success: true }));
 mock.module("../../partner-ride-actions", () => ({
-  addRideBookingAction: mock(),
+  addRideBookingAction: add,
   cancelPaidRideAction: cancelPaid,
   confirmRidePaymentAction: confirm,
   releaseRideSeatsAction: release,
@@ -133,6 +134,7 @@ const rowNames = () =>
 beforeEach(() => {
   search = "";
   confirm.mockClear();
+  add.mockClear();
   release.mockClear();
   cancelPaid.mockClear();
   refund.mockClear();
@@ -381,6 +383,64 @@ describe("RideBookings", () => {
         .getByRole("checkbox", { name: "Waiver done for Rider Cai" })
         .getAttribute("aria-disabled"),
     ).toBe("true");
+  });
+
+  test("seats for somebody who already paid can be added without rider details", async () => {
+    const user = userEvent.setup();
+    show({
+      ride: {
+        ...ride,
+        waiverSource: "organization",
+        stops: [
+          { key: "union", label: "Union Sq", address: null, departsAt: null },
+        ],
+      },
+      candidates: [
+        {
+          registrationId: "reg-fay",
+          name: "Fay",
+          partySize: 1,
+          hasEmail: true,
+          email: "fay@example.test",
+          phone: "",
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: "+ Add a booking" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: /Fay/ }));
+    expect(within(dialog).getByLabelText(/Phone/)).toBeTruthy();
+
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: "They've already paid" }),
+    );
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: "Ask them for the riders' details",
+      }),
+    );
+    expect(within(dialog).queryByLabelText(/Phone/)).toBeNull();
+    expect(dialog.textContent).toContain("How did they pay?");
+    expect(
+      within(dialog).getByRole("checkbox", {
+        name: "Email them a link to fill in the details",
+      }),
+    ).toBeTruthy();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add booking" }),
+    );
+    await waitFor(() =>
+      expect(add).toHaveBeenCalledWith({
+        eventId: "e1",
+        registrationId: "reg-fay",
+        request: { seats: 1, riders: [], paymentMethod: "venmo" },
+        detailsLater: true,
+        paid: true,
+        email: true,
+      }),
+    );
   });
 
   test("reminders count each group and send the group, not a list", async () => {

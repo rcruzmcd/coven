@@ -184,3 +184,31 @@ describe("the organization's own waiver (#2015)", () => {
     expect(send(false).text).not.toContain("guardian");
   });
 });
+
+describe("asking for riders' details", () => {
+  const ask = (extra: Partial<RideBooking>) =>
+    renderRideReminderEmail({
+      ...message({ waiverUrl: null, waiverInstructions: null, ...extra }),
+      group: "details",
+      url: "https://org.example/answers?t=abc",
+    });
+
+  test("a paid ride is told its waiver follows, and isn't asked for money", () => {
+    const email = ask({ waiverSource: "organization" });
+    expect(email.subject).toBe(
+      "Your ride to Snow Day: we need your riders' details",
+    );
+    expect(email.text).toContain(
+      "Add your riders' details: https://org.example/answers?t=abc",
+    );
+    expect(email.text).toContain("hasn't accepted our current waiver");
+    expect(email.html).toContain("accepted our current waiver");
+    expect(email.text).not.toContain("Amount due");
+  });
+
+  test("an unpaid one is told how to pay as well", () => {
+    const email = ask({ status: "requested", waiverSource: "organization" });
+    expect(email.text).toContain("Amount due: $45.00");
+    expect(email.text).not.toContain("current waiver");
+  });
+});

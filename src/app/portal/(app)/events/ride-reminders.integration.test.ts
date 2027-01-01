@@ -120,7 +120,7 @@ async function booked(eventId: string) {
 
 const remind = async (
   eventId: string,
-  group: "payment" | "waiver",
+  group: "payment" | "waiver" | "details",
   includeRecent = false,
 ) => {
   const result = await sendRideRemindersAction({
@@ -217,6 +217,38 @@ describe("sendRideRemindersAction", () => {
     expect(history).toEqual([
       { kind: "partner_ride_reminder", status: "sent", body: "" },
     ]);
+  });
+
+  test("details are asked for paid or not, and not once the event has started", async () => {
+    const eventId = await rideEvent();
+    // Booked by name alone, so each lacks an email and a phone.
+    const unpaid = await booked(eventId);
+    const paid = await booked(eventId);
+    await confirmRidePaymentAction({ eventId, bookingId: paid.bookingId });
+    expect(await remind(eventId, "details")).toEqual({
+      success: true,
+      recipients: 2,
+    });
+    for (const { email } of [unpaid, paid]) {
+      const asked = sent.filter(
+        (row) => row.to === email && row.subject.includes("riders' details"),
+      );
+      expect(asked).toHaveLength(1);
+      expect(asked[0].text).toContain("/answers?t=");
+    }
+
+    const { error } = await service
+      .from("events")
+      .update({
+        starts_at: new Date(Date.now() - 60_000).toISOString(),
+        ends_at: new Date(Date.now() + 3_600_000).toISOString(),
+      })
+      .eq("id", eventId);
+    expect(error).toBeNull();
+    expect(await remind(eventId, "details", true)).toHaveProperty(
+      "error.code",
+      "conflict",
+    );
   });
 
   test("nobody is reminded twice in a day by default, even at once", async () => {

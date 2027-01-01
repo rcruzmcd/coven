@@ -41,6 +41,24 @@ export function rideWaiverNotice(
   }
 }
 
+/**
+ * The same on a paid ride whose riders' details are still to come: saving them
+ * is what sends the organization's waiver.
+ */
+export function rideWaiverAfterDetails(
+  source: RideWaiverSource,
+  companyName: string,
+): string | null {
+  switch (source) {
+    case "company":
+      return `Each rider also needs to complete a waiver with ${companyName} before the ride.`;
+    case "organization":
+      return "Once you've added them, we'll email any rider who hasn't accepted our current waiver a link to read and accept it.";
+    case "none":
+      return null;
+  }
+}
+
 export const GUARDIAN_NAME_MAX_LENGTH = 120;
 
 export const RIDE_WAIVER_LINK_INVALID =

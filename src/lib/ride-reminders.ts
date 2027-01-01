@@ -30,6 +30,12 @@ export const RIDE_REMINDER_GROUPS = [
     description: "Payment confirmed, but a rider's waiver isn't done.",
     matches: (booking: StaffRideBooking) => waiversOutstanding(booking) > 0,
   },
+  {
+    key: "details",
+    label: "Details missing",
+    description: "Has seats, but a rider's contact details or stop are blank.",
+    matches: (booking: StaffRideBooking) => booking.detailsMissing,
+  },
 ] as const;
 
 export type RideReminderGroup = (typeof RIDE_REMINDER_GROUPS)[number]["key"];
@@ -129,9 +135,14 @@ export function rideReminderSubject(
   eventName: string,
 ): string {
   const name = eventName.trim() || "the event";
-  return group === "payment"
-    ? `Reminder: pay for your ride to ${name}`
-    : `Reminder: complete the waiver for your ride to ${name}`;
+  switch (group) {
+    case "payment":
+      return `Reminder: pay for your ride to ${name}`;
+    case "waiver":
+      return `Reminder: complete the waiver for your ride to ${name}`;
+    case "details":
+      return `Your ride to ${name}: we need your riders' details`;
+  }
 }
 
 export function rideReminderIntro(
@@ -141,6 +152,9 @@ export function rideReminderIntro(
   source: RideWaiverSource,
 ): string {
   const name = eventName.trim() || "the event";
+  if (group === "details") {
+    return `You have seats on the ride to ${name}, and we need a few details for each person riding so we can book them with ${companyName}. Use the link below to fill them in.`;
+  }
   if (group === "waiver" && source === "organization") {
     return `Your ride to ${name} is paid for, but not every rider has accepted our waiver yet. Each of them needs to before the ride, so we've just emailed them a new link.`;
   }

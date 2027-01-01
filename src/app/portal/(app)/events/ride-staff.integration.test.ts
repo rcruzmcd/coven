@@ -668,3 +668,115 @@ test("view-only staff read the list and change nothing; anon reads nothing", asy
   expect(internal.error?.code).toBe("42501");
   expect((await only(eventId)).status).toBe("requested");
 });
+
+describe("seats added without the riders' details", () => {
+  const stops = [
+    { key: "union-square", label: "Union Square", address: "", departsAt: "" },
+  ];
+
+  async function stopEvent() {
+    const eventId = await rideEvent();
+    const { error } = await service
+      .from("event_partner_rides")
+      .update({
+        stops: [
+          {
+            key: stops[0].key,
+            label: stops[0].label,
+            address: null,
+            departs_at: null,
+          },
+        ],
+      })
+      .eq("event_id", eventId);
+    if (error) throw error;
+    return eventId;
+  }
+
+  const addBlank = (eventId: string, registrationId: string, paid: boolean) =>
+    addRideBookingAction({
+      eventId,
+      registrationId,
+      request: { seats: 2, riders: [], paymentMethod: "venmo" },
+      detailsLater: true,
+      paid,
+      email: true,
+    });
+
+  test("already paid: confirmed at once, and the emailed link fills them in", async () => {
+    const eventId = await stopEvent();
+    const { id, email } = await registration(eventId);
+    expect(await addBlank(eventId, id, true)).toEqual({
+      success: true,
+      email: "sent",
+    });
+
+    const row = await only(eventId);
+    expect(row).toMatchObject({
+      status: "confirmed",
+      seats: 2,
+      detailsMissing: true,
+    });
+    expect(row.confirmedByName).toBeTruthy();
+    expect(row.instructionsSentAt).not.toBeNull();
+    expect(row.lastRemindedAt).not.toBeNull();
+    expect(row.riders.map((rider) => rider.name)).toEqual([null, null]);
+
+    // One email, which doesn't ask for money already paid.
+    expect(sentTo(email)).toHaveLength(1);
+    const { text } = sentTo(email)[0];
+    expect(text).not.toContain("Amount due");
+    const token = /answers\?t=([^\s]+)/.exec(text)?.[1];
+    expect(token).toBeTruthy();
+
+    const { error } = await anonClient().rpc("update_ride_riders_by_token", {
+      p_token_hash: hashConfirmationToken(decodeURIComponent(token!)),
+      p_riders: [person("Ana", stops[0].key), person("Ben", stops[0].key)],
+      p_ip_address: "203.0.113.77",
+    });
+    expect(error).toBeNull();
+    expect((await only(eventId)).detailsMissing).toBe(false);
+  });
+
+  test("not paid: the seats are only held, and the email says how to pay", async () => {
+    const eventId = await stopEvent();
+    const { id, email } = await registration(eventId);
+    expect(await addBlank(eventId, id, false)).toMatchObject({ email: "sent" });
+    const row = await only(eventId);
+    expect(row).toMatchObject({ status: "requested", detailsMissing: true });
+    expect(row.instructionsSentAt).toBeNull();
+    expect(sentTo(email)[0].text).toContain("Amount due: $90.00");
+  });
+
+  test("a refused booking isn't left behind, and view-only staff can't add one", async () => {
+    const eventId = await stopEvent();
+    const { id } = await registration(eventId);
+    currentSupabase = await signInAs(SEEDED_USERS.volunteer);
+    try {
+      expect(await addBlank(eventId, id, true)).toHaveProperty(
+        "error.code",
+        "forbidden",
+      );
+    } finally {
+      currentSupabase = adminClient;
+    }
+    expect((await loadEventRide(adminClient, eventId))?.bookings).toEqual([]);
+  });
+});
+
+test("seats added as paid with every detail send the confirmation", async () => {
+  const eventId = await rideEvent();
+  const { id, email } = await registration(eventId);
+  expect(
+    await addRideBookingAction({
+      eventId,
+      registrationId: id,
+      request: { seats: 1, riders: [person("Ana")], paymentMethod: "venmo" },
+      paid: true,
+      email: true,
+    }),
+  ).toEqual({ success: true, email: "sent", waivers: { sent: 0, failed: 0 } });
+  expect((await only(eventId)).status).toBe("confirmed");
+  expect(sentTo(email)).toHaveLength(1);
+  expect(sentTo(email)[0].text).toContain(WAIVER_URL);
+});

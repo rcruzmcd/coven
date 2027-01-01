@@ -34,7 +34,9 @@ import type { RideReminderGroup } from "@/lib/ride-reminders";
 import {
   PARTNER_RIDE_NOTICE_KEY,
   toRideBooking,
+  type RideBooking,
 } from "@/lib/partner-ride-request";
+import { riderIsIncomplete } from "@/lib/ride-riders";
 
 /**
  * A registration's live ride, ready to go in an email, or null without one. A
@@ -288,19 +290,27 @@ export async function sendRideConfirmedEmail(
     });
 
     if (outcome === "sent") {
-      const { error } = await admin
-        .from("event_ride_bookings")
-        .update({ instructions_sent_at: new Date().toISOString() })
-        .eq("id", input.bookingId);
-      if (error) {
-        // The row offers Resend although the email went; no worse than that.
-        console.error("[partner-ride] could not stamp a send", error);
-      }
+      await stampSend(admin, input.bookingId, "instructions_sent_at");
     }
     return outcome;
   } catch (error) {
     console.error("[partner-ride] the send threw", error);
     return "failed";
+  }
+}
+
+async function stampSend(
+  admin: SupabaseClient,
+  bookingId: string,
+  column: "instructions_sent_at" | "last_reminded_at",
+): Promise<void> {
+  const { error } = await admin
+    .from("event_ride_bookings")
+    .update({ [column]: new Date().toISOString() })
+    .eq("id", bookingId);
+  if (error) {
+    // The row offers the email again although it went; no worse than that.
+    console.error("[partner-ride] could not stamp a send", error);
   }
 }
 
@@ -509,9 +519,52 @@ export async function sendRideReminders(
   return summary;
 }
 
+/** Whether a booking still needs what its group is being reminded about. */
+function isReminderDue(booking: RideBooking, group: RideReminderGroup) {
+  switch (group) {
+    case "payment":
+      return booking.status === "requested";
+    case "waiver":
+      return (
+        booking.status === "confirmed" &&
+        booking.riders.some((rider) => !rider.waiverCompleted)
+      );
+    case "details":
+      return (
+        !booking.started &&
+        booking.riders.some((rider) => riderIsIncomplete(rider, booking.stops))
+      );
+  }
+}
+
+/**
+ * Asks a registrant for the details of seats staff just added without them: the
+ * details reminder, sent the first time. It stands in for the confirmation on a
+ * ride already paid for. Never throws, like the sends above.
+ */
+export async function sendRideDetailsRequest(
+  admin: SupabaseClient,
+  input: { bookingId: string; sentBy: string; fallbackOrigin: string },
+): Promise<RideEmailOutcome> {
+  const outcome = await sendRideReminder(
+    admin,
+    {
+      group: "details",
+      batchId: input.bookingId,
+      sentBy: input.sentBy,
+      fallbackOrigin: input.fallbackOrigin,
+    },
+    input.bookingId,
+  );
+  if (outcome === "sent") {
+    await stampSend(admin, input.bookingId, "last_reminded_at");
+  }
+  return outcome === "not_due" ? "failed" : outcome;
+}
+
 async function sendRideReminder(
   admin: SupabaseClient,
-  batch: RideReminderBatch,
+  batch: Omit<RideReminderBatch, "claims">,
   bookingId: string,
 ): Promise<RideEmailOutcome | "not_due"> {
   try {
@@ -521,12 +574,7 @@ async function sendRideReminder(
     });
     if (typeof ride === "string") return ride;
     const { booking } = ride.section;
-    const due =
-      batch.group === "payment"
-        ? booking.status === "requested"
-        : booking.status === "confirmed" &&
-          booking.riders.some((rider) => !rider.waiverCompleted);
-    if (!due) return "not_due";
+    if (!isReminderDue(booking, batch.group)) return "not_due";
 
     // #2015. Each rider's own link first: the registrant is told it has gone.
     if (batch.group === "waiver" && booking.waiverSource === "organization") {
@@ -538,7 +586,9 @@ async function sendRideReminder(
     }
 
     const link = await issueReminderAnswersLink(admin, ride.registrationId);
-    return await deliverRideMail(admin, ride, {
+    // Nothing to fill the details in with.
+    if (!link && batch.group === "details") return "failed";
+    const outcome = await deliverRideMail(admin, ride, {
       kind: PARTNER_RIDE_REMINDER_KIND,
       dedupeKey: `${PARTNER_RIDE_REMINDER_KIND}:${ride.registrationId}:${batch.batchId}`,
       email: renderRideReminderEmail({
@@ -554,6 +604,15 @@ async function sendRideReminder(
       }),
       sentBy: batch.sentBy,
     });
+    // On a paid ride it says all the confirmation does.
+    if (
+      outcome === "sent" &&
+      batch.group === "details" &&
+      booking.status === "confirmed"
+    ) {
+      await stampSend(admin, bookingId, "instructions_sent_at");
+    }
+    return outcome;
   } catch (error) {
     console.error("[partner-ride] a reminder threw", error);
     return "failed";
