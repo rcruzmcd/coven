@@ -392,9 +392,12 @@ export type RideEmailOutcome =
 export function rideEmailReceipt(
   outcome: RideEmailOutcome,
   what:
-    "The waiver instructions" | "The payment instructions" | "The confirmation",
+    | "The waiver instructions"
+    | "The payment instructions"
+    | "The confirmation"
+    | "The request for details",
 ): string {
-  const verb = what === "The confirmation" ? "was" : "were";
+  const verb = what.endsWith("instructions") ? "were" : "was";
   switch (outcome) {
     case "sent":
       return `${what} ${verb} emailed.`;
@@ -407,4 +410,20 @@ export function rideEmailReceipt(
     case "already_sent":
       return `${what} ${verb} already emailed, so nothing was sent this time.`;
   }
+}
+
+/** What became of the links to the organization's own waiver (#2015). */
+export function waiverLinksReceipt({
+  sent,
+  failed,
+}: {
+  sent: number;
+  failed: number;
+}): string {
+  if (failed > 0) {
+    return "Some riders' waiver links could not be emailed. Use Resend instructions to try again.";
+  }
+  return sent > 0
+    ? `${sent} ${sent === 1 ? "rider was" : "riders were"} emailed a link to accept your waiver.`
+    : "No waiver links were sent. Check the Waivers accepted column for anybody still to accept.";
 }

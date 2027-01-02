@@ -53,6 +53,7 @@ import {
   ridersError,
   ridersFrom,
 } from "@/lib/ride-riders";
+import { rideWaiverAfterDetails } from "@/lib/ride-waiver";
 
 /**
  * "Your ride" (#2004), on the answers link and `/my/registration/[id]`: how to
@@ -294,6 +295,10 @@ function Waiver({
 }) {
   if (booking.waiverSource === "none") return null;
   const own = booking.waiverSource === "organization";
+  // Nobody has been sent a link while we don't know who they are.
+  const detailsMissing = booking.riders.some((rider) =>
+    riderIsIncomplete(rider, booking.stops),
+  );
   const status = own
     ? { done: "Accepted", owing: "Not accepted yet" }
     : { done: "Waiver done", owing: "Waiver not marked done yet" };
@@ -303,9 +308,11 @@ function Waiver({
         {own ? `${orgName}'s waiver` : "The ride company's waiver"}
       </h3>
       <p className="text-sm">
-        {own
-          ? "Each rider has been emailed their own link to read and accept it before the trip. If somebody can't find theirs, check their email address above and contact us."
-          : `Each rider needs to complete a waiver with ${booking.companyName} before the trip.`}
+        {own && detailsMissing
+          ? rideWaiverAfterDetails(booking.waiverSource, booking.companyName)
+          : own
+            ? "Each rider has been emailed their own link to read and accept it before the trip. If somebody can't find theirs, check their email address above and contact us."
+            : `Each rider needs to complete a waiver with ${booking.companyName} before the trip.`}
       </p>
       {booking.waiverInstructions && (
         <p className="text-sm whitespace-pre-line">

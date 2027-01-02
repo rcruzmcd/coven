@@ -75,6 +75,7 @@ export function RideRequestFields({
   partySize,
   disabled,
   paymentLabel = "How will you pay?",
+  askRiders = true,
 }: {
   idPrefix: string;
   offer: RideOffer;
@@ -84,6 +85,8 @@ export function RideRequestFields({
   disabled?: boolean;
   /** Staff adding a booking (#2005) are choosing for somebody else. */
   paymentLabel?: string;
+  /** False where the riders' details are to come later. */
+  askRiders?: boolean;
 }) {
   const max = maxRideSeats(offer, partySize);
   const seats = rideDraftSeats(draft, max);
@@ -115,17 +118,19 @@ export function RideRequestFields({
             : "."}
         </FieldDescription>
       </Field>
-      <RideRiderFields
-        idPrefix={`${idPrefix}-ride`}
-        riders={draft.riders}
-        seats={seats}
-        onChange={(riders) => onChange({ ...draft, riders })}
-        stops={offer.stops}
-        timeZone={offer.timeZone}
-        companyName={offer.companyName}
-        minorsAllowed={offer.minorsAllowed}
-        disabled={disabled}
-      />
+      {askRiders && (
+        <RideRiderFields
+          idPrefix={`${idPrefix}-ride`}
+          riders={draft.riders}
+          seats={seats}
+          onChange={(riders) => onChange({ ...draft, riders })}
+          stops={offer.stops}
+          timeZone={offer.timeZone}
+          companyName={offer.companyName}
+          minorsAllowed={offer.minorsAllowed}
+          disabled={disabled}
+        />
+      )}
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-ride-payment`} required>
           {paymentLabel}
