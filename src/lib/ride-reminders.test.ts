@@ -68,7 +68,7 @@ const done = {
 const ids = (rows: StaffRideBooking[]) => rows.map((row) => row.id);
 const resolve = (
   rows: StaffRideBooking[],
-  group: "payment" | "waiver" = "payment",
+  group: "payment" | "waiver" | "details" = "payment",
   includeRecent = false,
 ) => resolveRideReminders(rows, group, { includeRecent, now: NOW });
 
@@ -84,6 +84,18 @@ describe("resolveRideReminders", () => {
     ];
     expect(ids(resolve(rows).recipients)).toEqual(["unpaid"]);
     expect(ids(resolve(rows, "waiver").recipients)).toEqual(["owing"]);
+  });
+
+  test("missing details are asked for whether or not the ride is paid", () => {
+    const rows = [
+      booking("unpaid", "requested", { detailsMissing: true }),
+      booking("paid", "confirmed", { detailsMissing: true }),
+      booking("complete", "confirmed"),
+    ];
+    expect(ids(resolve(rows, "details").recipients)).toEqual([
+      "unpaid",
+      "paid",
+    ]);
   });
 
   test("leaves out anyone reminded in the last 24 hours unless included", () => {

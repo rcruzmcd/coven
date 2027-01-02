@@ -52,6 +52,7 @@ import {
   rideStatus,
   rideStopCounts,
   riderName,
+  waiverLinksReceipt,
   waiversDone,
   type EventRide,
   type RideFilter,
@@ -911,21 +912,6 @@ function confirmEmailNote(
   return waiverSource === "company"
     ? "They'll be emailed the company's waiver link and instructions."
     : `${own}They'll be emailed a confirmation.`;
-}
-
-function waiverLinksReceipt({
-  sent,
-  failed,
-}: {
-  sent: number;
-  failed: number;
-}): string {
-  if (failed > 0) {
-    return "Some riders' waiver links could not be emailed. Use Resend instructions to try again.";
-  }
-  return sent > 0
-    ? `${sent} ${sent === 1 ? "rider was" : "riders were"} emailed a link to accept your waiver.`
-    : "No waiver links were sent. Check the Waivers accepted column for anybody still to accept.";
 }
 
 /** Who has accepted the organization's waiver: a record, not staff's to tick. */

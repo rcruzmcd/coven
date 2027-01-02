@@ -32,10 +32,10 @@ import {
 import { sendRideRemindersAction } from "../../partner-ride-actions";
 
 /**
- * Reminds one group about their payment or waiver (#2007). The count comes from
- * the function the action resolves the send with; what is sent up is the group
- * and a checkbox, never a list of people. Mounted only while open, so each
- * opening starts afresh.
+ * Reminds one group about their payment, waiver or riders' details (#2007). The
+ * count comes from the function the action resolves the send with; what is sent
+ * up is the group and a checkbox, never a list of people. Mounted only while
+ * open, so each opening starts afresh.
  */
 export function SendRideRemindersDialog({
   eventId,
@@ -180,9 +180,11 @@ export function SendRideRemindersDialog({
           <p className="app-muted text-xs">
             {group === "payment"
               ? "Then their ride, amount due, how to pay and deadline, and their registration link."
-              : ride.waiverSource === "organization"
-                ? "Then which riders still need to accept, their ride, and their registration link. Each of those riders is emailed a new waiver link of their own."
-                : "Then which riders still need a waiver, the company's link and instructions, their ride, and their registration link."}
+              : group === "details"
+                ? "Then their ride, how to pay if they still owe, and a link to fill in each rider. On a paid ride, the waiver comes next."
+                : ride.waiverSource === "organization"
+                  ? "Then which riders still need to accept, their ride, and their registration link. Each of those riders is emailed a new waiver link of their own."
+                  : "Then which riders still need a waiver, the company's link and instructions, their ride, and their registration link."}
           </p>
         </section>
 

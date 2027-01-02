@@ -24,6 +24,7 @@ import type { RideRequest } from "@/lib/partner-ride-request";
 import { rideStopsToJson, type RiderDetails } from "@/lib/ride-riders";
 import {
   sendRideConfirmedEmail,
+  sendRideDetailsRequest,
   sendRideReminders,
   sendRideRequestEmail,
   sendRideWaiverLinks,
@@ -180,6 +181,32 @@ async function callRide<T>(
   return { supabase, userId: userResult.user.id, data };
 }
 
+/** Each rider's waiver link, then the registrant's confirmation. */
+async function emailConfirmedRide(
+  bookingId: string,
+  userId: string,
+  alreadySent: boolean,
+): Promise<{ email: RideEmailOutcome; waivers: RideWaiverLinksSent }> {
+  const admin = createSupabaseAdminClient();
+  const fallbackOrigin = await getRequestOrigin();
+  // First, so the registrant's email knows who has accepted already.
+  const waivers = await sendRideWaiverLinks(admin, {
+    bookingId,
+    fallbackOrigin,
+    sentBy: userId,
+    onlyUnsent: true,
+  });
+  const email = alreadySent
+    ? "already_sent"
+    : await sendRideConfirmedEmail(admin, {
+        bookingId,
+        sentBy: userId,
+        fallbackOrigin,
+        resend: false,
+      });
+  return { email, waivers };
+}
+
 /**
  * The payment arrived. The one call that confirms it also emails the company's
  * waiver, or each rider's link to the organization's own (#2015), before answering, so staff are told whether it went. A failed send
@@ -204,28 +231,16 @@ export async function confirmRidePaymentAction(input: {
 
   // Null where somebody else had confirmed it already: their call sent it.
   const confirmed = result.data?.[0];
-  // First, so the registrant's email knows who has accepted already.
-  const waivers = confirmed?.newly_confirmed
-    ? await sendRideWaiverLinks(createSupabaseAdminClient(), {
-        bookingId: input.bookingId,
-        fallbackOrigin: await getRequestOrigin(),
-        sentBy: result.userId,
-        onlyUnsent: true,
-      })
-    : { sent: 0, failed: 0 };
-  const email = !confirmed?.newly_confirmed
-    ? null
-    : confirmed.instructions_sent_at
-      ? "already_sent"
-      : await sendRideConfirmedEmail(createSupabaseAdminClient(), {
-          bookingId: input.bookingId,
-          sentBy: result.userId,
-          fallbackOrigin: await getRequestOrigin(),
-          resend: false,
-        });
+  const mail = confirmed?.newly_confirmed
+    ? await emailConfirmedRide(
+        input.bookingId,
+        result.userId,
+        Boolean(confirmed.instructions_sent_at),
+      )
+    : { email: null, waivers: { sent: 0, failed: 0 } };
 
   revalidatePath(partnerRideHref(input.eventId));
-  return { success: true, email, waivers };
+  return { success: true, ...mail };
 }
 
 export async function undoRideConfirmationAction(input: {
@@ -414,13 +429,29 @@ export async function resendRideInstructionsAction(input: {
       );
 }
 
-/** Seats for a registrant who asked in person; `email` says how to pay. */
+/**
+ * Seats for a registrant who asked in person, or who paid before the event had
+ * a ride. `email` sends whichever they need next: a link to fill in the riders,
+ * the confirmation, or how to pay.
+ */
 export async function addRideBookingAction(input: {
   eventId: string;
   registrationId: string;
   request: RideRequest;
+  /** Holds the seats with the riders blank, for the registrant to fill in. */
+  detailsLater?: boolean;
+  /** Confirms the payment along with the booking. */
+  paid?: boolean;
   email: boolean;
-}): Promise<BookingResult<{ email: RideEmailOutcome | null }>> {
+}): Promise<
+  BookingResult<{
+    email: RideEmailOutcome | null;
+    /** Only where the riders' waiver links were due. */
+    waivers?: RideWaiverLinksSent;
+  }>
+> {
+  const detailsLater = input.detailsLater === true;
+  const paid = input.paid === true;
   const result = await callRide(
     input.eventId,
     (supabase) =>
@@ -430,8 +461,10 @@ export async function addRideBookingAction(input: {
         p_seats: input.request.seats,
         // Superseded by p_riders (#2015), and still a required argument.
         p_rider_names: input.request.riders.map((rider) => rider.name),
-        p_riders: input.request.riders,
+        p_riders: detailsLater ? undefined : input.request.riders,
         p_payment_method: input.request.paymentMethod,
+        p_details_later: detailsLater,
+        p_paid: paid,
       }),
     "Could not add the booking. Please try again.",
   );
@@ -441,18 +474,42 @@ export async function addRideBookingAction(input: {
   const mayEmail =
     input.email &&
     !(await checkPermission(result.supabase, "events", "manage"));
-  const email =
+  const mail =
     mayEmail && result.data
-      ? await sendRideRequestEmail(createSupabaseAdminClient(), {
-          bookingId: result.data,
-          answersToken: null,
-          fallbackOrigin: await getRequestOrigin(),
-          staffUserId: result.userId,
+      ? await emailAddedBooking(result.data, result.userId, {
+          detailsLater,
+          paid,
         })
-      : null;
+      : { email: null };
 
   revalidatePath(partnerRideHref(input.eventId));
-  return { success: true, email };
+  return { success: true, ...mail };
+}
+
+async function emailAddedBooking(
+  bookingId: string,
+  userId: string,
+  { detailsLater, paid }: { detailsLater: boolean; paid: boolean },
+): Promise<{ email: RideEmailOutcome; waivers?: RideWaiverLinksSent }> {
+  // Before "paid": nobody can be sent a waiver until the riders are known.
+  if (detailsLater) {
+    return {
+      email: await sendRideDetailsRequest(createSupabaseAdminClient(), {
+        bookingId,
+        sentBy: userId,
+        fallbackOrigin: await getRequestOrigin(),
+      }),
+    };
+  }
+  if (paid) return emailConfirmedRide(bookingId, userId, false);
+  return {
+    email: await sendRideRequestEmail(createSupabaseAdminClient(), {
+      bookingId,
+      answersToken: null,
+      fallbackOrigin: await getRequestOrigin(),
+      staffUserId: userId,
+    }),
+  };
 }
 
 /**

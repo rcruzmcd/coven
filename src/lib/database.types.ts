@@ -12344,7 +12344,9 @@ export type Database = {
       };
       add_ride_booking: {
         Args: {
+          p_details_later?: boolean;
           p_event_id: string;
+          p_paid?: boolean;
           p_payment_method: string;
           p_registration_id: string;
           p_rider_names: string[];
@@ -12758,6 +12760,7 @@ export type Database = {
       };
       create_ride_booking: {
         Args: {
+          p_details_later?: boolean;
           p_enforce_deadline?: boolean;
           p_event_id: string;
           p_payment_method: string;

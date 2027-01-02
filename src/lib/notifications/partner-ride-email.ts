@@ -10,7 +10,7 @@ import {
   renderEmailShell,
   type EmailBranding,
 } from "@/lib/notifications/email-shell";
-import { rideWaiverNotice } from "@/lib/ride-waiver";
+import { rideWaiverAfterDetails, rideWaiverNotice } from "@/lib/ride-waiver";
 import type { RenderedEmail } from "@/lib/notifications/rendered-email";
 import {
   rideReminderIntro,
@@ -51,6 +51,8 @@ export type RideEmailSection = {
 export const RIDE_LINK_LABEL = "See your ride and tell us you've paid";
 /** The same link once there is no payment left to report. */
 export const RIDE_CONFIRMED_LINK_LABEL = "See your ride";
+/** The same link when riders' details are what is missing. */
+export const RIDE_DETAILS_LINK_LABEL = "Add your riders' details";
 
 export function rideLinkLabel(booking: Pick<RideBooking, "status">): string {
   return booking.status === "requested"
@@ -229,8 +231,8 @@ function waiverBlocks(
 
 /**
  * Staff's reminder to somebody who hasn't paid, or whose riders still owe the
- * company its waiver (#2007), with what they need to do it. `section.booking`
- * must be in the group: requested for one, confirmed for the other.
+ * company its waiver (#2007), or whose riders' details are missing, with what
+ * they need to do it. `section.booking` must be in the group.
  */
 export function renderRideReminderEmail(message: {
   group: RideReminderGroup;
@@ -256,8 +258,15 @@ export function renderRideReminderEmail(message: {
   );
   const owing =
     group === "waiver" ? `Still needed for: ${ridersOwingWaiver(booking)}` : "";
+  // An unpaid ride's section says what waiver is coming.
+  const waiverNext =
+    group === "details" && booking.status === "confirmed"
+      ? (rideWaiverAfterDetails(booking.waiverSource, booking.companyName) ??
+        "")
+      : "";
   const waiver = waiverBlocks(booking, palette.link);
-  const linkLabel = rideLinkLabel(booking);
+  const linkLabel =
+    group === "details" ? RIDE_DETAILS_LINK_LABEL : rideLinkLabel(booking);
   const linkNote =
     "The link is just for you, so please don't forward it. It replaces any earlier link we sent.";
   const signoff = `— ${section.orgName}`;
@@ -268,6 +277,7 @@ export function renderRideReminderEmail(message: {
       greeting,
       intro,
       owing,
+      waiverNext,
       ...waiver.text,
       rideSectionText(section),
       url ? `${linkLabel}: ${url}\n${linkNote}` : "",
@@ -281,6 +291,9 @@ export function renderRideReminderEmail(message: {
         `  <p style="margin: 0 0 16px;">${escapeHtml(greeting)}</p>`,
         `  <p style="margin: 0 0 16px;">${escapeHtml(intro)}</p>`,
         ...(owing ? [copyParagraphHtml(owing, "margin: 0 0 12px;")] : []),
+        ...(waiverNext
+          ? [copyParagraphHtml(waiverNext, "margin: 0 0 12px;")]
+          : []),
         ...waiver.html,
         rideSectionHtml(section),
         ...(url

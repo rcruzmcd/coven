@@ -18,6 +18,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
@@ -25,6 +26,7 @@ import {
 import {
   rideEmailReceipt,
   rideFigures,
+  waiverLinksReceipt,
   type EventRide,
 } from "@/lib/partner-ride-bookings";
 import {
@@ -34,6 +36,7 @@ import {
   type RideOffer,
 } from "@/lib/partner-ride-request";
 import { ridersError } from "@/lib/ride-riders";
+import type { RideWaiverSource } from "@/lib/ride-waiver";
 import { addRideBookingAction } from "../../partner-ride-actions";
 
 /** An active registrant with no seats on the ride. */
@@ -48,8 +51,9 @@ export type RideCandidate = {
 };
 
 /**
- * Seats for somebody who asked in person (#2005). The registrant's own fields,
- * without the payment deadline, which staff may pass.
+ * Seats for somebody who asked in person (#2005), or who paid before the event
+ * had a ride. The registrant's own fields, without the payment deadline, which
+ * staff may pass; the riders' can be left for the registrant to fill in.
  */
 export function AddRideBookingDialog({
   eventId,
@@ -85,10 +89,18 @@ export function AddRideBookingDialog({
   };
   const [registrant, setRegistrant] = useState<RideCandidate | null>(null);
   const [draft, setDraft] = useState<RideDraft | null>(null);
+  const [paid, setPaid] = useState(false);
+  const [detailsLater, setDetailsLater] = useState(false);
   const [email, setEmail] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const offersEmail = canEmail && registrant?.hasEmail === true;
+
+  const emailed = detailsLater
+    ? "The request for details"
+    : paid
+      ? "The confirmation"
+      : "The payment instructions";
 
   function choose(next: RideCandidate | null) {
     setRegistrant(next);
@@ -109,7 +121,9 @@ export function AddRideBookingDialog({
       return;
     }
     const request = rideRequestFrom(draft);
-    const problem = ridersError(request.riders, ride.stops);
+    const problem = detailsLater
+      ? null
+      : ridersError(request.riders, ride.stops);
     setError(problem);
     if (problem) return;
     startTransition(async () => {
@@ -118,15 +132,20 @@ export function AddRideBookingDialog({
           addRideBookingAction({
             eventId,
             registrationId: registrant.registrationId,
-            request,
+            request: detailsLater ? { ...request, riders: [] } : request,
+            detailsLater,
+            paid,
             email: offersEmail && email,
           }),
         {
           success: `Seats added for ${registrant.name}.`,
-          description: (result) =>
-            result.email
-              ? rideEmailReceipt(result.email, "The payment instructions")
-              : undefined,
+          description: ({ email: outcome, waivers }) => {
+            if (!outcome) return undefined;
+            const receipt = rideEmailReceipt(outcome, emailed);
+            return waivers && waivers.sent + waivers.failed > 0
+              ? `${receipt} ${waiverLinksReceipt(waivers)}`
+              : receipt;
+          },
           onError: setError,
           onSuccess: () => {
             onOpenChange(false);
@@ -142,7 +161,7 @@ export function AddRideBookingDialog({
       <PortalFormPopup
         size="md"
         title="Add a booking"
-        description="Holds seats for a registrant who asked in person. Confirm their payment from the list once it arrives."
+        description="Holds seats for a registrant who asked in person or has already paid."
       >
         <form onSubmit={submit} className="flex flex-col gap-4">
           {error && (
@@ -194,6 +213,34 @@ export function AddRideBookingDialog({
               </FieldDescription>
             </Field>
             {registrant && draft && (
+              <>
+                <CheckboxField
+                  id="ride-add-paid"
+                  label="They've already paid"
+                  description={
+                    paid
+                      ? "Their seats are confirmed as soon as you add the booking."
+                      : "Otherwise, confirm their payment from the list once it arrives."
+                  }
+                  checked={paid}
+                  disabled={pending}
+                  onChange={setPaid}
+                />
+                <CheckboxField
+                  id="ride-add-details-later"
+                  label="Ask them for the riders' details"
+                  description={
+                    ride.stops.length > 0
+                      ? "For when you don't have everyone's name, email, phone and stop."
+                      : "For when you don't have everyone's name, email and phone."
+                  }
+                  checked={detailsLater}
+                  disabled={pending}
+                  onChange={setDetailsLater}
+                />
+              </>
+            )}
+            {registrant && draft && (
               <RideRequestFields
                 idPrefix="ride-add"
                 offer={offer}
@@ -201,21 +248,34 @@ export function AddRideBookingDialog({
                 onChange={setDraft}
                 partySize={registrant.partySize}
                 disabled={pending}
-                paymentLabel="How will they pay?"
+                paymentLabel={paid ? "How did they pay?" : "How will they pay?"}
+                askRiders={!detailsLater}
               />
             )}
             {offersEmail && (
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="ride-add-email"
-                  checked={email}
-                  disabled={pending}
-                  onCheckedChange={(next) => setEmail(next === true)}
-                />
-                <FieldLabel htmlFor="ride-add-email">
-                  Email them how to pay
-                </FieldLabel>
-              </Field>
+              <CheckboxField
+                id="ride-add-email"
+                label={
+                  detailsLater
+                    ? "Email them a link to fill in the details"
+                    : paid
+                      ? "Email them the confirmation"
+                      : "Email them how to pay"
+                }
+                description={emailNote(ride.waiverSource, {
+                  detailsLater,
+                  paid,
+                })}
+                checked={email}
+                disabled={pending}
+                onChange={setEmail}
+              />
+            )}
+            {registrant && detailsLater && !(offersEmail && email) && (
+              <p className="app-muted text-sm">
+                They won&apos;t be emailed. The booking shows Details missing
+                until somebody fills them in with Edit riders.
+              </p>
             )}
           </FieldGroup>
           <div className="flex justify-end gap-2">
@@ -233,5 +293,66 @@ export function AddRideBookingDialog({
         </form>
       </PortalFormPopup>
     </Dialog>
+  );
+}
+
+/** What the email brings besides its name, or undefined for how to pay. */
+function emailNote(
+  source: RideWaiverSource,
+  { detailsLater, paid }: { detailsLater: boolean; paid: boolean },
+): string | undefined {
+  if (detailsLater) {
+    if (!paid) return "It also says how to pay.";
+    switch (source) {
+      case "organization":
+        return "Once they save them, each rider who hasn't accepted your current waiver is emailed a link to it.";
+      case "company":
+        return "It also has the company's waiver link and instructions.";
+      case "none":
+        return undefined;
+    }
+  }
+  if (!paid) return undefined;
+  switch (source) {
+    case "organization":
+      return "Each rider who hasn't accepted your current waiver is emailed a link to it too.";
+    case "company":
+      return "With the company's waiver link and instructions.";
+    case "none":
+      return undefined;
+  }
+}
+
+function CheckboxField({
+  id,
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description?: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={description ? `${id}-about` : undefined}
+        onCheckedChange={(next) => onChange(next === true)}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {description && (
+          <FieldDescription id={`${id}-about`}>{description}</FieldDescription>
+        )}
+      </FieldContent>
+    </Field>
   );
 }

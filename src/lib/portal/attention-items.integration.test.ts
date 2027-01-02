@@ -5,6 +5,7 @@
 // Requires `bun run db:start && bun run db:reset` first; run via
 // `bun run test:integration`. Not picked up by `bun run test`.
 import { describe, expect, test } from "bun:test";
+import { coverageSeason } from "../../../test/coverage-season";
 import {
   SEEDED_USERS,
   adminClient,
@@ -224,9 +225,8 @@ describe("attention summaries for unprivileged actors (integration)", () => {
   });
 
   test("the calendar coverage reminder stays empty without content_calendar access", async () => {
-    // The reminder only surfaces from October 1, so the date is pinned rather
-    // than left to whenever the suite runs.
-    const october = new Date("2026-10-15T12:00:00.000Z");
+    // The reminder only surfaces from October 1, whenever the suite runs.
+    const october = coverageSeason();
     const options = { canManageContentCalendar: true };
 
     expect(
