@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getOpsInboxSummary } from "./attention-items";
+import { coverageSeason } from "../../../test/coverage-season";
+import { fakeSupabase } from "../../../test/fake-supabase";
+import {
+  getCalendarCoverageReminderSummary,
+  getOpsInboxSummary,
+} from "./attention-items";
 
 type QueueRow = { status: string; claimed_by_person_id: string | null };
 
@@ -113,5 +118,67 @@ describe("getOpsInboxSummary unclaimed counts (#1668)", () => {
     expect(items[0].label).toBe("Artwork to review (1 unclaimed)");
     expect(items[0].count).toBe(4);
     expect(items[0].href).toBe("/portal/artwork?status=pending&claimed=none");
+  });
+});
+
+describe("getCalendarCoverageReminderSummary across years", () => {
+  /** The reminder's count, over a yearly observance last dated `startsAt`. */
+  async function missingCount(startsAt: Date, now: Date) {
+    const { client } = fakeSupabase({
+      select: {
+        calendar_items: {
+          rows: [
+            {
+              id: "observance",
+              series_key: "sample",
+              starts_at: startsAt.toISOString(),
+              time_zone: "America/Denver",
+              priority_tier: 1,
+              calendar_status: "idea",
+            },
+          ],
+        },
+      },
+    });
+    const { items } = await getCalendarCoverageReminderSummary(
+      client,
+      { canManageContentCalendar: true },
+      now,
+    );
+    return items[0]?.count ?? 0;
+  }
+
+  test("a fixed October stops finding anything once the seed reaches the next year", async () => {
+    const october2026 = new Date("2026-10-15T12:00:00Z");
+    expect(
+      await missingCount(new Date("2026-12-30T20:00:00Z"), october2026),
+    ).toBe(1);
+    // What CI hit: a database seeded on January 1, 2027.
+    expect(
+      await missingCount(new Date("2027-01-01T23:39:00Z"), october2026),
+    ).toBe(0);
+  });
+
+  test("coverageSeason() finds the seeded observance in any year, either side of New Year", async () => {
+    for (let year = 2026; year <= 2050; year += 1) {
+      for (const day of [
+        "01-01T00:30:00Z", // still December 31 in the seed's zone
+        "01-01T23:39:00Z",
+        "02-28T12:00:00Z",
+        "10-15T12:00:00Z",
+        "12-31T23:59:00Z",
+      ]) {
+        const now = new Date(`${year}-${day}`);
+        expect({
+          now: now.toISOString(),
+          count: await missingCount(now, coverageSeason(now)),
+        }).toEqual({ now: now.toISOString(), count: 1 });
+      }
+    }
+  });
+
+  test("says nothing before October", async () => {
+    const september = new Date("2027-09-30T23:59:59Z");
+    expect(await missingCount(september, september)).toBe(0);
   });
 });
